@@ -40,6 +40,36 @@ export interface TetModel {
   /** incident tets per node in CSR form (for vertex block descent) */
   nodeTetPtr: Uint32Array;
   nodeTetIdx: Uint32Array; // tet * 4 + local index
+  /** optional muscle fibres (active contractile tension) */
+  fiber?: Fibers;
+}
+
+/**
+ * Active muscle fibres (Hill-type active element). For a tet with muscle m, unit
+ * rest fibre direction d and fibre stretch l = |F d|:
+ *   tension  T(l)   = a_m * sigma_m * fL(l),   fL(l) = exp(-((l - 1) / w)^2)
+ *   energy   Psi(l) = integral_1^l T(s) ds = a sigma w sqrt(pi)/2 erf((l - 1) / w)
+ * fL is the Gaussian active force-length curve (Hill 1938; Zajac 1989), which
+ * limits how far a muscle can shorten. The force-velocity factor is not modelled
+ * (quasi-static assumption; the lab paper, App. D, restricts it to concentric
+ * contraction).
+ */
+export const FIBER_FL_WIDTH = 0.45;
+
+/** erf with |error| < 1.2e-7 (Numerical Recipes erfc Chebyshev fit, Press et al. 2007, Sec. 6.2). */
+export function erf(x: number): number {
+  const z = Math.abs(x);
+  const t = 1 / (1 + 0.5 * z);
+  const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+  return x >= 0 ? 1 - r : r - 1;
+}
+
+export interface Fibers {
+  dir: Float64Array; // 3 * nt (zeros where no muscle)
+  muscle: Int16Array; // nt, -1 = passive tissue
+  act: Float64Array; // per muscle activation in [0, 1]
+  sigma: Float64Array; // per muscle max active stress (Pa)
+  names: string[];
 }
 
 export function buildTetModel(rest: Float64Array, tets: Uint32Array, mat: Material): TetModel {
@@ -170,12 +200,60 @@ export function snhDPdF(F: Float64Array, mu: number, lambda: number, A: Float64A
 const Ftmp = new Float64Array(9);
 const Ptmp = new Float64Array(9);
 
+/** Active fibre energy density of tet e; adds its stress to P if given. */
+export function fiberPsi(m: TetModel, e: number, F: Float64Array, P?: Float64Array): number {
+  const fb = m.fiber;
+  if (!fb) return 0;
+  const mi = fb.muscle[e];
+  if (mi < 0) return 0;
+  const T0 = fb.act[mi] * fb.sigma[mi];
+  if (T0 === 0) return 0;
+  const d0 = fb.dir[e * 3], d1 = fb.dir[e * 3 + 1], d2 = fb.dir[e * 3 + 2];
+  const f0 = F[0] * d0 + F[1] * d1 + F[2] * d2;
+  const f1 = F[3] * d0 + F[4] * d1 + F[5] * d2;
+  const f2 = F[6] * d0 + F[7] * d1 + F[8] * d2;
+  const len = Math.hypot(f0, f1, f2);
+  const w = FIBER_FL_WIDTH;
+  const u = (len - 1) / w;
+  if (P && len > 1e-12) {
+    const c = (T0 * Math.exp(-u * u)) / len;
+    const f = [f0 * c, f1 * c, f2 * c], d = [d0, d1, d2];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) P[i * 3 + j] += f[i] * d[j];
+  }
+  return T0 * w * 0.886226925452758 * erf(u); // sqrt(pi)/2
+}
+
+/** Adds the fibre tangent to A (9x9): T/l (I - fh fh^T) (x) dd^T + T'(l) fh fh^T (x) dd^T. */
+export function addFiberDPdF(m: TetModel, e: number, F: Float64Array, A: Float64Array): void {
+  const fb = m.fiber;
+  if (!fb) return;
+  const mi = fb.muscle[e];
+  if (mi < 0) return;
+  const T0 = fb.act[mi] * fb.sigma[mi];
+  if (T0 === 0) return;
+  const d = [fb.dir[e * 3], fb.dir[e * 3 + 1], fb.dir[e * 3 + 2]];
+  const f = [0, 1, 2].map((i) => F[i * 3] * d[0] + F[i * 3 + 1] * d[1] + F[i * 3 + 2] * d[2]);
+  const len = Math.hypot(f[0], f[1], f[2]);
+  if (len < 1e-12) return;
+  const w = FIBER_FL_WIDTH;
+  const u = (len - 1) / w;
+  const T = T0 * Math.exp(-u * u);
+  const dT = (-2 * u * T) / w;
+  for (let i = 0; i < 3; i++)
+    for (let k = 0; k < 3; k++) {
+      const ff = (f[i] * f[k]) / (len * len);
+      const c = (T / len) * ((i === k ? 1 : 0) - ff) + dT * ff;
+      if (c === 0) continue;
+      for (let j = 0; j < 3; j++) for (let l = 0; l < 3; l++) A[(i * 3 + j) * 9 + k * 3 + l] += c * d[j] * d[l];
+    }
+}
+
 /** Total incremental potential. */
 export function energy(m: TetModel, st: StepState, x: ArrayLike<number>): number {
   let E = 0;
   for (let e = 0; e < m.nt; e++) {
     defGrad(m, x, e, Ftmp);
-    E += m.vol[e] * snhPsi(Ftmp, m.mu[e], m.lambda[e]);
+    E += m.vol[e] * (snhPsi(Ftmp, m.mu[e], m.lambda[e]) + fiberPsi(m, e, Ftmp));
   }
   E += externalEnergy(m, st, x);
   return E;
@@ -211,7 +289,7 @@ export function gradient(m: TetModel, st: StepState, x: ArrayLike<number>, g: Fl
   for (let e = 0; e < m.nt; e++) {
     defGrad(m, x, e, Ftmp);
     const V = m.vol[e];
-    E += V * snhPsi(Ftmp, m.mu[e], m.lambda[e], Ptmp);
+    E += V * (snhPsi(Ftmp, m.mu[e], m.lambda[e], Ptmp) + fiberPsi(m, e, Ftmp, Ptmp));
     for (let a = 0; a < 4; a++) {
       const p = m.tets[e * 4 + a] * 3;
       const dx = G[e * 12 + a * 3], dy = G[e * 12 + a * 3 + 1], dz = G[e * 12 + a * 3 + 2];

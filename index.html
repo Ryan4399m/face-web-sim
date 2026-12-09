@@ -11,7 +11,7 @@
     <div id="app">
       <aside id="panel">
         <h1>Face FEM simulator</h1>
-        <p class="sub">Stable neo-Hookean tissue, gravity, bone attachments. Drag the orange landmarks to set a target pose, then press <b>Solve to target</b>.</p>
+        <p class="sub">Stable neo-Hookean tissue and skin, Hill-type muscles, gravity, skull and jaw. Set a target with muscle activations, jaw angle or by dragging the orange landmarks, then press <b>Solve to target</b>.</p>
 
         <section>
           <h2>Target pose</h2>
@@ -22,10 +22,13 @@
             <select id="preset">
               <option value="">(custom)</option>
               <option value="neutral">Neutral</option>
-              <option value="smile">Smile</option>
-              <option value="open">Open mouth</option>
-              <option value="pucker">Pucker</option>
-              <option value="browraise">Brow raise</option>
+              <option value="smile">Smile (zygomaticus)</option>
+              <option value="open">Open mouth (jaw)</option>
+              <option value="pucker">Lip press (orbicularis oris)</option>
+              <option value="browraise">Brow raise (frontalis)</option>
+              <option value="frown">Frown (corrugator + depressors)</option>
+              <option value="close">Eyes closed (orbicularis oculi)</option>
+              <option value="smileLm">Smile (landmarks only)</option>
             </select>
           </label>
           <label>Transition time <span id="durVal">0.40 s</span>
@@ -43,6 +46,12 @@
         </section>
 
         <section>
+          <h2>Muscles (activation 0–1)</h2>
+          <label class="check"><input id="sym" type="checkbox" checked /> Symmetric (move L and R together)</label>
+          <div id="muscles"></div>
+        </section>
+
+        <section>
           <h2>Physics</h2>
           <label>Mode
             <select id="mode">
@@ -50,7 +59,10 @@
               <option value="static">Quasi-static per frame (Ziva-like)</option>
             </select>
           </label>
-          <label>Young's modulus <span id="EVal">15 kPa</span>
+          <label>Skin Young's modulus <span id="ESkinVal">50 kPa</span>
+            <input id="ESkin" type="range" min="10" max="200" step="5" value="50" />
+          </label>
+          <label>Tissue Young's modulus <span id="EVal">15 kPa</span>
             <input id="E" type="range" min="3" max="60" step="1" value="15" />
           </label>
           <label>Poisson ratio <span id="nuVal">0.45</span>
@@ -59,9 +71,24 @@
           <label>Landmark stiffness <span id="kVal">800 N/m</span>
             <input id="k" type="range" min="50" max="3000" step="50" value="800" />
           </label>
+          <label>Landmark spread (geodesic σ) <span id="spreadVal">4.0 mm</span>
+            <input id="spread" type="range" min="0" max="10" step="0.5" value="4" />
+          </label>
           <label class="check"><input id="gravity" type="checkbox" checked /> Gravity (9.81 m/s², −y)</label>
           <label class="check"><input id="showTargets" type="checkbox" checked /> Show target markers</label>
           <label class="check"><input id="wire" type="checkbox" /> Wireframe</label>
+          <label class="check"><input id="showMuscles" type="checkbox" /> Colour skin by underlying muscle</label>
+        </section>
+
+        <section>
+          <h2>Rig</h2>
+          <p class="hint" id="rigInfo">Generic anatomy on the MediaPipe face.</p>
+          <div class="row">
+            <label class="button">Load rig (.json)<input id="rigFile" type="file" accept=".json,application/json" hidden /></label>
+            <button id="rigExport">Download rig</button>
+          </div>
+          <div class="row"><button id="rigGeneric">Back to generic</button></div>
+          <p class="hint">A loaded rig stays in this browser tab; nothing is uploaded. Format: docs/rig-format.md.</p>
         </section>
 
         <section>

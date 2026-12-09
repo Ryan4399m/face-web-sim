@@ -190,11 +190,96 @@ CPU (**measured**, Playwright).
   tetrahedral mesher would remove them.
 - No muscles yet (roadmap step 4): targets are reached by landmark springs only.
 
+## 9. Anatomy layers (Dec 9, after feedback on the live site)
+
+John's feedback: the first version was a single tissue layer; the lab rig has
+frontalis, muscles around the eyes and mouth, a jaw angle, and the skin as a
+separate layer; crinkling was visible at the lip corners.
+
+**Decision (john, decision card):** build generic anatomy on the MediaPipe face
+now, and load the lab rig privately later through a rig file. Reason: the muscle
+model, layers and loader are the same code either way, and nothing waits on
+exporting the lab meshes or on whether they can be public.
+
+### 9.1 Design choices
+
+| choice | what | why | status |
+|---|---|---|---|
+| Skin layer | outer tet layer gets its own material, E = 50 kPa, ρ = 1100 kg/m³ | skin is stiffer than subcutaneous fat; mirrors the lab's separate skin | **assumption** (values uncalibrated; layer is 4 mm, thicker than real skin) |
+| Muscle model | Hill-type active fibre stress T = a·σ·f_L(λ), f_L Gaussian with width 0.45 (Hill 1938; Zajac 1989); energy ∫T dλ in closed form via erf | an energy term keeps the L-BFGS solver unchanged; the force-length factor stops runaway contraction (see 9.2) | force-velocity factor not modelled (quasi-static) |
+| Peak stress σ | 150 kPa, all muscles | half the ~0.3 MPa usually quoted for skeletal muscle | **assumption** |
+| Muscle map | 9 muscle types, 17 instances (paired L/R): frontalis, corrugator, orbicularis oculi, orbicularis oris, zygomaticus major, levator labii, risorius, depressor anguli oris, depressor labii inferioris; regions drawn as lines, rings or sheets in the frontal projection, fibres lifted onto the skin tangent plane, in the two deep layers | approximate textbook anatomy until the lab's zFiber meshes are imported | **assumption**; mentalis was tried and removed because with this bone mask it pulled the lower lip down instead of raising the chin |
+| Bones | skull: fixed attachments; jaw: rigid rotation about the TMJ axis | as in v1 | TMJ pivot **assumption** |
+| Landmark pull | each landmark spreads over skin nodes within 2.5σ geodesic distance (Dijkstra on skin edges, so it never crosses the mouth slit), Gaussian weights, total stiffness kept | the single-node pull caused the lip-corner crinkle; this is the analogue of the lab rig's per-landmark influence weights | measured, 9.2 |
+| Rig file | JSON v1 (docs/rig-format.md), loaded locally in the browser | lets the lab rig replace the generic one without publishing it | round-trip test passes; Ziva exporter not written yet |
+
+### 9.2 Measurements (measured; `npx tsx bench/anatomy.ts`, raw in bench/results/anatomy.md)
+
+Calibration of σ (quasi-static, full zygomaticus, mouth-corner displacement):
+
+| σ | force-length factor | result |
+|---|---|---|
+| 8 kPa | none | 0.5 mm, too small to see |
+| 300 kPa | none | 10.9 mm but L-BFGS did not converge in 400 iterations (constant tension keeps shortening the muscle) |
+| 150 kPa | Gaussian f_L | 4.7 mm, converges in 75 iterations; chosen |
+
+## Full activation (a = 1, both sides), quasi-static, displacement (x, y, z) in mm from the gravity-loaded neutral
+
+| muscle | tets (per side) | landmark | dx | dy | dz | |d| |
+|---|---|---|---|---|---|---|
+| zygomaticus major | 66 | 61 | -3.54 | 2.98 | -0.99 | 4.73 |
+| levator labii | 78 | 40 | -1.04 | 3.81 | -0.90 | 4.06 |
+| risorius | 24 | 61 | -2.10 | 0.37 | -1.66 | 2.71 |
+| depressor anguli oris | 66 | 61 | -1.53 | -3.43 | -1.93 | 4.23 |
+| depressor labii inf. | 42 | 17 | -0.04 | -3.79 | -1.45 | 4.06 |
+| corrugator | 30 | 107 | 1.17 | -0.04 | -0.05 | 1.17 |
+| orbicularis oris | 840 | 0 | 0.13 | -2.73 | -3.00 | 4.06 |
+| orbicularis oris | 840 | 17 | 0.07 | 4.29 | -2.52 | 4.98 |
+| orbicularis oris | 840 | 61 | 5.61 | 0.32 | 0.53 | 5.64 |
+| orbicularis oculi | 426 | 159 | 2.04 | -5.18 | 0.98 | 5.65 |
+| orbicularis oculi | 426 | 145 | 1.50 | 3.47 | 3.29 | 5.01 |
+| frontalis | 66 | 105 | 1.14 | 7.15 | -0.83 | 7.28 |
+
+## Lip-corner crinkling: largest increase of the dihedral angle between adjacent skin triangles within 15 mm of the mouth corners (61, 291)
+
+| case | max extra fold (deg) | corner displacement (mm) |
+|---|---|---|
+| landmark smile, single-node springs (v1 behaviour) | 116.2 | 8.2 |
+| landmark smile, geodesic spread sigma = 4 mm | 18.8 | 4.9 |
+| muscle smile, zygomaticus a = 1 | 25.1 | 4.3 |
+
+Fold angle: the geodesic spread cut the worst extra fold at the mouth corners
+from 116° to 19° (6×). The trade-off is reach: at the same 800 N/m the corner
+moves 4.9 mm instead of 8.2 mm, which the stiffness slider compensates.
+
+Verification added (`npm test`, 21 tests pass):
+
+- fibre stress and tangent match finite differences;
+- isolated muscle bar (ν = 0, E = 150 kPa, aσ = 1.5 kPa): free-end shortening
+  matches the analytic equilibrium E·ε = −aσ·f_L(1+ε) within 2 %;
+- gradient and Hessian-vector product consistent on the full face with muscles active;
+- full zygomaticus lifts both corners by 3–10 mm, upward;
+- rig export → load reproduces the generic equilibrium within 2 µm, and malformed
+  rigs are rejected with a message.
+
+In Chrome (same container), muscle presets run at a median 27–37 ms per 60 Hz frame.
+
+### 9.3 Limitations
+
+- Muscle regions and σ are not anatomy- or data-calibrated; the lab rig should
+  replace them.
+- Orbicularis oris is a single ring, so it presses and retracts the lips rather
+  than protruding them as in a pucker.
+- Solvers other than Newton and L-BFGS (VBD, PD in the benchmark) ignore muscles;
+  the section 6 benchmark was run before muscles existed.
+- Still no collision (roadmap step 3).
+
 ## References
 
 - Bouaziz, Martin, Liu, Kavan, Pauly. Projective Dynamics: Fusing Constraint Projections for Fast Simulation. ACM TOG 33(4), 2014.
 - Chen, Liu, Yang, Yuksel. Vertex Block Descent. ACM TOG 43(4), 2024.
 - Flash, Hogan. The coordination of arm movements: an experimentally confirmed mathematical model. J. Neuroscience 5(7), 1985.
+- Hill. The heat of shortening and the dynamic constants of muscle. Proc. R. Soc. B 126, 1938.
 - Gast, Schroeder, Stomakhin, Jiang, Teran. Optimization Integrator for Large Time Steps. IEEE TVCG 21(10), 2015.
 - Kane, Marsden, Ortiz, West. Variational integrators and the Newmark algorithm for conservative and dissipative mechanical systems. IJNME 49, 2000.
 - Kartynnik, Ablavatski, Grishchenko, Grundmann. Real-time Facial Surface Geometry from Monocular Video on Mobile GPUs. CVPR Workshops, 2019.
@@ -202,4 +287,6 @@ CPU (**measured**, Playwright).
 - Macklin, Müller, Chentanez. XPBD: Position-Based Simulation of Compliant Constrained Dynamics. MIG 2016.
 - Nocedal, Wright. Numerical Optimization, 2nd ed. Springer, 2006.
 - Smith, de Goes, Kim. Stable Neo-Hookean Flesh Simulation. ACM TOG 37(2), 2018.
+- Press, Teukolsky, Vetterling, Flannery. Numerical Recipes, 3rd ed., Sec. 6.2 (erf). Cambridge, 2007.
 - Teran, Sifakis, Irving, Fedkiw. Robust Quasistatic Finite Elements and Flesh Simulation. SCA 2005.
+- Zajac. Muscle and tendon: properties, models, scaling, and application to biomechanics and motor control. Crit. Rev. Biomed. Eng. 17(4), 1989.

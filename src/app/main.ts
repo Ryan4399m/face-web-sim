@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CONTROL_LANDMARKS } from '../sim/landmarks';
+import type { RigFile } from '../sim/rig';
 import type { Pose } from '../sim/faceSim';
 import type { FromWorker, ToWorker } from './sim.worker';
 
@@ -39,7 +39,9 @@ let rest: Float32Array | undefined;
 let skin: THREE.Mesh | undefined;
 let jawPivot = [0, 0, 0];
 let mouthY = 0;
-const target: Pose = { jaw: 0, landmarks: {} };
+const target: Pose = { jaw: 0, landmarks: {}, muscles: {} };
+let muscleNames: string[] = [];
+let tetInfo = '';
 const handles = new Map<number, THREE.Mesh>();
 const markers = new Map<number, THREE.Mesh>();
 let latest: Float32Array | undefined;
@@ -49,7 +51,7 @@ const handleMat = new THREE.MeshStandardMaterial({ color: 0xf08a3c, emissive: 0x
 const activeMat = new THREE.MeshStandardMaterial({ color: 0xffd04a, emissive: 0x664400 });
 const markerGeo = new THREE.SphereGeometry(0.0018, 12, 8);
 const markerMat = new THREE.MeshBasicMaterial({ color: 0x4fc3ff });
-const skinMat = new THREE.MeshStandardMaterial({ color: 0xe0b49a, roughness: 0.7, metalness: 0, side: THREE.DoubleSide, flatShading: false });
+const skinMat = new THREE.MeshStandardMaterial({ color: 0xe0b49a, vertexColors: false, roughness: 0.7, metalness: 0, side: THREE.DoubleSide, flatShading: false });
 
 /** Kinematic carrier of a landmark (mirrors FaceSim.carrier): jaw-rotated below the mouth line. */
 function carrier(id: number, jaw: number): THREE.Vector3 {
@@ -77,16 +79,22 @@ function refreshMarkers() {
 worker.onmessage = (ev: MessageEvent<FromWorker>) => {
   const m = ev.data;
   if (m.type === 'ready') {
+    // (re)build scene for a new rig
+    if (skin) { scene.remove(skin); skin.geometry.dispose(); }
+    for (const h of handles.values()) scene.remove(h);
+    handles.clear();
+    target.jaw = 0; target.landmarks = {}; target.muscles = {};
     rest = m.rest;
     jawPivot = m.jawPivot;
     mouthY = m.mouthCenter[1];
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(m.rest), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(m.nSurf * 3).fill(1), 3));
     geo.setIndex(new THREE.BufferAttribute(m.tris, 1));
     geo.computeVertexNormals();
     skin = new THREE.Mesh(geo, skinMat);
     scene.add(skin);
-    for (const l of CONTROL_LANDMARKS) {
+    for (const l of m.controls) {
       const h = new THREE.Mesh(handleGeo, handleMat);
       h.userData.id = l.id;
       h.userData.name = l.name;
@@ -94,7 +102,25 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
       handles.set(l.id, h);
       scene.add(h);
     }
-    meshInfo = `${m.nNodes} nodes, ${m.nTets} tets`;
+    muscleNames = m.muscles;
+    buildMuscleSliders();
+    meshInfo = `${m.nNodes} nodes, ${m.nTets} tets, ${m.muscles.length} muscles`;
+    tetInfo = m.source === 'rig' ? 'Loaded rig (local only, not uploaded).' : 'Generic anatomy on the MediaPipe face.';
+    $('rigInfo').textContent = tetInfo;
+    jaw.value = '0';
+    setJawLabel();
+    refreshMarkers();
+    send({ type: 'muscleMap' });
+  } else if (m.type === 'rig') {
+    const blob = new Blob([m.json], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'face-rig.json';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  } else if (m.type === 'muscleMap') {
+    muscleColors = m.colors;
+    applySkinColors();
   } else if (m.type === 'frame') {
     latest = m.x;
     const s = m.stats;
@@ -110,6 +136,8 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
   }
 };
 let meshInfo = '';
+let genericObj = '';
+let muscleColors: Float32Array | undefined;
 
 // relative to the page, so it works from any sub-path (GitHub Pages, lab server)
 fetch('./data/canonical_face_model.obj')
@@ -117,7 +145,10 @@ fetch('./data/canonical_face_model.obj')
     if (!r.ok) throw new Error(`could not load mesh (${r.status})`);
     return r.text();
   })
-  .then((obj) => send({ type: 'init', obj, opts: {} }))
+  .then((obj) => {
+    genericObj = obj;
+    send({ type: 'init', obj, opts: {} });
+  })
   .catch((e) => ($('stats').textContent = String(e)));
 
 // ---------------------------------------------------------------- landmark dragging
@@ -179,22 +210,75 @@ renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 function side(id: number) {
   return Math.sign(rest![id * 3]) || 1;
 }
+const both = (name: string, a: number) => ({ [`${name} R`]: a, [`${name} L`]: a });
 const PRESETS: Record<string, () => Pose> = {
-  neutral: () => ({ jaw: 0, landmarks: {} }),
-  smile: () => ({
+  neutral: () => ({ jaw: 0, landmarks: {}, muscles: {} }),
+  smile: () => ({ jaw: (2 * Math.PI) / 180, landmarks: {}, muscles: { ...both('zygomaticus major', 0.9), ...both('levator labii', 0.3), ...both('risorius', 0.3) } }),
+  open: () => ({ jaw: (12 * Math.PI) / 180, landmarks: {}, muscles: {} }),
+  pucker: () => ({ jaw: 0, landmarks: {}, muscles: { 'orbicularis oris': 0.9 } }),
+  browraise: () => ({ jaw: 0, landmarks: {}, muscles: both('frontalis', 0.9) }),
+  frown: () => ({ jaw: 0, landmarks: {}, muscles: { ...both('corrugator', 1), ...both('depressor anguli oris', 0.8), ...both('depressor labii inf.', 0.4) } }),
+  close: () => ({ jaw: 0, landmarks: {}, muscles: both('orbicularis oculi', 1) }),
+  smileLm: () => ({
     jaw: (2 * Math.PI) / 180,
     landmarks: Object.fromEntries([61, 291].map((id) => [id, [side(id) * 0.008, 0.007, -0.004]]).concat([205, 425].map((id) => [id, [side(id) * 0.002, 0.003, 0.001]]))),
-  }),
-  open: () => ({ jaw: (12 * Math.PI) / 180, landmarks: {} }),
-  pucker: () => ({
-    jaw: (2 * Math.PI) / 180,
-    landmarks: { ...Object.fromEntries([61, 291].map((id) => [id, [-side(id) * 0.006, 0, 0.004]])), 0: [0, -0.001, 0.005], 17: [0, 0.001, 0.005] },
-  }),
-  browraise: () => ({
-    jaw: 0,
-    landmarks: Object.fromEntries([105, 334, 107, 336, 70, 300].map((id) => [id, [0, [105, 334].includes(id) ? 0.008 : 0.006, 0.001]])),
+    muscles: {},
   }),
 };
+
+// ---------------------------------------------------------------- muscle sliders
+function buildMuscleSliders() {
+  const box = $('muscles');
+  box.innerHTML = '';
+  if (!muscleNames.length) {
+    box.textContent = 'This rig has no muscles.';
+    return;
+  }
+  for (const name of muscleNames) {
+    const lab = document.createElement('label');
+    lab.className = 'muscle';
+    lab.innerHTML = `${name} <span>0.00</span><input type="range" min="0" max="1" step="0.05" value="0" />`;
+    const input = lab.querySelector('input')!;
+    input.dataset.muscle = name;
+    input.oninput = () => {
+      const v = +input.value;
+      const names = [name];
+      const pair = name.endsWith(' R') ? name.slice(0, -2) + ' L' : name.endsWith(' L') ? name.slice(0, -2) + ' R' : '';
+      if (pair && $<HTMLInputElement>('sym').checked && muscleNames.includes(pair)) names.push(pair);
+      for (const n of names) target.muscles![n] = v;
+      $<HTMLSelectElement>('preset').value = '';
+      syncMuscleSliders();
+    };
+    box.appendChild(lab);
+  }
+}
+function syncMuscleSliders() {
+  for (const input of $('muscles').querySelectorAll<HTMLInputElement>('input')) {
+    const v = target.muscles?.[input.dataset.muscle!] ?? 0;
+    input.value = String(v);
+    input.previousElementSibling!.textContent = v.toFixed(2);
+  }
+}
+
+// skin colouring by muscle (from the worker's per-skin-node muscle index)
+const PALETTE = [0xd9735b, 0x5b9bd9, 0x6cc07a, 0xd9b35b, 0xa77bd9, 0x5bd9cf, 0xd95b9b, 0x9bd95b, 0xd98f5b, 0x5b6bd9];
+function applySkinColors() {
+  if (!skin) return;
+  const col = skin.geometry.getAttribute('color') as THREE.BufferAttribute;
+  const arr = col.array as Float32Array;
+  const on = $<HTMLInputElement>('showMuscles').checked && muscleColors;
+  const base = new THREE.Color(0xe0b49a), c = new THREE.Color();
+  for (let i = 0; i < arr.length / 3; i++) {
+    const mi = on ? muscleColors![i] : -1;
+    if (mi >= 0) c.setHex(PALETTE[mi % PALETTE.length]).lerp(base, 0.35);
+    else c.copy(base);
+    arr[i * 3] = c.r; arr[i * 3 + 1] = c.g; arr[i * 3 + 2] = c.b;
+  }
+  col.needsUpdate = true;
+  skinMat.vertexColors = true;
+  skinMat.color.set(0xffffff);
+  skinMat.needsUpdate = true;
+}
 
 // ---------------------------------------------------------------- controls
 const jaw = $<HTMLInputElement>('jaw');
@@ -210,8 +294,10 @@ $<HTMLSelectElement>('preset').onchange = (e) => {
   const p = PRESETS[v]();
   target.jaw = p.jaw;
   target.landmarks = p.landmarks;
+  target.muscles = { ...(p.muscles ?? {}) };
   jaw.value = String((p.jaw * 180) / Math.PI);
   setJawLabel();
+  syncMuscleSliders();
   refreshMarkers();
 };
 const dur = $<HTMLInputElement>('dur');
@@ -219,6 +305,8 @@ dur.oninput = () => ($('durVal').textContent = `${(+dur.value).toFixed(2)} s`);
 $('go').onclick = () => send({ type: 'goto', pose: structuredClone(target), duration: +dur.value });
 $('clear').onclick = () => {
   target.landmarks = {};
+  target.muscles = {};
+  syncMuscleSliders();
   $<HTMLSelectElement>('preset').value = '';
   refreshMarkers();
 };
@@ -226,8 +314,10 @@ $('reset').onclick = () => {
   send({ type: 'reset' });
   target.jaw = 0;
   target.landmarks = {};
+  target.muscles = {};
   jaw.value = '0';
   setJawLabel();
+  syncMuscleSliders();
   refreshMarkers();
 };
 let paused = false;
@@ -237,16 +327,41 @@ $('pause').onclick = () => {
   send({ type: 'pause', paused });
 };
 $<HTMLSelectElement>('mode').onchange = (e) => send({ type: 'params', mode: (e.target as HTMLSelectElement).value as 'dynamic' | 'static', maxIters: (e.target as HTMLSelectElement).value === 'static' ? 20 : 6 });
-const E = $<HTMLInputElement>('E'), nu = $<HTMLInputElement>('nu');
-const sendMat = () => {
+const E = $<HTMLInputElement>('E'), nu = $<HTMLInputElement>('nu'), ESkin = $<HTMLInputElement>('ESkin');
+const labelMat = () => {
   $('EVal').textContent = `${E.value} kPa`;
+  $('ESkinVal').textContent = `${ESkin.value} kPa`;
   $('nuVal').textContent = (+nu.value).toFixed(2);
-  send({ type: 'material', material: { youngs: +E.value * 1e3, poisson: +nu.value, density: 1050 } });
 };
-E.onchange = sendMat;
-nu.onchange = sendMat;
-E.oninput = () => ($('EVal').textContent = `${E.value} kPa`);
-nu.oninput = () => ($('nuVal').textContent = (+nu.value).toFixed(2));
+const sendMat = () => {
+  labelMat();
+  send({
+    type: 'material',
+    material: { youngs: +E.value * 1e3, poisson: +nu.value, density: 1050 },
+    skin: { youngs: +ESkin.value * 1e3, poisson: +nu.value, density: 1100 },
+  });
+};
+for (const el of [E, nu, ESkin]) {
+  el.onchange = sendMat;
+  el.oninput = labelMat;
+}
+const spread = $<HTMLInputElement>('spread');
+spread.oninput = () => ($('spreadVal').textContent = `${(+spread.value).toFixed(1)} mm`);
+spread.onchange = () => send({ type: 'params', landmarkSpread: +spread.value / 1000 });
+$<HTMLInputElement>('showMuscles').onchange = applySkinColors;
+$<HTMLInputElement>('rigFile').onchange = async (e) => {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (!f) return;
+  try {
+    const rig = JSON.parse(await f.text()) as RigFile;
+    send({ type: 'init', rig, opts: {} });
+  } catch (err) {
+    $('rigInfo').textContent = 'Could not read rig: ' + String(err);
+  }
+};
+$('rigExport').onclick = () => send({ type: 'exportRig' });
+$('rigGeneric').onclick = () => genericObj && send({ type: 'init', obj: genericObj, opts: {} });
+
 const k = $<HTMLInputElement>('k');
 k.oninput = () => ($('kVal').textContent = `${k.value} N/m`);
 k.onchange = () => send({ type: 'params', landmarkK: +k.value });

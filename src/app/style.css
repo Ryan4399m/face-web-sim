@@ -19,3 +19,7 @@ button.primary { background: #c96d2a; border-color: #c96d2a; color: #fff; }
 button.primary:hover { background: #d97b35; }
 pre { background: #121419; padding: 8px; border-radius: 5px; font-size: 12px; white-space: pre-wrap; margin: 0; }
 @media (max-width: 760px) { #app { flex-direction: column-reverse; } #panel { width: 100%; height: 45vh; } }
+label.button { flex: 1; margin: 0; padding: 7px 8px; text-align: center; background: #2b303b; border: 1px solid #3a3f4b; border-radius: 5px; cursor: pointer; }
+label.button:hover { background: #343a47; }
+.muscle { margin: 4px 0; font-size: 12px; }
+.muscle input { margin-top: 0; }
