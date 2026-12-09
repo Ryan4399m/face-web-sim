@@ -3,7 +3,7 @@
 
 import { BONE_FREE, BONE_JAW, buildFaceMesh, DEFAULT_FACE_OPTIONS, type FaceMesh, type FaceMeshOptions } from './faceMesh';
 import { buildTetModel, DEFAULT_MATERIAL, snhParams, type Attachments, type Material, type StepState, type TetModel } from './model';
-import { buildFibers, GENERIC_MUSCLES, type MuscleDef } from './anatomy';
+import { buildFibers, LAB_MUSCLES, type MuscleDef } from './anatomy';
 import type { LoadedRig } from './rig';
 import type { Fibers } from './model';
 import { SolverCache, solveNewton, solveLbfgs, type SolveResult } from './solvers';
@@ -35,7 +35,7 @@ export const DEFAULT_SIM_OPTIONS: FaceSimOptions = {
   material: DEFAULT_MATERIAL,
   // ASSUMPTION: skin stiffer than subcutaneous tissue; layer is 4 mm (thicker than real skin)
   skinMaterial: { youngs: 50e3, poisson: 0.45, density: 1100 },
-  muscles: GENERIC_MUSCLES,
+  muscles: LAB_MUSCLES,
   landmarkSpread: 0.004,
   mesh: DEFAULT_FACE_OPTIONS,
   boneK: 2000,

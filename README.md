@@ -15,7 +15,7 @@ Everything runs client-side (TypeScript + three.js, solver in a Web Worker), so 
 | 1. Gravity | done: body force ρg on a lumped-mass FEM mesh |
 | 2. Strain energy from a material model | done: stable neo-Hookean (Smith et al. 2018) on 7,668 linear tets |
 | 3. Collision | not yet (lips can interpenetrate) |
-| 4. Muscles and bones | skull and jaw (rotating about a TMJ axis) as rigid attachments; 17 Hill-type muscles (frontalis, corrugator, orbicularis oculi/oris, zygomaticus, levator labii, risorius, depressors) with activation sliders; separate skin layer |
+| 4. Muscles and bones | skull and jaw (rotating about a TMJ axis) as rigid attachments; Hill-type muscles; by default only the lab rig's regions are active (frontalis, orbicularis oculi, orbicularis oris), 12 more generic muscles optional; separate skin layer; smooth skin and muscle meshes embedded in the simulation for rendering |
 
 Each frame minimises the backward-Euler incremental potential (inertia + elastic
 energy + gravity + bone/landmark attachment springs) with L-BFGS and a prefactored
@@ -66,6 +66,7 @@ npm run bench     # solver benchmark, writes bench/results/latest.{json,md} (~10
 | `src/sim/linalg.ts` | RCM ordering, envelope LDLᵀ |
 | `src/sim/solvers.ts` | Newton-PCG, L-BFGS, VBD, projective dynamics |
 | `src/sim/anatomy.ts` | generic muscle map, fibre directions |
+| `src/sim/embed.ts`, `src/sim/layers.ts` | embedded render meshes, muscle and bone surfaces |
 | `src/sim/rig.ts` | rig file export / load / validation |
 | `src/sim/faceSim.ts` | poses, jaw kinematics, min-jerk transitions, time stepping |
 | `src/app/` | three.js UI and Web Worker |
