@@ -34,6 +34,8 @@ export interface FrameStats {
   lmMax: number;
   /** playback time (s) while a timeline plays, else -1 */
   play: number;
+  /** jaw angle used for this frame (rad) */
+  jaw: number;
 }
 
 export type FromWorker =
@@ -90,7 +92,7 @@ function tick() {
       type: 'frame',
       x,
       act,
-      stats: { t: elapsed, ms: r.computeMs, iters: r.iters, gradInf: r.gradInf, converged: r.converged, progress: Math.min(1, Math.max(0, u)), lmMean: cnt ? sum / cnt : 0, lmMax: mx, play },
+      stats: { t: elapsed, ms: r.computeMs, iters: r.iters, gradInf: r.gradInf, converged: r.converged, progress: Math.min(1, Math.max(0, u)), lmMean: cnt ? sum / cnt : 0, lmMax: mx, play, jaw: current.jaw },
     },
     [x.buffer, act.buffer],
   );

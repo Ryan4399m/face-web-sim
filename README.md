@@ -68,6 +68,7 @@ npm run bench     # solver benchmark, writes bench/results/latest.{json,md} (~10
 | `src/sim/anatomy.ts` | generic muscle map, fibre directions |
 | `src/sim/embed.ts`, `src/sim/layers.ts` | embedded render meshes, muscle and bone surfaces |
 | `src/sim/rig.ts` | rig file export / load / validation |
+| `src/sim/skull.ts`, `tools/build-skull.ts`, `public/anatomy/skull.bin` | skull, mandible and teeth (BodyParts3D) fitted to the face: head shape, condyle hinge, bone attachment, display; decision log 17 |
 | `src/sim/photoPose.ts`, `src/app/photoPanel.ts` | photo / webcam → target pose (MediaPipe Face Landmarker in the browser, Procrustes head-pose removal, jaw fit); decision log 14 |
 | `src/sim/faceSim.ts` | poses, jaw kinematics, min-jerk transitions, time stepping |
 | `src/app/` | three.js UI and Web Worker |
@@ -77,8 +78,8 @@ npm run bench     # solver benchmark, writes bench/results/latest.{json,md} (~10
 ## Known limitations
 
 Material parameters (E = 15 kPa, ν = 0.45, ρ = 1050 kg/m³), tissue thickness, bone
-masks and the TMJ pivot are placeholders, not yet calibrated to the lab's Ziva
-model. The canonical neutral has slightly parted lips. See the decision log for the
+masks are placeholders, not yet calibrated to the lab's Ziva model. The skull is
+one adult male (BodyParts3D) warped to the MediaPipe face, not the lab's skull. The canonical neutral has slightly parted lips. See the decision log for the
 full list.
 
 ## Target from a photo
@@ -94,5 +95,7 @@ photo first ("Set as neutral"), then the expression, from the same view.
 
 Code: MIT. `public/data/canonical_face_model.obj` is from Google MediaPipe
 (Apache-2.0, https://github.com/google-ai-edge/mediapipe).
+`public/anatomy/skull.bin` is adapted from BodyParts3D, (c) The Database Center
+for Life Science, CC BY-SA 2.1 Japan; see `public/anatomy/NOTICE.txt`.
 The MediaPipe Tasks Vision runtime (`@mediapipe/tasks-vision`) is Apache-2.0; the
 Face Landmarker model is downloaded at build time under Google's model-card terms.

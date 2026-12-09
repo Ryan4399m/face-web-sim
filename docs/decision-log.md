@@ -639,21 +639,7 @@ Findings:
 - Rendered untextured faces are not photos of people; the detector is trained on
   real faces, so the 0.61 under-read may be partly a domain effect.
 - The face mesh topology is MediaPipe's own, which may flatter the 2-D accuracy.
-- Weak-perspective lifting (x W, y binations, phonemes N, AA, T, IY, V, Y, UW,
-EH) and transition matrix (Table 2).
-
-O and W, measured on the simulated face (quasi-static, inner-lip gap between
-landmarks 13 and 14, and mouth width between corners 61 and 291; rest gap 5.6
-mm, width 49.1 mm):
-
-| viseme | before: jaw, spread, fwd, close | gap / width (mm) | after | gap / width (mm) |
-|---|---|---|---|---|
-| O | 9°, -4, 4, 0 | 18.6 / 44.8 | 3°, -7, 5, 3 | 7.9 / 42.6 |
-| W | 2°, -7, 6, 1 | 7.8 / 42.6 | 0°, -8, 6, 5 | 2.1 / 41.7 |
-| U | 3°, -6, 6, 0 | 10.0 / 43.5 | 2°, -7, 6, 2 | 7.2 / 42.6 |
-
-(U tightened too, since the lab's UW, "lute", is the same rounded group;
-inference, not requested.) The browH, z W): ~1° jaw error at 0.5 m with perfect
+- Weak-perspective lifting (x W, y H, z W): ~1° jaw error at 0.5 m with perfect
   landmarks; a full perspective model would need the camera focal length.
 - TMJ pivot position is an assumption (section 2), and the jaw estimate depends on it.
 - Only the lab-drivable regions are targeted; cheek motion in the photo is ignored
@@ -668,7 +654,44 @@ inference, not requested.) The browH, z W): ~1° jaw error at 0.5 m with perfect
    oculi activation instead of eyelid landmarks (mapping would be a guess until
    calibrated against the lab Ziva rig).
 
-## 15. Full head with a jaw hinge (Dec 9)
+## 15. Lab pose set, transition matrix, and closing O and W (Dec 9)
+
+Feedback (john): "for O and W the mouth needs to be a lot more closed"; he also
+shared the lab paper's pose list (Table 1, 25 poses: neutral, AUs 6, 12, 12L,
+22, 7, 25, 4, 1, 2, 2L, 2R, five combinations, phonemes N, AA, T, IY, V, Y, UW,
+EH) and transition matrix (Table 2).
+
+O and W, measured on the simulated face (quasi-static, inner-lip gap between
+landmarks 13 and 14, and mouth width between corners 61 and 291; rest gap 5.6
+mm, width 49.1 mm):
+
+| viseme | before: jaw, spread, fwd, close | gap / width (mm) | after | gap / width (mm) |
+|---|---|---|---|---|
+| O | 9°, -4, 4, 0 | 18.6 / 44.8 | 3°, -7, 5, 3 | 7.9 / 42.6 |
+| W | 2°, -7, 6, 1 | 7.8 / 42.6 | 0°, -8, 6, 5 | 2.1 / 41.7 |
+| U | 3°, -6, 6, 0 | 10.0 / 43.5 | 2°, -7, 6, 2 | 7.2 / 42.6 |
+
+(U tightened too, since the lab's UW, "lute", is the same rounded group;
+inference, not requested.) The browser's saved table key was bumped so the new
+defaults load.
+
+Lab pose set: all 25 poses are presets. Each is built only from landmark
+offsets (brows 70/105/107 and 300/334/336, eyelids 159/145 and 386/374,
+cheeks 205/425, lips) and the jaw, i.e. the lab's control type. Combinations
+sum their AUs. Magnitudes are **assumptions** following FACS descriptions (e.g.
+AU 1 inner brow +5 mm, AU 12 corners 6 mm out and 6 mm up), to be calibrated.
+Phoneme poses come from new table rows N, AA, EH, IY, UW, V (copies of T, A,
+E, I, U, F; editable).
+
+Transitions: Table 2 is encoded cell by cell (verified, restricted, no path).
+"Go to pose" moves directly when the transition is verified and otherwise
+passes through neutral (AU 0), the table's hub. Moves to or from neutral are
+always direct. Combinations other than AU 6+12+25ii are not in the table and
+are treated as reachable only via neutral (assumption, conservative). Unit
+tests check sample cells (AU 12 -> AA restricted, AU 7 -> AU 2 no path, IY ->
+UW verified) and the routing.
+
+## 16. Full head with a jaw hinge (Dec 9)
 
 Question (john): make the full head, with the jaw hinge as the only moving part
 of the skull; would that be cheap?
@@ -714,6 +737,115 @@ the back fixed to the skull. Simulated scalp and face mask only are options
 in the Head selector. Tests: the head stays closed except the mouth and eye
 openings; ids are kept; the rigid head evaluates the same tets as the mask;
 the chin drops by more than 1 cm at 11.5 deg of jaw opening.
+
+## 17. Realistic skull, jaw and teeth (Dec 9)
+
+Question (john): make the skull more realistically shaped, add teeth, and is
+there an online framework with a prebuilt skull and jaw for the web?
+
+### 17.1 Sources considered
+
+| source | what it has | licence (as checked Dec 9) | used? |
+|---|---|---|---|
+| web anatomy libraries (three.js anatomy viewers, BioDigital-type APIs) | viewers or paid APIs; none found that ships an open, separable skull + mandible + teeth rig for our solver | open viewers reuse the data below; commercial APIs not checked in detail | no |
+| BodyParts3D (DBCLS) | one adult male, every bone and tooth a separate mesh, FMA ids | current release (4.0): CC BY 4.0; older releases: CC BY-SA 2.1 JP | **yes** (3.0 via a GitHub STL mirror, treated as CC BY-SA 2.1 JP) |
+| Z-Anatomy | Blender atlas built on BodyParts3D | CC BY-SA 4.0 | no (same geometry, larger file) |
+| NIH 3D, Sketchfab skull scans | single scans | per entry | no (licence varies, usually no separate teeth) |
+| lab Maya model (.mb) | `skull`, `Jaw`, `TeethUp`, `TeethDown` shapes = the 4 zBones (`tools/mb_inspect.py`) | lab-only | not published; later swap via the local rig file |
+
+The lab model's four bones are exactly skull, jaw, upper teeth and lower teeth,
+so the app now uses the same four rigid parts, and the lab's own geometry can
+replace them later without changing the code path.
+
+The official BodyParts3D download site is blocked from the build container, so
+the meshes come from the BodyParts3D 3.0 STL mirror on GitHub, each file pinned
+by SHA-256 in `tools/build-skull.ts`. 3.0 was released under CC BY-SA 2.1 JP,
+so that licence is applied to `public/anatomy/skull.bin` (NOTICE.txt). The
+code stays MIT.
+
+### 17.2 Method (`npx tsx tools/build-skull.ts`)
+
+1. 17 cranial bones merged into a cranium (ethmoid, conchae and vomer dropped:
+   internal), mandible, 14 upper and 14 lower teeth. Axes (x, z, -y), mm to m.
+2. Similarity fit (scale, rotation, translation; Umeyama/Horn ICP) of the
+   skull's outward-facing surface to 56 face skin points moved inward by
+   approximate adult soft-tissue depths: forehead 5 mm, nasion 6.5, bony nasal
+   dorsum 3.5, chin 11 (front) / 7.5 (underside), zygomatic arch 8. These are
+   rounded values of the size found in soft-tissue depth tables, **not taken
+   from a single table** (assumption). Regions are weighted equally.
+3. Braincase size: one similarity cannot fit both face and vault (the
+   BodyParts3D face is short, bony N-Me 106 mm, for its braincase). Behind the
+   condyles the vault is scaled, smoothly blended, to an average adult male
+   length 190 mm (glabella-opisthocranion) and breadth 145 mm (assumed means).
+4. Local fit: a biharmonic RBF warp (|r| kernel + affine, smoothing 2e-4)
+   moves the matched bone points onto their targets, puts the upper incisors
+   12.5 mm behind the upper lip surface with the edge 2.5 mm below the upper
+   lip line (assumed rest position), moves the lower teeth with them (bite
+   kept), and anchors the condyles and the vault.
+5. Condyles: top points of each mandibular ramus; the hinge is their midpoint.
+6. Simplified with meshoptimizer (MIT), 16-bit quantised: 387,592 bytes.
+
+In the simulator (when the skull is loaded): the hinge is at the condyles, each
+deep tissue node is attached to the nearer bone (mandible + lower teeth = jaw,
+cranium + upper teeth = skull; the lip region stays free as before), and the
+head cap takes the cranium's radius per direction plus 6 mm of scalp, faded to
+the old ellipsoid below the skull base (no neck yet) and smoothed. Display:
+cranium + upper teeth fixed, mandible + lower teeth rotated about the hinge by
+the same jaw angle the solver used for that frame. Teeth are on by default,
+bones under Layers ("Show skull and jaw bones", and in X-ray view).
+
+### 17.3 Measured (`npx tsx bench/skull.ts`, raw in bench/results/skull.md)
+
+Fit: similarity scale 1.155, weighted RMS 3.3 mm (nasion 0.9, chin 2.0,
+nasal dorsum 2.4, forehead 3.1, zygomatic arch 4.4 mm mean); after the local
+warp the targets are met to 0.06 mm RMS (0.32 mm max). Vault 213 x 167 mm
+before scaling, 190 x 145 mm after.
+
+| model | jaw nodes | hinge (y, z) mm | build (ms) | ms/frame | QS iters / ms | chin drop at 11.5° (mm) | head, nose tip to back x breadth (mm) |
+|---|---|---|---|---|---|---|---|
+| face mask, assumed hinge (before) | 98 | -17.7, -31.9 | 48 | 12.9 | 93 / 176 | 13.3 | - |
+| full head, ellipsoid, back fixed (before, default) | 206 | -17.7, -31.9 | 48 | 13.3 | 92 / 196 | 13.3 | 201 x 155 |
+| face mask + skull | 111 | 0.4, -40.4 | 52 | 13.5 | 113 / 236 | 14.6 | - |
+| full head + skull, back fixed (new default) | 357 | 0.4, -40.4 | 122 | 15.0 | 115 / 259 | 14.6 | 215 x 157 |
+| full head + skull, scalp simulated | 120 | 0.4, -40.4 | 151 | 28.7 | 145 / 1243 | 14.0 | 215 x 157 |
+
+(ms/frame varies by about ±2 ms between runs on this machine: an earlier run
+gave 11.6 / 15.8 / 14.5 / 13.7 / 29.0 for the same rows.) Asset decode 1.2 ms;
+42,676 extra triangles to draw (cranium 25,332, mandible 5,414, teeth 11,930).
+
+Lip gap 13-14 / mouth width 61-291, quasi-static (mm): O 7.9 -> 8.3, W 2.1 ->
+2.1, U 7.2 -> 7.4, A 22.7 -> 24.1. The real hinge sits higher and further back
+than the old assumed one, so the same jaw angle opens the chin about 10 % more.
+O and W stay closed as john asked.
+
+Teeth at rest: 22 of 6,021 tooth vertices (upper canines at the mouth corners)
+lie up to 0.9 mm outside the inner lip surface.
+
+Findings: **cheap.** Adding the skull changes the solver cost by less than the
+timing noise: the bones are rigid and are not simulated; they only set where
+the tissue is attached and the head shape. The head is now 215 x 157 mm
+(nose tip to back, breadth) instead of the ellipsoid's 201 x 155 mm; typical
+adult male head length is about 195-200 mm glabella to back, so with the nose
+the new figure is plausible. **Decision:** the app's default is the full head
+on the BodyParts3D skull with the back fixed, and the condyle hinge.
+
+### 17.4 Limitations
+
+- One male skull warped to one face. It is not the lab's skull or John's.
+  The soft-tissue depths, the vault size and the incisor position are assumed.
+- The hinge is a pure rotation about the condyles. The real TMJ also slides
+  forward on wide opening, which is not modelled.
+- No collision yet: lips can pass through the teeth when they move. Teeth-lip
+  contact is roadmap step 3 (collision).
+- Scalp thickness is a uniform 6 mm; the temporalis muscle (thicker at the
+  temples) is not modelled. There is no neck or ears.
+
+### 17.5 Next steps
+
+1. Lip-teeth collision (contact with the rigid teeth as a one-sided constraint
+   or barrier in the incremental potential).
+2. Swap in the lab's `skull`, `Jaw`, `TeethUp` and `TeethDown` shapes through
+   the local rig file when the exporter is written (same four parts).
 
 ## References
 

@@ -85,7 +85,9 @@
             <input id="opacity" type="range" min="0" max="1" step="0.05" value="1" />
           </label>
           <label class="check"><input id="showMuscleMesh" type="checkbox" /> Show muscles (red = active)</label>
-          <label class="check"><input id="showBone" type="checkbox" /> Show bone attachment surface (skull and jaw)</label>
+          <label class="check"><input id="showSkull" type="checkbox" /> Show skull and jaw bones</label>
+          <label class="check"><input id="showTeeth" type="checkbox" checked /> Show teeth</label>
+          <label class="check"><input id="showBone" type="checkbox" /> Show bone attachment surface (deepest tissue layer)</label>
           <label class="check"><input id="smooth" type="checkbox" checked /> Smooth embedded rendering (off = raw simulation mesh)</label>
           <div class="row"><button id="xray">X-ray view</button><button id="skinView">Skin only</button></div>
         </section>
@@ -107,7 +109,7 @@
               <option value="face">Face mask only</option>
             </select>
           </label>
-          <p class="hint">The jaw hinge (TMJ) is the only moving bone. The back of the head is an approximate ellipsoid cranium, not a scan.</p>
+          <p class="hint">The jaw hinge (TMJ, at the condyles) is the only moving bone. The skull, jaw and teeth are from BodyParts3D (one adult male, CC BY-SA 2.1 Japan), fitted to this face; the back of the head follows that skull with 6 mm of scalp. The neck is not modelled.</p>
         </section>
 
         <section>
