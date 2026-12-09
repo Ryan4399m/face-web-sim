@@ -6,6 +6,7 @@ import { FaceSim, lerpPose, minJerk, NEUTRAL, type FaceSimOptions, type Pose } f
 import type { Material } from '../sim/model';
 import { exportRig, loadRig, type RigFile } from '../sim/rig';
 import { CONTROL_LANDMARKS, type NamedLandmark } from '../sim/landmarks';
+import { layerSurfaces } from '../sim/layers';
 
 export type ToWorker =
   | { type: 'init'; obj?: string; rig?: RigFile; opts: Partial<FaceSimOptions> }
@@ -30,10 +31,10 @@ export interface FrameStats {
 }
 
 export type FromWorker =
-  | { type: 'ready'; rest: Float32Array; tris: Uint32Array; nSurf: number; nNodes: number; nTets: number; jawPivot: number[]; mouthCenter: number[]; controls: NamedLandmark[]; muscles: string[]; source: 'generic' | 'rig' }
+  | { type: 'ready'; rest: Float32Array; tris: Uint32Array; nSurf: number; nNodes: number; nTets: number; jawPivot: number[]; mouthCenter: number[]; controls: NamedLandmark[]; muscles: string[]; source: 'generic' | 'rig'; muscleTris: Uint32Array[]; boneTris: Uint32Array }
   | { type: 'rig'; json: string }
   | { type: 'muscleMap'; colors: Float32Array }
-  | { type: 'frame'; x: Float32Array; stats: FrameStats }
+  | { type: 'frame'; x: Float32Array; act: Float32Array; stats: FrameStats }
   | { type: 'error'; message: string };
 
 let sim: FaceSim | undefined;
@@ -58,9 +59,8 @@ function tick() {
   current = lerpPose(from, to, s);
   sim.setPose(current);
   const r = sim.step();
-  const n = sim.mesh.nSurf;
-  const x = new Float32Array(n * 3);
-  for (let i = 0; i < n * 3; i++) x[i] = sim.x[i];
+  const x = Float32Array.from(sim.x); // all nodes: skin first, then inner layers
+  const act = Float32Array.from(sim.model.fiber?.act ?? []);
   // landmark tracking error vs the *final* target
   let sum = 0, mx = 0, cnt = 0;
   const tgt = new Float64Array(3);
@@ -74,9 +74,10 @@ function tick() {
     {
       type: 'frame',
       x,
+      act,
       stats: { t: elapsed, ms: r.computeMs, iters: r.iters, gradInf: r.gradInf, converged: r.converged, progress: Math.min(1, Math.max(0, u)), lmMean: cnt ? sum / cnt : 0, lmMax: mx },
     },
-    [x.buffer],
+    [x.buffer, act.buffer],
   );
 }
 
@@ -104,9 +105,12 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         elapsed = 0;
         t0 = 0;
         const n = sim.mesh.nSurf;
+        const layers = layerSurfaces(sim.mesh, sim.model.fiber);
         post({
           type: 'ready',
-          rest: Float32Array.from(sim.mesh.rest.subarray(0, n * 3)),
+          rest: Float32Array.from(sim.mesh.rest),
+          muscleTris: layers.muscles,
+          boneTris: layers.bone,
           tris: sim.mesh.skinTris,
           nSurf: n,
           nNodes: sim.mesh.nNodes,

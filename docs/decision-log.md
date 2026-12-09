@@ -274,6 +274,18 @@ In Chrome (same container), muscle presets run at a median 27–37 ms per 60 Hz 
   the section 6 benchmark was run before muscles existed.
 - Still no collision (roadmap step 3).
 
+## 10. Viewing the inner layers (Dec 9)
+
+John could not see the muscles under the skin. Added a Layers panel: skin
+opacity, show muscles (colour goes from muted to bright red with activation),
+show the bone-attached inner surface (skull and jaw), and an X-ray preset.
+Muscle and bone surfaces are the boundaries of the simulation's own tets
+(`src/sim/layers.ts`), so they deform with the solve and need no extra
+geometry. Consequence: the muscles look blocky, because they are made of the
+same coarse tets as the tissue (about 1 cm triangles); smooth muscle shapes will
+come from the lab rig or a finer mesh. Measured: median solve time 31 ms per
+frame with all layers shown (Chrome, same container), no console errors.
+
 ## References
 
 - Bouaziz, Martin, Liu, Kavan, Pauly. Projective Dynamics: Fusing Constraint Projections for Fast Simulation. ACM TOG 33(4), 2014.
