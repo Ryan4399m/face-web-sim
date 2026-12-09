@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { RigFile } from '../sim/rig';
 import { deformEmbedded, type RenderMesh } from '../sim/layers';
+import { deformWrap, wrapPoints, type Wrap } from '../sim/embed';
 import type { FaceSimOptions, Pose } from '../sim/faceSim';
 import { DEFAULT_FACE_OPTIONS, DEFAULT_HEAD } from '../sim/faceMesh';
 import { EYE_A, EYE_B } from '../sim/landmarks';
@@ -11,6 +12,8 @@ import { LAB_POSES, labPose, route, transition } from '../sim/labPoses';
 import { DEFAULT_VISEMES, makeTimeline, textToVisemes, timelineKeys, timelineLength, VISEME_PARAMS, visemePose, type TimelineItem, type Viseme } from '../sim/visemes';
 import type { FromWorker, ToWorker } from './sim.worker';
 import { initPhotoPanel } from './photoPanel';
+import { applyGains } from '../sim/muscleTargets';
+import { buildFacecap, carryRigid, hideMouthBag, loadFacecap, mouthInterior, weldedNormals, type FacecapScene } from './facecap';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const view = $('view');
@@ -153,6 +156,66 @@ function refreshMarkers() {
   for (const [id, h] of handles) h.material = id in target.landmarks ? activeMat : handleMat;
 }
 
+// ---------------------------------------------------------------- Face Cap head as the visible skin
+let facecap: (FacecapScene & { wrap: Wrap; mouth: Uint32Array }) | undefined;
+let latestJaw = 0;
+let mouthCenter: number[] = [0, 0, 0];
+let facecapStatus = '';
+let skinTris: Uint32Array | undefined;
+function clearFacecap() {
+  if (!facecap) return;
+  for (const m of [facecap.head, ...facecap.eyes]) { scene.remove(m); m.geometry.dispose(); }
+  for (const m of facecap.teeth ?? []) { m.parent?.remove(m); m.geometry.dispose(); }
+  facecap = undefined;
+}
+function setupFacecap(r: Float32Array, tris: Uint32Array) {
+  clearFacecap();
+  if (!$<HTMLInputElement>('facecap').checked || isRig) { applyVisibility(); return; }
+  facecapStatus = 'Face Cap head: downloading...';
+  $('facecapInfo').textContent = facecapStatus;
+  loadFacecap(renderer)
+    .then((a) => {
+      if (rest !== r) return; // the simulation was rebuilt meanwhile
+      const f = buildFacecap(a, r, mouthY);
+      const t = performance.now();
+      // bound to the simulation skin surface (wrap), not extrapolated from tets
+      // near the mouth, points on the asset's upper side (not moved by its jawOpen
+      // blendshape) bind only to triangles above the simulation's lip line and vice
+      // versa: at rest the lips touch, and a point bound to the other lip would be
+      // stretched across the opening when the mouth opens
+      const P = f.headRest, near = (x: number, y: number, z: number) => Math.hypot(x - mouthCenter[0], y - mouthCenter[1], z - mouthCenter[2]) < 0.035;
+      const wrap = wrapPoints(r, tris, P, (p, t) => {
+        if (!near(P[p * 3], P[p * 3 + 1], P[p * 3 + 2])) return true;
+        const cy = (r[tris[t * 3] * 3 + 1] + r[tris[t * 3 + 1] * 3 + 1] + r[tris[t * 3 + 2] * 3 + 1]) / 3;
+        return (f.jawSide[p] === 0) === (cy >= mouthY);
+      });
+      const mouth = mouthInterior(f.headRest, wrap.h, mouthCenter);
+      hideMouthBag(f.head.geometry, mouth, f.jawSide, wrap.h);
+      facecap = { ...f, wrap, mouth };
+    
+      f.head.renderOrder = 2;
+      // front faces textured, the inside (seen through the open mouth) dark like the skin's
+      (f.head.material as THREE.Material).side = THREE.FrontSide;
+      f.head.add(new THREE.Mesh(f.head.geometry, innerMat));
+      for (const m of [f.head, ...f.eyes]) scene.add(m);
+      if (f.teeth && skullGeo) {
+        // lower teeth ride the jaw group (expressed relative to the hinge, like the skull's)
+        const [, py, pz] = skullGeo.meta.jawPivot;
+        f.teeth[1].geometry.translate(0, -py, -pz);
+        skullGroup.add(f.teeth[0]);
+        jawGroup.add(f.teeth[1]);
+      }
+      facecapStatus = `Face Cap head: ${f.fit.used} landmarks, ${(f.fit.rmsWarp * 1e3).toFixed(2)} mm rms after registration; wrapped on the skin in ${(performance.now() - t).toFixed(0)} ms`;
+      applyVisibility();
+      setOpacity(+opacity.value);
+    })
+    .catch((e) => {
+      facecapStatus = `Face Cap head not loaded (${e instanceof Error ? e.message : e}); showing the simulation skin.`;
+      console.warn(e);
+    })
+    .finally(() => ($('facecapInfo').textContent = facecapStatus));
+}
+
 // ---------------------------------------------------------------- worker messages
 worker.onmessage = (ev: MessageEvent<FromWorker>) => {
   const m = ev.data;
@@ -165,6 +228,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     rest = m.rest;
     jawPivot = m.jawPivot;
     mouthY = m.mouthCenter[1];
+    mouthCenter = m.mouthCenter;
     for (const mm of muscleMeshes) { scene.remove(mm); mm.geometry.dispose(); (mm.material as THREE.Material).dispose(); }
     muscleMeshes.length = 0;
     if (boneMesh) { scene.remove(boneMesh); boneMesh.geometry.dispose(); }
@@ -235,6 +299,8 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     jaw.value = '0';
     setJawLabel();
     refreshMarkers();
+    skinTris = m.tris;
+    setupFacecap(m.rest, m.tris);
   } else if (m.type === 'rig') {
     const blob = new Blob([m.json], { type: 'application/json' });
     const a = document.createElement('a');
@@ -248,6 +314,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     const s = m.stats;
     updatePlayhead(s.play);
     setSkullJaw(isRig ? 0 : s.jaw);
+    latestJaw = isRig ? 0 : s.jaw;
     $('stats').textContent =
       `${meshInfo}\n${renderInfo}, deform ${deformMs.toFixed(2)} ms/frame\n` +
       `t = ${s.t.toFixed(2)} s   transition ${(s.progress * 100).toFixed(0)} %\n` +
@@ -484,6 +551,10 @@ const setOpacity = (v: number) => {
   innerMat.visible = v >= 1; // see-through skin: show the inner layers, not the dark inside
   skinMat.depthWrite = v >= 1;
   skinMat.needsUpdate = true;
+  if (facecap) {
+    const fm = facecap.head.material as THREE.MeshStandardMaterial;
+    fm.opacity = v; fm.transparent = v < 1; fm.depthWrite = v >= 1; fm.needsUpdate = true;
+  }
   applyVisibility();
 };
 opacity.oninput = () => setOpacity(+opacity.value);
@@ -518,7 +589,9 @@ $<HTMLSelectElement>('headMode').onchange = () => genericObj && send({ type: 'in
 initPhotoPanel(
   {
     rig: () => (rest ? { rest, jawPivot, mouthY } : undefined),
-    apply: (pose, solve, duration) => {
+    apply: (skinPose, solve, duration) => {
+      // the photo gives skin positions; landmarks drive the muscle, so scale (section 20)
+      const pose = applyGains(skinPose);
       target.jaw = pose.jaw;
       target.landmarks = pose.landmarks;
       jaw.value = String((pose.jaw * 180) / Math.PI);
@@ -537,6 +610,7 @@ k.onchange = () => send({ type: 'params', landmarkK: +k.value });
 $<HTMLInputElement>('gravity').onchange = (e) => send({ type: 'params', gravityOn: (e.target as HTMLInputElement).checked });
 $<HTMLInputElement>('collisions').onchange = (e) => send({ type: 'params', collisions: (e.target as HTMLInputElement).checked });
 $<HTMLInputElement>('showTargets').onchange = refreshMarkers;
+$<HTMLInputElement>('facecap').onchange = () => rest && skinTris && setupFacecap(rest, skinTris);
 $<HTMLInputElement>('wire').onchange = (e) => (skinMat.wireframe = (e.target as HTMLInputElement).checked);
 
 // ---------------------------------------------------------------- render loop
@@ -559,6 +633,13 @@ function frame() {
       e.pos.needsUpdate = true;
       e.mesh.geometry.computeVertexNormals();
     }
+    if (facecap && facecap.head.visible) {
+      const pa = facecap.head.geometry.attributes.position as THREE.BufferAttribute;
+      deformWrap(facecap.wrap, latest, skin.geometry.attributes.normal.array as Float32Array, pa.array as Float32Array);
+      carryRigid(facecap.mouth, facecap.headRest, latestJaw, jawPivot, facecap.jawSide, pa.array as Float32Array);
+      pa.needsUpdate = true;
+      weldedNormals(facecap.head.geometry, facecap.weld);
+    }
     deformMs = performance.now() - td;
     for (const [id, h] of handles) {
       const v = lmNode(id);
@@ -577,8 +658,14 @@ function applyVisibility() {
   const smooth = $<HTMLInputElement>('smooth').checked;
   const muscles = $<HTMLInputElement>('showMuscleMesh').checked;
   const skinOn = +opacity.value > 0;
+  const fc = !!facecap && smooth && $<HTMLInputElement>('facecap').checked;
   if (skin) skin.visible = skinOn && !smooth;
-  if (skinRender) skinRender.mesh.visible = skinOn && smooth;
+  if (skinRender) skinRender.mesh.visible = skinOn && smooth && !fc;
+  if (facecap) {
+    facecap.head.visible = skinOn && fc;
+    facecap.eyes.forEach((e) => (e.visible = fc));
+  }
+  eyes.visible = !fc;
   muscleMeshes.forEach((mm) => (mm.visible = muscles && !smooth));
   muscleRenders.forEach((r) => (r.mesh.visible = muscles && smooth));
   if (boneMesh) boneMesh.visible = $<HTMLInputElement>('showBone').checked;
@@ -586,7 +673,9 @@ function applyVisibility() {
   skullGroup.visible = !isRig;
   const showSkull = $<HTMLInputElement>('showSkull').checked;
   skullBoneMeshes.forEach((m) => (m.visible = showSkull));
-  teethMeshes.forEach((m) => (m.visible = $<HTMLInputElement>('showTeeth').checked));
+  const fcTeeth = !!facecap?.teeth?.[0].parent && fc;
+  teethMeshes.forEach((m) => (m.visible = $<HTMLInputElement>('showTeeth').checked && !fcTeeth));
+  facecap?.teeth?.forEach((m) => (m.visible = $<HTMLInputElement>('showTeeth').checked && fcTeeth));
 }
 
 // ---------------------------------------------------------------- phonemes, words and timeline
@@ -641,7 +730,7 @@ function previewViseme(v: Viseme) {
   const p = visemePose(v, sideOf);
   target.jaw = p.jaw;
   target.landmarks = p.landmarks;
-  target.muscles = {};
+  target.muscles = { ...(p.muscles ?? {}) };
   jaw.value = String(v.jaw);
   setJawLabel();
   syncMuscleSliders();
@@ -779,7 +868,7 @@ $('labGo').onclick = () => {
   lastSent = structuredClone(final);
   target.jaw = final.jaw;
   target.landmarks = structuredClone(final.landmarks);
-  target.muscles = {};
+  target.muscles = structuredClone(final.muscles ?? {});
   jaw.value = String((final.jaw * 180) / Math.PI);
   setJawLabel();
   syncMuscleSliders();

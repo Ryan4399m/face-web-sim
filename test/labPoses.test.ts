@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAB_LANDMARKS, LAB_POSES, MATRIX_GROUPS, labPose, route, transition } from '../src/sim/labPoses';
+import { LAB_LANDMARKS, LAB_POSES, MATRIX_GROUPS, labPose, labSkinPose, route, transition } from '../src/sim/labPoses';
 import { DEFAULT_VISEMES } from '../src/sim/visemes';
 
 const sideOf = (id: number) => ([61, 107, 105, 70, 159, 145, 205, 40, 91].includes(id) ? -1 : 1);
@@ -29,9 +29,14 @@ describe('lab pose set (paper Tables 1 and 2)', () => {
   it('every lab pose uses the same landmark set; AU 12L only moves the left side', () => {
     const ids = [...LAB_LANDMARKS].sort((a, b) => a - b);
     for (const p of LAB_POSES) expect(Object.keys(labPose(p, DEFAULT_VISEMES, sideOf).landmarks).map(Number).sort((a, b) => a - b)).toEqual(ids);
-    const l = labPose(LAB_POSES[3], DEFAULT_VISEMES, sideOf).landmarks;
+    // the skin pose moves only the left corner; the fitted muscle targets (decision log 20)
+    // may hold the right corner with a small offset
+    const l = labSkinPose(LAB_POSES[3], DEFAULT_VISEMES, sideOf).landmarks;
     expect(l[291][1]).toBeGreaterThan(0.004);
     expect(l[61]).toEqual([0, 0, 0]);
+    const m = labPose(LAB_POSES[3], DEFAULT_VISEMES, sideOf).landmarks;
+    expect(m[291][1]).toBeGreaterThan(0.004);
+    expect(Math.hypot(...m[61])).toBeLessThan(0.00101); // fitter cap for a zero skin offset: 1 mm
     expect(labPose(LAB_POSES[0], DEFAULT_VISEMES, sideOf).jaw).toBe(0);
   });
 });

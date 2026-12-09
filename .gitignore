@@ -4,3 +4,4 @@ bench/results/*.tmp
 scratch
 public/mediapipe
 public/models/*.task
+public/basis

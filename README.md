@@ -6,7 +6,10 @@ dragging landmarks (and the jaw), and the solver moves the tissue from the
 neutral or previous pose to that target along a minimum-jerk transition. As in
 the lab paper, the landmarks sit on the muscles (orbicularis oris, orbicularis
 oculi, frontalis), not on the skin: the muscles move and drag the skin with them
-(decision log 19).
+(decision log 19). Pose tables are fitted so the skin reaches each pose with
+muscle targets plus muscle activations (decision log 20). The visible skin is
+the three.js example head "Face Cap", downloaded by the browser at runtime and
+wrapped onto the simulated skin (decision log 21).
 
 Everything runs client-side (TypeScript + three.js, solver in a Web Worker), so the
 `dist/` folder can be served from GitHub Pages or any static web server.

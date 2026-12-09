@@ -13,6 +13,7 @@
 // the lab's recordings, not measured data.
 
 import { minJerk, type Pose } from './faceSim';
+import { muscleTargets } from './muscleTargets';
 
 export interface Viseme {
   name: string;
@@ -73,16 +74,21 @@ export const LIP_CORNERS = [61, 291];
 export const LIP_LANDMARKS = [...LIP_CORNERS, ...LIP_UPPER, ...LIP_LOWER];
 
 /**
- * Target pose of a viseme. sideOf(id) = sign of the landmark's rest x
- * (-1 for the subject's right corner 61, +1 for 291).
+ * Skin pose of a viseme (where the skin at each lip landmark should go).
+ * sideOf(id) = sign of the landmark's rest x (-1 for the subject's right corner 61, +1 for 291).
  */
-export function visemePose(v: Viseme, sideOf: (id: number) => number): Pose {
+export function visemeSkinPose(v: Viseme, sideOf: (id: number) => number): Pose {
   const mm = 1e-3;
   const lm: Pose['landmarks'] = {};
   for (const id of LIP_CORNERS) lm[id] = [sideOf(id) * v.spread * mm, 0, v.protrude * 0.5 * mm];
   for (const id of LIP_UPPER) lm[id] = [0, -0.5 * v.close * mm, v.protrude * mm];
   for (const id of LIP_LOWER) lm[id] = [0, (0.5 * v.close + 0.5 * v.tuck) * mm, (v.protrude - v.tuck) * mm];
   return { jaw: (v.jaw * Math.PI) / 180, landmarks: lm, muscles: {} };
+}
+
+/** Target pose of a viseme for the muscle landmarks (fitted so the skin reaches visemeSkinPose; section 20). */
+export function visemePose(v: Viseme, sideOf: (id: number) => number): Pose {
+  return muscleTargets(visemeSkinPose(v, sideOf));
 }
 
 /**

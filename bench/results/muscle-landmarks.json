@@ -1,352 +1,602 @@
 [
  {
   "pose": "AU 0",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.019833523807815463,
   "skinFollow": null,
-  "msFrame": 14.198635800000027
+  "msFrame": 15.805716716666675
  },
  {
   "pose": "AU 0",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.017961769853311552,
+  "drivenErrMm": 0.018004449153036447,
   "skinFollow": null,
-  "msFrame": 16.68888001666658
+  "msFrame": 13.867010633333276
+ },
+ {
+  "pose": "AU 0",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 0.018004449153036447,
+  "skinFollow": null,
+  "msFrame": 14.803411333333315
  },
  {
   "pose": "AU 6",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.3348843307735871,
   "skinFollow": 0.5058604093992888,
-  "msFrame": 13.937286983333312
+  "msFrame": 14.914048166666605
  },
  {
   "pose": "AU 6",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.3535400445055668,
-  "skinFollow": 0.22356392309825834,
-  "msFrame": 14.115508966666646
+  "drivenErrMm": 0.3535838035189674,
+  "skinFollow": 0.22355396352765045,
+  "msFrame": 14.736749133333312
+ },
+ {
+  "pose": "AU 6",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 0.953949910376067,
+  "skinFollow": 0.6389900009386098,
+  "msFrame": 16.90314718333331
  },
  {
   "pose": "AU 12",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.710513209369295,
   "skinFollow": 0.31856067058298804,
-  "msFrame": 16.05262229999997
+  "msFrame": 16.433252666666462
  },
  {
   "pose": "AU 12",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.6720111647923799,
-  "skinFollow": 0.06357748354747159,
-  "msFrame": 16.95611008333341
+  "drivenErrMm": 0.6721176760284444,
+  "skinFollow": 0.06324335641450912,
+  "msFrame": 19.362634616667098
+ },
+ {
+  "pose": "AU 12",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 1.6836004746698907,
+  "skinFollow": 0.4698274462423174,
+  "msFrame": 19.823793483332885
  },
  {
   "pose": "AU 12L",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.4098929056440987,
   "skinFollow": 0.31884693027236544,
-  "msFrame": 16.331405500000088
+  "msFrame": 19.229069316666756
  },
  {
   "pose": "AU 12L",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.3800290789611433,
-  "skinFollow": 0.06493831944409872,
-  "msFrame": 19.597103249999964
+  "drivenErrMm": 0.38006301156614536,
+  "skinFollow": 0.06502339745480976,
+  "msFrame": 21.684630716666742
+ },
+ {
+  "pose": "AU 12L",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 0.9240737516529397,
+  "skinFollow": 0.4822735021231983,
+  "msFrame": 20.00044989999948
  },
  {
   "pose": "AU 22",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 1.1089603876725371,
   "skinFollow": 0.6196097423207778,
-  "msFrame": 21.912315950000053
+  "msFrame": 16.522984016666246
  },
  {
   "pose": "AU 22",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 1.3492962426618593,
-  "skinFollow": 0.39251785776095566,
-  "msFrame": 18.50470601666666
+  "drivenErrMm": 1.3492326575385616,
+  "skinFollow": 0.3925343485981311,
+  "msFrame": 17.42174674999969
+ },
+ {
+  "pose": "AU 22",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 3.237161998923471,
+  "skinFollow": 0.7244876277752171,
+  "msFrame": 20.035840766667693
  },
  {
   "pose": "AU 7",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.16643129758523878,
   "skinFollow": 0.5952532247368164,
-  "msFrame": 16.094042666666123
+  "msFrame": 16.388355966666314
  },
  {
   "pose": "AU 7",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.1671974443693064,
-  "skinFollow": 0.17135067662265685,
-  "msFrame": 17.1611597833334
+  "drivenErrMm": 0.1672472324721714,
+  "skinFollow": 0.17134941772509255,
+  "msFrame": 14.116095849999754
+ },
+ {
+  "pose": "AU 7",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 0.4862002405034085,
+  "skinFollow": 0.6462877058575973,
+  "msFrame": 16.567532183332634
  },
  {
   "pose": "AU 25",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.5793146392724323,
   "skinFollow": 0.43080980950466424,
-  "msFrame": 15.701391533333663
+  "msFrame": 18.14836519999911
  },
  {
   "pose": "AU 25",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.5527447656883309,
-  "skinFollow": 0.032531686586825016,
-  "msFrame": 16.836094499999852
+  "drivenErrMm": 0.5528753578921574,
+  "skinFollow": 0.030280253955261315,
+  "msFrame": 18.07937471666628
+ },
+ {
+  "pose": "AU 25",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 1.2181724352191667,
+  "skinFollow": 0.5816491046590123,
+  "msFrame": 19.403486316666505
  },
  {
   "pose": "AU 4",
+  "config": "skin",
   "layer": 0,
-  "drivenErrMm": 0.2205768013494637,
-  "skinFollow": 0.5826808304947538,
-  "msFrame": 16.63460269999978
+  "drivenErrMm": 0.26451842816140825,
+  "skinFollow": 0.5683898793162152,
+  "msFrame": 13.89103306666675
  },
  {
   "pose": "AU 4",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.2679037685215071,
-  "skinFollow": 0.3098663500710437,
-  "msFrame": 25.70858421666641
+  "drivenErrMm": 0.3234354527504159,
+  "skinFollow": 0.29139894351630713,
+  "msFrame": 18.096677399999376
+ },
+ {
+  "pose": "AU 4",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 0.8515361399266828,
+  "skinFollow": 0.6457499884437197,
+  "msFrame": 16.271556199999516
  },
  {
   "pose": "AU 1",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.29360091781950015,
   "skinFollow": 0.5684144722878987,
-  "msFrame": 13.516384250000375
+  "msFrame": 14.554912850001104
  },
  {
   "pose": "AU 1",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.3708314927053004,
-  "skinFollow": 0.27583916218985577,
-  "msFrame": 13.589658149999861
+  "drivenErrMm": 0.37852411066658753,
+  "skinFollow": 0.2704397718185229,
+  "msFrame": 15.986452183331737
+ },
+ {
+  "pose": "AU 1",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 0.8224078933480365,
+  "skinFollow": 0.8761626974533252,
+  "msFrame": 17.900152733334835
  },
  {
   "pose": "AU 2",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.27186605155488003,
   "skinFollow": 0.6347289807757814,
-  "msFrame": 16.47480910000013
+  "msFrame": 16.504614649999834
  },
  {
   "pose": "AU 2",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.3454976015928941,
-  "skinFollow": 0.349646507305465,
-  "msFrame": 18.374255133332674
+  "drivenErrMm": 0.3455095236044068,
+  "skinFollow": 0.34963837509633283,
+  "msFrame": 16.372339666665116
+ },
+ {
+  "pose": "AU 2",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 0.792202886489378,
+  "skinFollow": 0.852310730128985,
+  "msFrame": 16.58285530000103
  },
  {
   "pose": "AU 2L",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.14529550034768418,
   "skinFollow": 0.6367415738694177,
-  "msFrame": 16.00806190000003
+  "msFrame": 16.33064868333495
  },
  {
   "pose": "AU 2L",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.18071298054858753,
-  "skinFollow": 0.3520503514508014,
-  "msFrame": 19.391205866666677
+  "drivenErrMm": 0.18074709406923808,
+  "skinFollow": 0.35204584182502163,
+  "msFrame": 17.99086189999883
+ },
+ {
+  "pose": "AU 2L",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 0.4286784587736044,
+  "skinFollow": 0.8588084406692821,
+  "msFrame": 18.54865241666836
  },
  {
   "pose": "AU 2R",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.14629632390011715,
   "skinFollow": 0.6329935818871943,
-  "msFrame": 13.751727016667065
+  "msFrame": 15.76160668333323
  },
  {
   "pose": "AU 2R",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.1827434270302745,
-  "skinFollow": 0.3478407513691495,
-  "msFrame": 14.426005866667401
+  "drivenErrMm": 0.18277805755398746,
+  "skinFollow": 0.34783501829747376,
+  "msFrame": 16.777565833332847
+ },
+ {
+  "pose": "AU 2R",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 0.43495688767591734,
+  "skinFollow": 0.8596917928374783,
+  "msFrame": 15.896857583334592
  },
  {
   "pose": "AU 1+2",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.5365806238203017,
   "skinFollow": 0.6169037428187899,
-  "msFrame": 13.85994808333259
+  "msFrame": 15.255237283333553
  },
  {
   "pose": "AU 1+2",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.6917506178165626,
-  "skinFollow": 0.3180466929368811,
-  "msFrame": 14.242173816664035
+  "drivenErrMm": 0.699428660812321,
+  "skinFollow": 0.3146053609088589,
+  "msFrame": 16.696658416664164
+ },
+ {
+  "pose": "AU 1+2",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 1.0073664000712916,
+  "skinFollow": 0.8959172986640634,
+  "msFrame": 17.104526533331956
  },
  {
   "pose": "AU 12+25",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 1.0600597384381099,
   "skinFollow": 0.369218783441234,
-  "msFrame": 16.208590766666507
+  "msFrame": 17.597592383333417
  },
  {
   "pose": "AU 12+25",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 1.041479757118401,
-  "skinFollow": -0.04659782348766745,
-  "msFrame": 17.154536983334644
+  "drivenErrMm": 1.0407636327361227,
+  "skinFollow": -0.04525069508640779,
+  "msFrame": 18.49897785000006
+ },
+ {
+  "pose": "AU 12+25",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 2.281436701517112,
+  "skinFollow": 0.5381796976143434,
+  "msFrame": 24.664628916666214
  },
  {
   "pose": "AU 1+2+25",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 1.0942832135123712,
   "skinFollow": 0.5108802977373269,
-  "msFrame": 15.833681350001644
+  "msFrame": 17.828780666667445
  },
  {
   "pose": "AU 1+2+25",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 1.2258703591830613,
-  "skinFollow": 0.15366290139758002,
-  "msFrame": 18.242716316666943
+  "drivenErrMm": 1.2338150293714678,
+  "skinFollow": 0.15160342572153193,
+  "msFrame": 19.05861026666886
+ },
+ {
+  "pose": "AU 1+2+25",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 2.006524577325278,
+  "skinFollow": 0.7268958051891966,
+  "msFrame": 21.504583599999144
  },
  {
   "pose": "AU 12L+2L",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.5353471624853667,
   "skinFollow": 0.5306625102008968,
-  "msFrame": 15.623497216666268
+  "msFrame": 18.102504533335985
  },
  {
   "pose": "AU 12L+2L",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.5427481307407589,
-  "skinFollow": 0.25625954587323263,
-  "msFrame": 15.114985883333551
+  "drivenErrMm": 0.5428183474833991,
+  "skinFollow": 0.256243543606225,
+  "msFrame": 15.322824166666638
+ },
+ {
+  "pose": "AU 12L+2L",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 1.2728115690858228,
+  "skinFollow": 0.7131088664160945,
+  "msFrame": 17.580967566665034
  },
  {
   "pose": "AU 6+12+25ii",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 1.8610566043653687,
   "skinFollow": 0.4762452957819459,
-  "msFrame": 16.696569616668057
+  "msFrame": 16.948278449998906
  },
  {
   "pose": "AU 6+12+25ii",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 1.8645902905491258,
-  "skinFollow": 0.08166750678266431,
-  "msFrame": 18.062876216666456
+  "drivenErrMm": 1.8666049841985535,
+  "skinFollow": 0.08043530480499962,
+  "msFrame": 18.94064148333103
+ },
+ {
+  "pose": "AU 6+12+25ii",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 4.324067849104829,
+  "skinFollow": 0.5422527819054405,
+  "msFrame": 29.744368149998383
  },
  {
   "pose": "Phoneme N",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.35521359271994885,
   "skinFollow": 0.40043121300802764,
-  "msFrame": 16.04008906666507
+  "msFrame": 16.407012716670092
  },
  {
   "pose": "Phoneme N",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.2795765782517745,
-  "skinFollow": 0.19693118139851862,
-  "msFrame": 16.54428178333413
+  "drivenErrMm": 0.27990640539437545,
+  "skinFollow": 0.19953976176659977,
+  "msFrame": 16.871262849999766
+ },
+ {
+  "pose": "Phoneme N",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 0.6902662473214147,
+  "skinFollow": 0.3879867401726106,
+  "msFrame": 18.917342733331317
  },
  {
   "pose": "Phoneme AA",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.9097213628334196,
   "skinFollow": -0.141994910510531,
-  "msFrame": 34.33794398333375
+  "msFrame": 29.85896248333156
  },
  {
   "pose": "Phoneme AA",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.6927940468510582,
-  "skinFollow": -0.030912487959630298,
-  "msFrame": 24.6720987166677
+  "drivenErrMm": 0.6894716558773725,
+  "skinFollow": -0.08551422236880747,
+  "msFrame": 24.53349079999995
+ },
+ {
+  "pose": "Phoneme AA",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 1.6376273340120104,
+  "skinFollow": -0.8535168485450801,
+  "msFrame": 42.46918479999658
  },
  {
   "pose": "Phoneme T",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.35521359271994885,
   "skinFollow": 0.40043121300802764,
-  "msFrame": 15.337384750000759
+  "msFrame": 18.29276363333435
  },
  {
   "pose": "Phoneme T",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.2795765782517745,
-  "skinFollow": 0.19693118139851862,
-  "msFrame": 18.74732526666788
+  "drivenErrMm": 0.27990640539437545,
+  "skinFollow": 0.19953976176659977,
+  "msFrame": 18.135580499997012
+ },
+ {
+  "pose": "Phoneme T",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 0.6902662473214147,
+  "skinFollow": 0.3879867401726106,
+  "msFrame": 23.52098688333402
  },
  {
   "pose": "Phoneme IY",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.490565502938525,
   "skinFollow": 0.4288441611301683,
-  "msFrame": 18.16521594999916
+  "msFrame": 23.11169770000027
  },
  {
   "pose": "Phoneme IY",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.4569523303277128,
-  "skinFollow": 0.19782339899026796,
-  "msFrame": 20.774193733332748
+  "drivenErrMm": 0.45745374257095056,
+  "skinFollow": 0.19395391359747077,
+  "msFrame": 20.935558249996394
+ },
+ {
+  "pose": "Phoneme IY",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 1.1830514605075662,
+  "skinFollow": 0.4579242138703137,
+  "msFrame": 17.90601551666453
  },
  {
   "pose": "Phoneme V",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.4913965159547745,
   "skinFollow": 0.5666216369198303,
-  "msFrame": 16.027129983332998
+  "msFrame": 16.805059166666858
  },
  {
   "pose": "Phoneme V",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.5164950619745925,
-  "skinFollow": 0.36370782333713586,
-  "msFrame": 16.195619000001777
+  "drivenErrMm": 0.5163555780722557,
+  "skinFollow": 0.3639239775409526,
+  "msFrame": 18.57934866666862
+ },
+ {
+  "pose": "Phoneme V",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 1.218616681978516,
+  "skinFollow": 0.8820154645774894,
+  "msFrame": 18.155688449999676
  },
  {
   "pose": "Phoneme Y",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.38765353737972574,
   "skinFollow": 0.43373886833163267,
-  "msFrame": 16.670974066667622
+  "msFrame": 17.81030511666589
  },
  {
   "pose": "Phoneme Y",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.3656529964139815,
-  "skinFollow": 0.19376204344268835,
-  "msFrame": 20.308240449999357
+  "drivenErrMm": 0.36763243660832606,
+  "skinFollow": 0.19214304062779985,
+  "msFrame": 17.857579033332875
+ },
+ {
+  "pose": "Phoneme Y",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 0.9667391561367533,
+  "skinFollow": 0.49216472413823187,
+  "msFrame": 16.369902649998888
  },
  {
   "pose": "Phoneme UW",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 1.167624681413273,
   "skinFollow": 0.6186512350509358,
-  "msFrame": 14.836675866666459
+  "msFrame": 15.858551583333853
  },
  {
   "pose": "Phoneme UW",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 1.402957699989505,
-  "skinFollow": 0.3834207513980213,
-  "msFrame": 22.378599183332213
+  "drivenErrMm": 1.4028291659045755,
+  "skinFollow": 0.38348959845748026,
+  "msFrame": 20.1705199500005
+ },
+ {
+  "pose": "Phoneme UW",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 3.2831723372316173,
+  "skinFollow": 0.6784843768578879,
+  "msFrame": 26.042901766667637
  },
  {
   "pose": "Phoneme EH",
+  "config": "skin",
   "layer": 0,
   "drivenErrMm": 0.5819707055278069,
   "skinFollow": 0.40939576466448613,
-  "msFrame": 21.296998599999643
+  "msFrame": 16.075896983332253
  },
  {
   "pose": "Phoneme EH",
+  "config": "muscle, skin offsets",
   "layer": 2,
-  "drivenErrMm": 0.5013688239228257,
-  "skinFollow": 0.18265350130191368,
-  "msFrame": 17.75761401667017
+  "drivenErrMm": 0.5070760357381553,
+  "skinFollow": 0.18189086979078203,
+  "msFrame": 16.459022883331635
+ },
+ {
+  "pose": "Phoneme EH",
+  "config": "muscle, fitted",
+  "layer": 2,
+  "drivenErrMm": 1.2620750703579684,
+  "skinFollow": 0.3749494648141827,
+  "msFrame": 16.696781133335755
  }
 ]

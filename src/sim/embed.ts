@@ -144,3 +144,106 @@ export function deformEmbedded(emb: Embedding, x: ArrayLike<number>, out: Float3
     out[p * 3] = sx; out[p * 3 + 1] = sy; out[p * 3 + 2] = sz;
   }
 }
+
+/**
+ * Wrap binding (like Maya's wrap deformer): each point is bound to its closest triangle
+ * of a surface, with barycentrics b and a signed offset h along the interpolated vertex
+ * normal; deformed p = sum b_i (x_i + h n_i) + r, where r is the rest residual (zero when
+ * the closest point is inside the triangle). Unlike a tet embedding this does not
+ * extrapolate, so points well outside the simulation mesh (a render head's ears or
+ * hair line) move with the surface under them.
+ */
+export interface Wrap {
+  tri: Uint32Array; // 3 per point (vertex ids)
+  b: Float32Array; // 3 per point
+  h: Float32Array; // 1 per point
+  r: Float32Array; // 3 per point
+}
+
+export function vertexNormals(x: ArrayLike<number>, tris: ArrayLike<number>, n: Float32Array): void {
+  n.fill(0);
+  for (let t = 0; t < tris.length; t += 3) {
+    const a = tris[t] * 3, b = tris[t + 1] * 3, c = tris[t + 2] * 3;
+    const ux = x[b] - x[a], uy = x[b + 1] - x[a + 1], uz = x[b + 2] - x[a + 2];
+    const vx = x[c] - x[a], vy = x[c + 1] - x[a + 1], vz = x[c + 2] - x[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; // area-weighted
+    for (const q of [a, b, c]) { n[q] += nx; n[q + 1] += ny; n[q + 2] += nz; }
+  }
+  for (let i = 0; i < n.length; i += 3) {
+    const l = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1;
+    n[i] /= l; n[i + 1] /= l; n[i + 2] /= l;
+  }
+}
+
+/** closest point on triangle (a, b, c) to p: barycentrics (Ericson 5.1.5) */
+function closestBary(p: number[], a: number[], b: number[], c: number[]): [number, number, number] {
+  const sub = (u: number[], v: number[]) => [u[0] - v[0], u[1] - v[1], u[2] - v[2]];
+  const dot = (u: number[], v: number[]) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+  const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a);
+  const d1 = dot(ab, ap), d2 = dot(ac, ap);
+  if (d1 <= 0 && d2 <= 0) return [1, 0, 0];
+  const bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
+  if (d3 >= 0 && d4 <= d3) return [0, 1, 0];
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) { const v = d1 / (d1 - d3); return [1 - v, v, 0]; }
+  const cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
+  if (d6 >= 0 && d5 <= d6) return [0, 0, 1];
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) { const w = d2 / (d2 - d6); return [1 - w, 0, w]; }
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / (d4 - d3 + (d5 - d6)); return [0, 1 - w, w]; }
+  const den = 1 / (va + vb + vc), v = vb * den, w = vc * den;
+  return [1 - v - w, v, w];
+}
+
+/** allowed(p, t): may point p bind to triangle t (e.g. keep upper-lip points off the lower lip) */
+export function wrapPoints(rest: ArrayLike<number>, tris: ArrayLike<number>, pts: ArrayLike<number>, allowed?: (p: number, t: number) => boolean): Wrap {
+  const np = pts.length / 3, nt = tris.length / 3;
+  const n = new Float32Array(rest.length);
+  vertexNormals(rest, tris, n);
+  const V = (i: number) => [rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2]];
+  const cen = new Float64Array(nt * 3), rad = new Float64Array(nt);
+  for (let t = 0; t < nt; t++) {
+    const a = V(tris[t * 3]), b = V(tris[t * 3 + 1]), c = V(tris[t * 3 + 2]);
+    for (let k = 0; k < 3; k++) cen[t * 3 + k] = (a[k] + b[k] + c[k]) / 3;
+    rad[t] = Math.max(...[a, b, c].map((v) => Math.hypot(v[0] - cen[t * 3], v[1] - cen[t * 3 + 1], v[2] - cen[t * 3 + 2])));
+  }
+  const out: Wrap = { tri: new Uint32Array(np * 3), b: new Float32Array(np * 3), h: new Float32Array(np), r: new Float32Array(np * 3) };
+  for (let p = 0; p < np; p++) {
+    const P = [pts[p * 3], pts[p * 3 + 1], pts[p * 3 + 2]];
+    let best = Infinity, bt = 0, bb: [number, number, number] = [1, 0, 0];
+    for (let t = 0; t < nt; t++) {
+      // lower bound of the distance to the triangle: skip far ones
+      const dc = Math.hypot(P[0] - cen[t * 3], P[1] - cen[t * 3 + 1], P[2] - cen[t * 3 + 2]) - rad[t];
+      if (dc * dc >= best || (allowed && !allowed(p, t))) continue;
+      const a = V(tris[t * 3]), b = V(tris[t * 3 + 1]), c = V(tris[t * 3 + 2]);
+      const w = closestBary(P, a, b, c);
+      const q = [0, 1, 2].map((k) => w[0] * a[k] + w[1] * b[k] + w[2] * c[k]);
+      const d2 = (P[0] - q[0]) ** 2 + (P[1] - q[1]) ** 2 + (P[2] - q[2]) ** 2;
+      if (d2 < best) { best = d2; bt = t; bb = w; }
+    }
+    const ids = [tris[bt * 3], tris[bt * 3 + 1], tris[bt * 3 + 2]];
+    const q = [0, 1, 2].map((k) => bb[0] * rest[ids[0] * 3 + k] + bb[1] * rest[ids[1] * 3 + k] + bb[2] * rest[ids[2] * 3 + k]);
+    const nn = [0, 1, 2].map((k) => bb[0] * n[ids[0] * 3 + k] + bb[1] * n[ids[1] * 3 + k] + bb[2] * n[ids[2] * 3 + k]);
+    const h = (P[0] - q[0]) * nn[0] + (P[1] - q[1]) * nn[1] + (P[2] - q[2]) * nn[2];
+    for (let k = 0; k < 3; k++) { out.tri[p * 3 + k] = ids[k]; out.b[p * 3 + k] = bb[k]; out.r[p * 3 + k] = P[k] - q[k] - h * nn[k]; }
+    out.h[p] = h;
+  }
+  return out;
+}
+
+/** out = wrapped positions for current surface positions x and vertex normals n. */
+export function deformWrap(w: Wrap, x: ArrayLike<number>, n: ArrayLike<number>, out: Float32Array): void {
+  const np = w.h.length;
+  for (let p = 0; p < np; p++) {
+    const h = w.h[p];
+    for (let k = 0; k < 3; k++) {
+      let s = w.r[p * 3 + k];
+      for (let j = 0; j < 3; j++) {
+        const v = w.tri[p * 3 + j] * 3;
+        s += w.b[p * 3 + j] * (x[v + k] + h * n[v + k]);
+      }
+      out[p * 3 + k] = s;
+    }
+  }
+}
