@@ -1220,6 +1220,76 @@ confirmed with Face Cap.
   notches.
 - The texture is the asset's (grey); the asset's 52 blendshapes are not used.
 
+## 22. Open-mouth repairs: teeth, tongue, lip corners, back of the head (Dec 9)
+
+John reported, with screenshots of a wide-open mouth (phoneme AA): "the mesh is
+all broken and the teeth are weird", and later "the back of the skull is
+indented". Reproduced locally (lab pose AA, jaw 12 degrees) with headless
+Chromium screenshots, then traced to four separate causes. Code:
+`src/sim/teeth.ts` (new), `src/sim/facecapFit.ts` (`innerLip`, `mouthBag`,
+`nearLipLine`), `src/app/facecap.ts`, `src/app/main.ts`; tests
+`test/teeth.test.ts`; diagnostic `npx tsx tools/facecap/diag.ts <facecap.glb>`.
+
+### 22.1 Causes found
+
+| Symptom | Cause (measured) |
+|---|---|
+| White shards at the mouth corners (Face Cap on) | The Face Cap asset has **upper teeth only**: 14 connected components, all crowns of the maxillary arch (y -44 to -25 mm in the simulation frame, no gap between two rows). Section 21 split them at the simulation's lip line (y -42.7 mm), so the incisal 1 to 2 mm of every upper tooth was sent to the jaw and rotated away with it. |
+| Torn lip corners, tall walls (Face Cap on) | Two rules from section 21 were too wide. (a) The "bind to one lip" filter used the asset's jawOpen blendshape everywhere within 35 mm of the mouth; that blendshape also moves the cheeks **above** the corners (vertices 8 mm above the lip line), which were then forced onto lower-lip triangles. (b) The mouth bag was "deeper than 2 mm under the skin within 35 mm of the mouth", which also caught the asset's deep commissure folds (h down to -6 mm) next to skin-bound neighbours (h +5 mm). At AA, 271 of 4,581 visible triangles were stretched more than 2.5x (max 20x). |
+| Odd column of teeth in the middle of the mouth (Face Cap off) | BodyParts3D teeth are whole teeth with roots (lower incisors 37 mm tall). Through the open mouth one sees the lower molar crowns and roots, with nothing between the lower teeth: no tongue, no gums. |
+| Back of the head indented / cut open | The Face Cap asset is a face mask: its back is a few large flat triangles (599 of 2,694 vertices lie behind z = -30 mm) and its underside is open. Seen from behind and below, the flat facets and the open edge read as a dent and a cut. |
+
+### 22.2 Changes
+
+- **Crowns only.** Each tooth (connected component) of both BodyParts3D arches
+  is cut by a horizontal plane one crown height from its biting end and the
+  cut is closed with a fan: 10 mm for incisors and canines (centre within
+  12 mm of the most forward tooth), 7.5 mm for premolars and molars (rounded
+  from Wheeler's crown lengths: incisors/canines 9 to 11 mm, premolars 8 to
+  8.5 mm, molars 7 to 7.5 mm). Display only; contact still uses the full
+  BodyParts3D teeth (section 18).
+- **Face Cap teeth = upper arch only.** With the Face Cap head, its own upper
+  teeth replace the BodyParts3D upper crowns (they match its lips); the lower
+  arch is always the BodyParts3D crowns on the jaw. At rest the Face Cap
+  incisal edges (y -43.9 mm) sit 1.6 mm above the BodyParts3D lower incisors
+  (y -45.5 mm), hidden behind the closed lips.
+- **Resting tongue** (display only, rides the jaw): a super-ellipsoid
+  (horizontal exponent 2.6, flattened dorsum) inside the lower arch, dorsum
+  about 5 mm below the lower occlusal plane, tip 10 mm behind the incisors,
+  sides 1.5 mm inside the molars (33 x 16 x 39 mm). It is kept short and shallow
+  so it does not show through the Face Cap's open underside. No tongue is
+  simulated; the paper does not simulate one either.
+- **Mouth bag by the inner lip line.** A Face Cap vertex is in the bag (its
+  triangles are dropped) if it is behind a parabola through the simulation's
+  inner lip centre (ids 13/14) and inner corners (78/308), minus 1 mm, within
+  the mouth's width + 4 mm, from 10 mm below to 20 mm above the lip line. The
+  10 mm lower limit keeps the chin's mentolabial fold (12 mm below, also
+  behind the parabola) as skin. The rigid jaw carry of bag vertices is gone
+  (nothing of the bag is shown).
+- **One-lip binding only near the lip line** (within the mouth's width + 4 mm
+  and 6 mm of the line); elsewhere the nearest skin triangle is used.
+- **Closed head behind the Face Cap.** The simulation's smooth skin is drawn
+  as well, 3 mm inside its true position (vertex shader inset along the
+  normal) in a matching grey. On the face the Face Cap lies within about 1 mm
+  of the skin (section 21: median offset 0.2 mm), so the inset skin stays
+  hidden; at the back and underside it fills the gaps with the simulated
+  cranium cap. Only drawn at full opacity.
+
+### 22.3 Result (lab pose AA, Face Cap on, full head, collisions on)
+
+| Measure | Before | After |
+|---|---|---|
+| Face Cap triangles stretched > 2.5x | 271 of 4,581 visible (max 20.2x) | 18 of 3,716 visible (max 7.0x) |
+| Lower teeth with the Face Cap | incisal shards of the upper teeth | 14 BodyParts3D lower crowns |
+| Head seen from behind/below | flat facets, open underside | closed (simulated cranium cap) |
+| Render cost (wrap + embedded skin) | 0.3 to 0.6 ms/frame | 2.5 to 5 ms/frame in headless software GL (the extra embedded skin deform runs again in Face Cap mode) |
+
+The 18 remaining stretched triangles are at the lip corners, where the
+simulation's own corner triangles stretch when the jaw opens 12 degrees; a
+finer mesh at the commissures or a corner-specific blend would remove them.
+Simulation results are unchanged (display-only changes). Screenshots:
+`/mnt/project-files/face-web-sim/mouth-fix-*.png`.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -1248,3 +1318,4 @@ confirmed with Face Cap.
 - Zajac. Muscle and tendon: properties, models, scaling, and application to biomechanics and motor control. Crit. Rev. Biomed. Eng. 17(4), 1989.
 - Rüfer, Schröder, Erb. White-to-white corneal diameter: normal values in healthy humans obtained with the Orbscan II topography system. Cornea 24(3), 2005.
 - Umeyama. Least-squares estimation of transformation parameters between two point patterns. IEEE TPAMI 13(4), 1991.
+- Nelson, Ash. Wheeler's Dental Anatomy, Physiology and Occlusion, 9th ed. Saunders, 2010 (crown lengths, Ch. 6-11).
