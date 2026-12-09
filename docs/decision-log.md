@@ -645,6 +645,20 @@ Findings:
 - Only the lab-drivable regions are targeted; cheek motion in the photo is ignored
   by design, so a smile is reproduced only through the lip corners.
 
+### 14.4b Webcam fix (Dec 9, after John: "nothing happens when I check the box")
+
+Cause: the "Live follow" checkbox only changed a flag; the camera started only
+from the separate Webcam button, so checking the box alone did nothing. Fix:
+checking Live follow (now on by default) or pressing "Start webcam" starts the
+camera; the person's neutral is captured automatically 3 s after start with the
+same camera (14.3 finding 3); camera errors (blocked permission, camera in use,
+no camera, insecure page) are shown in the panel; a GPU inference failure at
+run time falls back to the CPU delegate instead of silently stopping the loop.
+Verified in headless Chromium with a fake camera fed from rendered sim faces
+(neutral 8 s, then the combined expression): neutral captured (residual offsets
+0.1 to 0.5 mm), expression followed live (jaw 3.6 to 4.1°, targets 4.4 mm mean,
+sim landmark error 1.7 mm), 57 to 98 ms per detection on CPU.
+
 ### 14.5 Next steps
 
 1. Real-photo validation: photograph John (or a volunteer) with bite blocks of

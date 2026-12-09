@@ -23,10 +23,10 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
     <p class="hint">Detects 478 face landmarks in a photo or the webcam (MediaPipe Face Landmarker, runs in this browser, nothing is uploaded), removes head pose, and sets targets for the lab-driven regions only: brows, eyelids, lips, plus jaw opening.</p>
     <div class="row">
       <label class="button">Open image<input id="phFile" type="file" accept="image/*" hidden /></label>
-      <button id="phCam">Webcam</button>
+      <button id="phCam">Start webcam</button>
     </div>
     <canvas id="phCanvas" width="288" height="0" style="width:100%;display:none;border-radius:5px;background:#000"></canvas>
-    <video id="phVideo" playsinline muted style="display:none"></video>
+    <video id="phVideo" playsinline muted autoplay style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></video>
     <div class="row">
       <button id="phNeutral" title="Store this face as the person's neutral; later photos are measured relative to it">Set as neutral</button>
       <button id="phApply" class="primary">Use as target</button>
@@ -36,7 +36,7 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
     </label>
     <p class="hint">The detector reports about 60 % of the true motion (measured on rendered faces, decision log 14), so 1.5 is the default. For best results take a neutral photo first, with the same camera and head angle.</p>
     <label class="check"><input id="phSolve" type="checkbox" checked /> Solve immediately</label>
-    <label class="check"><input id="phLive" type="checkbox" /> Live follow (webcam, ~10 targets/s)</label>
+    <label class="check"><input id="phLive" type="checkbox" checked /> Live follow (webcam drives the face, ~10 targets/s)</label>
     <pre id="phStats">Open an image or start the webcam.</pre>`;
   after.insertAdjacentElement('afterend', sec);
   const $ = <T extends HTMLElement>(id: string) => sec.querySelector('#' + id) as T;
@@ -53,9 +53,13 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
   let detectMs = 0;
   let stream: MediaStream | undefined;
   let lastLive = 0;
+  let delegate: 'GPU' | 'CPU' = 'GPU';
+  let gpuFailed = false;
+  let neutralCountdown = 0; // timestamp (ms) when the webcam neutral is captured; 0 = off
 
-  async function getLandmarker(): Promise<FaceLandmarker> {
-    if (landmarker) return landmarker;
+  async function getLandmarker(forceCpu = false): Promise<FaceLandmarker> {
+    if (landmarker && !forceCpu) return landmarker;
+    if (forceCpu) { landmarker?.close(); landmarker = undefined; loading = undefined; mode = 'IMAGE'; }
     loading ??= (async () => {
       stats.textContent = 'Loading face landmark model…';
       const t = performance.now();
@@ -65,15 +69,23 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
       const opts = { runningMode: 'IMAGE' as const, numFaces: 1, outputFaceBlendshapes: false, outputFacialTransformationMatrixes: false };
       let lm: FaceLandmarker;
       try {
+        if (forceCpu) throw new Error('CPU requested');
         lm = await FaceLandmarker.createFromOptions(files, { ...opts, baseOptions: { modelAssetPath: base + 'models/face_landmarker.task', delegate: 'GPU' } });
+        delegate = 'GPU';
       } catch {
+        delegate = 'CPU';
         lm = await FaceLandmarker.createFromOptions(files, { ...opts, baseOptions: { modelAssetPath: base + 'models/face_landmarker.task', delegate: 'CPU' } });
       }
-      stats.textContent = `Model loaded in ${(performance.now() - t).toFixed(0)} ms.`;
+      stats.textContent = `Model loaded in ${(performance.now() - t).toFixed(0)} ms (${delegate}).`;
       landmarker = lm;
       return lm;
     })();
-    return loading;
+    try {
+      return await loading;
+    } catch (err) {
+      loading = undefined; // allow a retry
+      throw new Error('could not load the face landmark model: ' + String(err));
+    }
   }
 
   async function setMode(m: 'IMAGE' | 'VIDEO') {
@@ -142,9 +154,15 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
     stopCam();
     const img = await createImageBitmap(f);
     draw(img, img.width, img.height);
-    await setMode('IMAGE');
-    const t = performance.now();
-    const res = landmarker!.detect(img);
+    let res, t;
+    try {
+      await setMode('IMAGE');
+      t = performance.now();
+      res = landmarker!.detect(img);
+    } catch (err) {
+      stats.textContent = 'Face detection failed: ' + String(err);
+      return;
+    }
     detectMs = performance.now() - t;
     const lms = res.faceLandmarks[0];
     lastFit = process(lms, img.width, img.height);
@@ -155,41 +173,105 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
   function stopCam() {
     stream?.getTracks().forEach((t) => t.stop());
     stream = undefined;
-    $('phCam').textContent = 'Webcam';
+    neutralCountdown = 0;
+    $('phCam').textContent = 'Start webcam';
   }
 
-  $('phCam').onclick = async () => {
-    if (stream) return stopCam();
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720, facingMode: 'user' } });
-    } catch (err) {
-      stats.textContent = 'Webcam not available: ' + String(err);
+  $('phCam').onclick = () => (stream ? stopCam() : startCam());
+  // the Live follow box also starts the camera: checking it alone used to do nothing
+  $<HTMLInputElement>('phLive').onchange = (e) => {
+    if ((e.target as HTMLInputElement).checked && !stream) startCam();
+  };
+
+  async function startCam() {
+    if (stream) return;
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      stats.textContent = 'Webcam needs a secure page (https:// or http://localhost). Open the site over https.';
       return;
     }
-    video.srcObject = stream;
-    await video.play();
+    try {
+      stats.textContent = 'Asking for camera permission…';
+      stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' }, audio: false });
+    } catch (err) {
+      const name = (err as DOMException)?.name;
+      stats.textContent =
+        name === 'NotAllowedError' ? 'Camera permission was blocked. Allow the camera for this site (lock icon in the address bar, and on macOS System Settings > Privacy > Camera for the browser), then try again.'
+        : name === 'NotFoundError' || name === 'OverconstrainedError' ? 'No camera found.'
+        : name === 'NotReadableError' ? 'The camera is in use by another app (Zoom, Teams, Photo Booth…). Close it and try again.'
+        : 'Webcam not available: ' + String(err);
+      stream = undefined;
+      return;
+    }
     $('phCam').textContent = 'Stop webcam';
-    await setMode('VIDEO');
-    const loop = () => {
+    try {
+      video.srcObject = stream;
+      await video.play();
+      await setMode('VIDEO');
+    } catch (err) {
+      stats.textContent = String(err);
+      stopCam();
+      return;
+    }
+    // capture this person's neutral with this camera (a neutral from another camera/view adds error, decision log 14.3)
+    neutral = undefined;
+    neutralCountdown = performance.now() + 3000;
+    let lastTs = 0;
+    const loop = async () => {
       if (!stream) return;
-      if (video.readyState >= 2) {
-        const t = performance.now();
-        const res = landmarker!.detectForVideo(video, t);
-        detectMs = performance.now() - t;
-        const lms = res.faceLandmarks[0];
-        lastFit = process(lms, video.videoWidth, video.videoHeight);
-        draw(video, video.videoWidth, video.videoHeight, lms, true);
-        const pose = lastFit && toPose(lastFit);
-        report(lastFit, pose);
-        if (pose && $<HTMLInputElement>('phLive').checked && t - lastLive > 100) {
-          lastLive = t;
-          host.apply(pose, true, 0.1);
+      try {
+        if (video.readyState >= 2 && video.videoWidth > 0) {
+          const t = performance.now();
+          const ts = Math.max(t, lastTs + 1); // MediaPipe needs strictly increasing timestamps
+          lastTs = ts;
+          const res = landmarker!.detectForVideo(video, ts);
+          detectMs = performance.now() - t;
+          const lms = res.faceLandmarks[0];
+          lastFit = process(lms, video.videoWidth, video.videoHeight);
+          draw(video, video.videoWidth, video.videoHeight, lms, true);
+          if (neutralCountdown) {
+            const left = (neutralCountdown - t) / 1000;
+            if (left <= 0 && lastFit) {
+              neutral = lastFit.aligned.slice();
+              neutralCountdown = 0;
+            } else {
+              report(lastFit);
+              stats.textContent = `Keep a relaxed, neutral face and look at the camera: capturing your neutral in ${Math.max(0, left).toFixed(1)} s\n` + stats.textContent;
+            }
+          }
+          if (!neutralCountdown) {
+            const pose = lastFit && toPose(lastFit);
+            report(lastFit, pose);
+            if (pose && $<HTMLInputElement>('phLive').checked && t - lastLive > 100) {
+              lastLive = t;
+              host.apply(pose, true, 0.1);
+            }
+          }
+        }
+      } catch (err) {
+        // GPU inference can fail at run time on some browsers/drivers: fall back to CPU once
+        if (delegate === 'GPU' && !gpuFailed) {
+          gpuFailed = true;
+          stats.textContent = 'GPU face tracking failed, switching to CPU…';
+          console.warn('face landmarker (GPU) failed, retrying on CPU', err);
+          try {
+            await getLandmarker(true);
+            await setMode('VIDEO');
+          } catch (e2) {
+            stats.textContent = 'Face tracking failed: ' + String(e2);
+            stopCam();
+            return;
+          }
+        } else {
+          stats.textContent = 'Face tracking failed: ' + String(err);
+          console.error(err);
+          stopCam();
+          return;
         }
       }
       requestAnimationFrame(loop);
     };
     loop();
-  };
+  }
 
   $('phNeutral').onclick = () => {
     if (!lastFit) return;
