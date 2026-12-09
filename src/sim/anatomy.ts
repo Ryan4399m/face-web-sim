@@ -23,6 +23,8 @@ export interface MuscleDef {
   sigma: number;
   /** tet layers the muscle occupies (0 = skin) */
   layers: number[];
+  /** true for the regions the lab rig actuates (forehead, around the eyes, around the lips) */
+  lab?: boolean;
 }
 
 const DEEP = [1, 2];
@@ -36,10 +38,17 @@ export const GENERIC_MUSCLES: MuscleDef[] = [
   { name: 'depressor anguli oris', side: 'pair', shape: { kind: 'line', from: [-4.0, -7.4], to: [-2.9, -4.7], radius: 0.55 }, sigma: SIGMA_MAX, layers: DEEP },
   { name: 'depressor labii inf.', side: 'pair', shape: { kind: 'line', from: [-1.9, -7.6], to: [-1.0, -5.6], radius: 0.45 }, sigma: SIGMA_MAX, layers: DEEP },
   { name: 'corrugator', side: 'pair', shape: { kind: 'line', from: [-0.7, 4.8], to: [-3.0, 5.4], radius: 0.5 }, sigma: SIGMA_MAX, layers: DEEP },
-  { name: 'orbicularis oris', side: 'mid', shape: { kind: 'ring', center: [0, -4.27], radii: [2.5, 1.0], inner: 0.3, outer: 1.6 }, sigma: SIGMA_MAX, layers: DEEP },
-  { name: 'orbicularis oculi', side: 'pair', shape: { kind: 'ring', center: [-3.15, 2.62], radii: [1.3, 0.9], inner: 1.0, outer: 2.1 }, sigma: SIGMA_MAX, layers: DEEP },
-  { name: 'frontalis', side: 'pair', shape: { kind: 'sheet', xRange: [-5.5, -0.4], yRange: [5.5, 7.9], dir: [0, 1] }, sigma: SIGMA_MAX, layers: DEEP },
+  { name: 'orbicularis oris', side: 'mid', shape: { kind: 'ring', center: [0, -4.27], radii: [2.5, 1.0], inner: 0.3, outer: 1.6 }, sigma: SIGMA_MAX, layers: DEEP, lab: true },
+  { name: 'orbicularis oculi', side: 'pair', shape: { kind: 'ring', center: [-3.15, 2.62], radii: [1.3, 0.9], inner: 1.0, outer: 2.1 }, sigma: SIGMA_MAX, layers: DEEP, lab: true },
+  { name: 'frontalis', side: 'pair', shape: { kind: 'sheet', xRange: [-5.5, -0.4], yRange: [5.5, 7.9], dir: [0, 1] }, sigma: SIGMA_MAX, layers: DEEP, lab: true },
 ];
+
+/**
+ * The lab rig only actuates the forehead, the muscles around the eyes and around
+ * the lips, as the most physically realistic regions (john, Dec 9). Other muscles
+ * stay passive tissue unless explicitly enabled.
+ */
+export const LAB_MUSCLES: MuscleDef[] = GENERIC_MUSCLES.filter((m) => m.lab);
 
 /** Expanded muscle instance names, e.g. "zygomaticus major R". */
 export function muscleNames(defs: MuscleDef[] = GENERIC_MUSCLES): string[] {

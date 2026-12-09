@@ -5,6 +5,7 @@ import { allElementHessians, hessVec } from '../src/sim/hessian';
 import { boxMesh } from '../src/sim/boxMesh';
 import { solveNewton } from '../src/sim/solvers';
 import { FaceSim } from '../src/sim/faceSim';
+import { GENERIC_MUSCLES } from '../src/sim/anatomy';
 
 const obj = readFileSync(new URL('../public/data/canonical_face_model.obj', import.meta.url), 'utf8');
 
@@ -61,7 +62,7 @@ describe('Hill-type active fibre', () => {
   });
 
   it('gradient and Hessian-vector product stay consistent on the face with muscles active', () => {
-    const sim = new FaceSim(obj, { h: 1 / 60 });
+    const sim = new FaceSim(obj, { h: 1 / 60, muscles: GENERIC_MUSCLES });
     const acts: Record<string, number> = {};
     sim.muscleNames.forEach((n, i) => (acts[n] = (i % 3) / 2));
     sim.setPose({ jaw: 0.05, landmarks: { 61: [0.002, 0.002, 0] }, muscles: acts });
@@ -90,8 +91,12 @@ describe('Hill-type active fibre', () => {
     expect(Math.sqrt(num / den)).toBeLessThan(1e-4);
   });
 
+  it('by default only the lab regions are actuated: forehead, around the eyes, around the lips', () => {
+    expect(new FaceSim(obj).muscleNames.sort()).toEqual(['frontalis L', 'frontalis R', 'orbicularis oculi L', 'orbicularis oculi R', 'orbicularis oris']);
+  });
+
   it('full zygomaticus activation lifts both mouth corners by 3-10 mm (quasi-static)', () => {
-    const sim = new FaceSim(obj, { h: Infinity, maxIters: 500, gradTol: 1e-7 });
+    const sim = new FaceSim(obj, { h: Infinity, maxIters: 500, gradTol: 1e-7, muscles: GENERIC_MUSCLES });
     sim.step();
     const base = sim.x.slice();
     sim.setPose({ jaw: 0, landmarks: {}, muscles: { 'zygomaticus major R': 1, 'zygomaticus major L': 1 } });

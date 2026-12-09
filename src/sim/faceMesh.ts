@@ -20,6 +20,8 @@ export interface FaceMeshOptions {
   layers: number;
   /** Lip region semi-axes (m) in which the deep surface is NOT bone-attached. */
   lipFreeRadii: [number, number];
+  /** Midpoint subdivisions of the surface before extrusion (each = 4x triangles); original ids are kept. */
+  subdivide?: number;
 }
 
 export const DEFAULT_FACE_OPTIONS: FaceMeshOptions = {
@@ -94,19 +96,64 @@ export function boundaryLoops(faces: ArrayLike<number>): number[][] {
 }
 
 export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_FACE_OPTIONS): FaceMesh {
-  const { positions, faces } = parseObj(objText);
-  const nSurf = positions.length / 3;
+  const parsed = parseObj(objText);
+  let faces = parsed.faces;
   const CM = 0.01; // canonical model units are centimetres
-  const P = positions.map((v) => v * CM);
+  const P = parsed.positions.map((v) => v * CM);
 
   // --- cut mouth slit and eye openings: drop triangles spanned only by hole-rim vertices
   const holeSets = [new Set([...INNER_LIP_UPPER, ...INNER_LIP_LOWER]), new Set(EYE_A), new Set(EYE_B)];
-  const skin: number[] = [];
+  let isSkin = [];
   for (let f = 0; f < faces.length; f += 3) {
     const t = [faces[f], faces[f + 1], faces[f + 2]];
-    if (holeSets.some((s) => t.every((v) => s.has(v)))) continue;
-    skin.push(...t);
+    isSkin.push(!holeSets.some((s) => t.every((v) => s.has(v))));
   }
+  // --- optional midpoint subdivision (original vertex ids, i.e. MediaPipe ids, are kept)
+  for (let level = 0; level < (opts.subdivide ?? 0); level++) {
+    const mid = new Map<string, number>();
+    const m = (a: number, b: number) => {
+      const k = a < b ? `${a},${b}` : `${b},${a}`;
+      let id = mid.get(k);
+      if (id === undefined) {
+        id = P.length / 3;
+        P.push((P[a * 3] + P[b * 3]) / 2, (P[a * 3 + 1] + P[b * 3 + 1]) / 2, (P[a * 3 + 2] + P[b * 3 + 2]) / 2);
+        mid.set(k, id);
+      }
+      return id;
+    };
+    const nf: number[] = [], ns: boolean[] = [];
+    for (let f = 0; f < faces.length; f += 3) {
+      const [a, b, c] = [faces[f], faces[f + 1], faces[f + 2]];
+      const ab = m(a, b), bc = m(b, c), ca = m(c, a);
+      nf.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+      for (let q = 0; q < 4; q++) ns.push(isSkin[f / 3]);
+    }
+    faces = nf;
+    isSkin = ns;
+  }
+  let skin: number[] = [];
+  for (let f = 0; f < faces.length; f += 3) if (isSkin[f / 3]) skin.push(faces[f], faces[f + 1], faces[f + 2]);
+  // drop subdivision vertices that only lie inside the mouth/eye openings (original ids stay)
+  const nOrig = parsed.positions.length / 3;
+  if (P.length / 3 > nOrig) {
+    const used = new Uint8Array(P.length / 3);
+    for (const v of skin) used[v] = 1;
+    const remap = new Int32Array(P.length / 3);
+    let next = nOrig;
+    for (let v = 0; v < P.length / 3; v++) remap[v] = v < nOrig ? v : used[v] ? next++ : -1;
+    const P2 = P.slice(0, nOrig * 3);
+    for (let v = nOrig; v < P.length / 3; v++) if (remap[v] >= 0) P2.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
+    const keepFace: number[] = [];
+    for (let f = 0; f < faces.length; f += 3) {
+      const t = [faces[f], faces[f + 1], faces[f + 2]].map((v) => remap[v]);
+      if (t.every((v) => v >= 0)) keepFace.push(...t);
+    }
+    skin = skin.map((v) => remap[v]);
+    faces = keepFace;
+    P.length = 0;
+    P.push(...P2);
+  }
+  const nSurf = P.length / 3;
 
   // --- smoothed outward vertex normals (from the closed surface)
   const N = new Float64Array(nSurf * 3);

@@ -6,12 +6,12 @@ import { FaceSim, lerpPose, minJerk, NEUTRAL, type FaceSimOptions, type Pose } f
 import type { Material } from '../sim/model';
 import { exportRig, loadRig, type RigFile } from '../sim/rig';
 import { CONTROL_LANDMARKS, type NamedLandmark } from '../sim/landmarks';
-import { layerSurfaces } from '../sim/layers';
+import { layerSurfaces, renderMeshes, type RenderMesh } from '../sim/layers';
+import { GENERIC_MUSCLES, LAB_MUSCLES } from '../sim/anatomy';
 
 export type ToWorker =
-  | { type: 'init'; obj?: string; rig?: RigFile; opts: Partial<FaceSimOptions> }
+  | { type: 'init'; obj?: string; rig?: RigFile; opts: Partial<FaceSimOptions>; allMuscles?: boolean }
   | { type: 'exportRig' }
-  | { type: 'muscleMap' }
   | { type: 'goto'; pose: Pose; duration: number }
   | { type: 'material'; material: Material; skin: Material }
   | { type: 'params'; landmarkK?: number; landmarkSpread?: number; gravityOn?: boolean; mode?: 'dynamic' | 'static'; maxIters?: number }
@@ -31,9 +31,8 @@ export interface FrameStats {
 }
 
 export type FromWorker =
-  | { type: 'ready'; rest: Float32Array; tris: Uint32Array; nSurf: number; nNodes: number; nTets: number; jawPivot: number[]; mouthCenter: number[]; controls: NamedLandmark[]; muscles: string[]; source: 'generic' | 'rig'; muscleTris: Uint32Array[]; boneTris: Uint32Array }
+  | { type: 'ready'; rest: Float32Array; tris: Uint32Array; nSurf: number; nNodes: number; nTets: number; jawPivot: number[]; mouthCenter: number[]; controls: NamedLandmark[]; muscles: string[]; source: 'generic' | 'rig'; muscleTris: Uint32Array[]; boneTris: Uint32Array; render: { skin: RenderMesh; muscles: RenderMesh[] }; renderBuildMs: number }
   | { type: 'rig'; json: string }
-  | { type: 'muscleMap'; colors: Float32Array }
   | { type: 'frame'; x: Float32Array; act: Float32Array; stats: FrameStats }
   | { type: 'error'; message: string };
 
@@ -100,17 +99,22 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       case 'init': {
         const loaded = m.rig ? loadRig(m.rig) : undefined;
         controls = loaded ? loaded.controls : CONTROL_LANDMARKS;
-        sim = new FaceSim(loaded ?? m.obj!, m.opts);
+        sim = new FaceSim(loaded ?? m.obj!, { ...m.opts, muscles: m.allMuscles ? GENERIC_MUSCLES : LAB_MUSCLES });
         from = to = current = NEUTRAL;
         elapsed = 0;
         t0 = 0;
         const n = sim.mesh.nSurf;
         const layers = layerSurfaces(sim.mesh, sim.model.fiber);
+        const tr = performance.now();
+        const render = renderMeshes(sim.mesh, sim.model, layers);
+        const renderBuildMs = performance.now() - tr;
         post({
           type: 'ready',
           rest: Float32Array.from(sim.mesh.rest),
           muscleTris: layers.muscles,
           boneTris: layers.bone,
+          render,
+          renderBuildMs,
           tris: sim.mesh.skinTris,
           nSurf: n,
           nNodes: sim.mesh.nNodes,
@@ -133,9 +137,6 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       case 'material':
         sim?.setMaterial(m.material, m.skin);
         sim?.setPose(current);
-        break;
-      case 'muscleMap':
-        if (sim) post({ type: 'muscleMap', colors: skinMuscleMap(sim) });
         break;
       case 'exportRig':
         if (sim) post({ type: 'rig', json: JSON.stringify(exportRig(sim.mesh, sim.model.fiber, controls)) });
@@ -176,30 +177,3 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
   }
 };
 
-/** Per skin node: index of the most common muscle among tets within two tet-hops (-1 = none). */
-function skinMuscleMap(s: FaceSim): Float32Array {
-  const m = s.model, fb = m.fiber;
-  const out = new Float32Array(s.mesh.nSurf).fill(-1);
-  if (!fb) return out;
-  for (let i = 0; i < s.mesh.nSurf; i++) {
-    const near = new Set<number>();
-    for (let q = m.nodeTetPtr[i]; q < m.nodeTetPtr[i + 1]; q++) {
-      const e = m.nodeTetIdx[q] >> 2;
-      for (let a = 0; a < 4; a++) {
-        const v = m.tets[e * 4 + a];
-        for (let r = m.nodeTetPtr[v]; r < m.nodeTetPtr[v + 1]; r++) near.add(m.nodeTetIdx[r] >> 2);
-      }
-    }
-    const count = new Map<number, number>();
-    let deep = 0;
-    for (const e of near) {
-      if (s.mesh.tetLayer[e] === 0) continue; // skin tets carry no muscle
-      deep++;
-      if (fb.muscle[e] >= 0) count.set(fb.muscle[e], (count.get(fb.muscle[e]) ?? 0) + 1);
-    }
-    let best = -1, bc = 0;
-    for (const [k, c] of count) if (c > bc) { best = k; bc = c; }
-    out[i] = bc >= 0.5 * deep ? best : -1; // majority of the tissue under this node
-  }
-  return out;
-}

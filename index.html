@@ -22,13 +22,13 @@
             <select id="preset">
               <option value="">(custom)</option>
               <option value="neutral">Neutral</option>
-              <option value="smile">Smile (zygomaticus)</option>
+              <option value="smile">Smile (lip-corner landmarks)</option>
               <option value="open">Open mouth (jaw)</option>
               <option value="pucker">Lip press (orbicularis oris)</option>
               <option value="browraise">Brow raise (frontalis)</option>
-              <option value="frown">Frown (corrugator + depressors)</option>
+              <option value="frown">Frown (corrugator + depressors, needs extra muscles)</option>
               <option value="close">Eyes closed (orbicularis oculi)</option>
-              <option value="smileLm">Smile (landmarks only)</option>
+              <option value="smileMuscle">Smile (zygomaticus, needs extra muscles)</option>
             </select>
           </label>
           <label>Transition time <span id="durVal">0.40 s</span>
@@ -52,11 +52,14 @@
           </label>
           <label class="check"><input id="showMuscleMesh" type="checkbox" /> Show muscles (red = active)</label>
           <label class="check"><input id="showBone" type="checkbox" /> Show bone attachment surface (skull and jaw)</label>
+          <label class="check"><input id="smooth" type="checkbox" checked /> Smooth embedded rendering (off = raw simulation mesh)</label>
           <div class="row"><button id="xray">X-ray view</button><button id="skinView">Skin only</button></div>
         </section>
 
         <section>
           <h2>Muscles (activation 0–1)</h2>
+          <p class="hint">Default: only the regions the lab rig actuates (forehead, around the eyes, around the lips).</p>
+          <label class="check"><input id="allMuscles" type="checkbox" /> Also include cheek, chin and brow muscles (not in the lab rig)</label>
           <label class="check"><input id="sym" type="checkbox" checked /> Symmetric (move L and R together)</label>
           <div id="muscles"></div>
         </section>
@@ -87,7 +90,6 @@
           <label class="check"><input id="gravity" type="checkbox" checked /> Gravity (9.81 m/s², −y)</label>
           <label class="check"><input id="showTargets" type="checkbox" checked /> Show target markers</label>
           <label class="check"><input id="wire" type="checkbox" /> Wireframe</label>
-          <label class="check"><input id="showMuscles" type="checkbox" /> Colour skin by underlying muscle</label>
         </section>
 
         <section>

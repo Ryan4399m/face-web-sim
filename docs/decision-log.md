@@ -286,6 +286,68 @@ same coarse tets as the tissue (about 1 cm triangles); smooth muscle shapes will
 come from the lab rig or a finer mesh. Measured: median solve time 31 ms per
 frame with all layers shown (Chrome, same container), no console errors.
 
+## 11. Detailed muscles: simulate finer, or embed? And the lab's active regions (Dec 9)
+
+John asked whether a detailed muscle model (reference image of a full facial
+musculature) would be too computationally heavy, and said the lab only actuates
+the muscles around the eyes, the forehead, and around the lips, as the most
+physically realistic regions.
+
+### 11.1 Cost of simulating at higher resolution (measured; `npx tsx bench/resolution.ts`)
+
+Same anatomy and solver, surface midpoint-subdivided before extrusion (each
+level = 4x tets). Dynamic = 0.3 s transition at 60 Hz with 6 L-BFGS iterations
+per frame; quasi-static = iterations and time to converge from rest.
+
+
+| surface subdivisions | skin vertices | nodes | tets | build + factor (ms) | dynamic: ms/frame at 6 iters | quasi-static: iters / ms to converge |
+|---|---|---|---|---|---|---|
+| 0 | 468 | 1872 | 7668 | 220 | 33.6 | 76 / 474 |
+| 1 | 1790 | 7160 | 30672 | 844 | 284.8 | 104 / 4778 |
+| 2 | 6990 | 27960 | 122688 | 10013 | 1758.5 | 151 / 46877 |
+
+Cost grows faster than the tet count (4x tets -> 8.5x per frame, 16x -> 52x),
+because the envelope factor's bandwidth grows with the mesh and L-BFGS needs
+more iterations on finer meshes (76 -> 104 -> 151). A muscle model at the detail
+of the reference image would need well over 100k tets, i.e. ~2 s per frame in
+the browser: **too heavy for interactive use**.
+
+### 11.2 Decision: embedded rendering
+
+Keep the 7.7k-tet simulation and draw detailed meshes **embedded** in it: each
+render vertex is bound to the tet containing it at rest by barycentric
+coordinates and moves with that tet (standard embedding, as in Ziva's embedded
+meshes and Sifakis, Neverov & Fedkiw 2005). The render meshes here are the
+skin subdivided twice and each muscle surface subdivided once, Taubin-smoothed
+at rest (Taubin 1995). Any detailed mesh (the lab rig's muscle meshes, or an
+anatomy asset) can be embedded the same way.
+
+| measured | value |
+|---|---|
+| render vertices (skin + 5 lab muscles) | 9,562 (vs 468 + coarse muscle surfaces before) |
+| one-off embedding build, Node / Chrome | 1.66 s / 1.27 s |
+| deform cost, Node, 200-frame mean | 0.14 ms/frame |
+| deform + normals, Chrome | 1.3 ms/frame (vs ~27 ms solve) |
+| rest-pose reproduction error | 7e-9 m |
+| affine motion reproduced exactly | yes (test) |
+| skin render vertex vs its sim node displacement after a pose | 0.16 mm max |
+
+Limitation: a few smoothed vertices lie slightly outside the tet mesh and are
+extrapolated (most negative barycentric weight -0.53); and embedding cannot add
+physical detail, only visual detail. Muscle shapes still follow the generic
+placeholder regions.
+
+### 11.3 Decision: active regions match the lab rig
+
+Default active muscles: **frontalis (L/R), orbicularis oculi (L/R),
+orbicularis oris**. The other generic muscles (zygomaticus, levator labii,
+risorius, depressors, corrugator) stay passive tissue unless the user ticks
+"Also include cheek, chin and brow muscles". Lip shapes beyond the orbicularis
+oris (e.g. smile) are driven by lip-corner landmarks, as in the lab rig.
+Requirement source: john, Dec 9 ("the lab only allows movement on the eye
+muscles, forehead and just around the lips"). Inference to confirm: corrugator
+is counted as a brow muscle outside the lab set.
+
 ## References
 
 - Bouaziz, Martin, Liu, Kavan, Pauly. Projective Dynamics: Fusing Constraint Projections for Fast Simulation. ACM TOG 33(4), 2014.
@@ -298,7 +360,9 @@ frame with all layers shown (Chrome, same container), no console errors.
 - Liu, Bouaziz, Kavan. Quasi-Newton Methods for Real-Time Simulation of Hyperelastic Materials. ACM TOG 36(3), 2017.
 - Macklin, Müller, Chentanez. XPBD: Position-Based Simulation of Compliant Constrained Dynamics. MIG 2016.
 - Nocedal, Wright. Numerical Optimization, 2nd ed. Springer, 2006.
+- Sifakis, Neverov, Fedkiw. Automatic determination of facial muscle activations from sparse motion capture marker data. ACM TOG 24(3), 2005.
 - Smith, de Goes, Kim. Stable Neo-Hookean Flesh Simulation. ACM TOG 37(2), 2018.
 - Press, Teukolsky, Vetterling, Flannery. Numerical Recipes, 3rd ed., Sec. 6.2 (erf). Cambridge, 2007.
+- Taubin. A signal processing approach to fair surface design. SIGGRAPH 1995.
 - Teran, Sifakis, Irving, Fedkiw. Robust Quasistatic Finite Elements and Flesh Simulation. SCA 2005.
 - Zajac. Muscle and tendon: properties, models, scaling, and application to biomechanics and motor control. Crit. Rev. Biomed. Eng. 17(4), 1989.
