@@ -348,6 +348,16 @@ Requirement source: john, Dec 9 ("the lab only allows movement on the eye
 muscles, forehead and just around the lips"). Inference to confirm: corrugator
 is counted as a brow muscle outside the lab set.
 
+**Correction (Dec 9, john):** the statement above misread the requirement. The
+lab rig contains the full muscle set and every bone separately (confirmed by
+the Maya file, section 12.1). What the lab restricts is which muscles are moved
+with landmarks to make a target pose: those around the eyes, the forehead and
+around the lips. Since PR 6 the app simulates every generic muscle at all
+times (as passive tissue when not activated; section 12.2 shows the extra
+muscles cost ~10 % of a gradient evaluation), and the sidebar shows controls
+for the landmark-driven muscles by default, with the others available on
+request.
+
 ## 12. Many separate muscles and bones, kept efficient (Dec 9, lab Maya model)
 
 John shared the lab's Maya scene (`g10-10 rest pose 1200 landmarks v9.mb`) and
@@ -510,6 +520,37 @@ Not yet wired into the app (next step).
 4. Add the data-driven warm start for the lab controls (12.6).
 5. Further speed (not yet tried): a fill-reducing sparse Cholesky instead of the
    envelope factor, WebAssembly/SIMD, or a GPU gradient.
+
+## 13. Phoneme table and timeline player (Dec 9)
+
+Request (john): a table of phonemes (T, V, A, ...) that compose words, and a
+timeline player.
+
+Design choices:
+- A phoneme is shown as a viseme (visible mouth shape) made only from the jaw
+  angle and the lip landmarks, the same controls the lab uses to set target
+  poses. Five numbers per row: jaw (deg), corner spread (mm), lips forward (mm),
+  lips closed together (mm), lower-lip tuck (mm). 18 default rows following the
+  usual viseme groups (e.g. M = M/B/P, F = F/V, T = T/D/N, K = K/G/NG).
+  **The default numbers are assumptions (visual estimates), not measurements**;
+  the table is editable, rows can be added (e.g. Squamish phonemes), and it
+  saves/loads as JSON for calibration against the lab's recordings.
+- Every row uses the same 10 lip landmarks, so the attachment set never
+  changes during playback and the solver's factorisation is reused (test).
+- Words are spelled into visemes by a rough English grapheme rule set (digraphs
+  th, sh, ch, ph, oo, ee, ..., silent final e); exact control by typing phoneme
+  names. Vowels last 160 ms, consonants 90 ms (scaled by a rate slider; block
+  lengths can be dragged). Assumption: typical speaking rates of roughly 10-15
+  phones per second.
+- Coarticulation: each phoneme's pose is reached at the middle of its slot and
+  neighbouring poses blend with minimum-jerk interpolation (Flash & Hogan 1985),
+  the same profile as pose transitions. The timeline runs in simulation time
+  inside the worker, so the physics, not the UI frame rate, sets the timing.
+
+Checks (measured, `test/visemes.test.ts`): spelling ("vote" -> F O T),
+continuity of the blended pose at a key, slot timing; on the simulated face
+(quasi-static) the M pose closes the inner-lip gap by more than 2 mm and A opens
+it by more than 5 mm relative to rest.
 
 ## References
 

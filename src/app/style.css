@@ -23,3 +23,23 @@ label.button { flex: 1; margin: 0; padding: 7px 8px; text-align: center; backgro
 label.button:hover { background: #343a47; }
 .muscle { margin: 4px 0; font-size: 12px; }
 .muscle input { margin-top: 0; }
+
+.tablewrap { overflow-x: auto; }
+#visemeTable { border-collapse: collapse; font-size: 11px; width: 100%; }
+#visemeTable th { color: #9aa3b2; font-weight: normal; text-align: left; padding: 2px; }
+#visemeTable td { padding: 1px 2px; }
+#visemeTable input { width: 34px; background: #262a33; color: inherit; border: 1px solid #3a3f4b; border-radius: 3px; padding: 1px 2px; font-size: 11px; }
+#visemeTable td.name { font-weight: 600; white-space: nowrap; }
+#visemeTable button { padding: 1px 5px; font-size: 11px; }
+input:not([type]), input[type=text] { flex: 1; min-width: 0; width: 100%; background: #262a33; color: inherit; border: 1px solid #3a3f4b; border-radius: 4px; padding: 5px; margin-top: 4px; }
+#timeline { position: absolute; left: 12px; right: 12px; bottom: 12px; background: rgba(29, 32, 39, .92); border: 1px solid #2b2f38; border-radius: 8px; padding: 8px 10px; }
+.tlbar { display: flex; gap: 8px; align-items: center; }
+.tlbar button { flex: none; }
+#tlInfo { color: #9aa3b2; font-size: 12px; }
+#tlTrack { position: relative; height: 38px; margin-top: 8px; display: flex; background: #121419; border-radius: 5px; overflow: hidden; }
+.tlblock { position: relative; height: 100%; border-right: 1px solid #15171c; background: #3a4f6e; color: #fff; font-size: 12px; display: flex; align-items: center; justify-content: center; overflow: hidden; user-select: none; }
+.tlblock.v { background: #6e4a3a; }
+.tlblock.rest { background: #2b303b; color: #9aa3b2; }
+.tlblock .grip { position: absolute; right: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+#tlHead { position: absolute; top: 0; bottom: 0; width: 2px; background: #f0a35e; left: 0; z-index: 2; pointer-events: none; }
+.tlhint { color: #6f7785; font-size: 11px; margin: 4px 0 0; }

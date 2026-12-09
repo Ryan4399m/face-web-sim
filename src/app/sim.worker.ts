@@ -7,15 +7,19 @@ import type { Material } from '../sim/model';
 import { exportRig, loadRig, type RigFile } from '../sim/rig';
 import { CONTROL_LANDMARKS, type NamedLandmark } from '../sim/landmarks';
 import { layerSurfaces, renderMeshes, type RenderMesh } from '../sim/layers';
-import { GENERIC_MUSCLES, LAB_MUSCLES } from '../sim/anatomy';
+import { GENERIC_MUSCLES } from '../sim/anatomy';
+import { poseAt, type TimelineKey } from '../sim/visemes';
 
 export type ToWorker =
-  | { type: 'init'; obj?: string; rig?: RigFile; opts: Partial<FaceSimOptions>; allMuscles?: boolean }
+  | { type: 'init'; obj?: string; rig?: RigFile; opts: Partial<FaceSimOptions> }
   | { type: 'exportRig' }
   | { type: 'goto'; pose: Pose; duration: number }
   | { type: 'material'; material: Material; skin: Material }
   | { type: 'params'; landmarkK?: number; landmarkSpread?: number; gravityOn?: boolean; mode?: 'dynamic' | 'static'; maxIters?: number }
   | { type: 'reset' }
+  /** play a timeline of key poses (times in s from now, simulation time) */
+  | { type: 'play'; keys: TimelineKey[] }
+  | { type: 'stop' }
   | { type: 'pause'; paused: boolean };
 
 export interface FrameStats {
@@ -28,6 +32,8 @@ export interface FrameStats {
   /** mean / max distance of controlled landmarks from their targets (mm) */
   lmMean: number;
   lmMax: number;
+  /** playback time (s) while a timeline plays, else -1 */
+  play: number;
 }
 
 export type FromWorker =
@@ -47,15 +53,25 @@ let elapsed = 0;
 const H = 1 / 60;
 let gravityOn = true;
 let controls: NamedLandmark[] = CONTROL_LANDMARKS;
+let timeline: TimelineKey[] | undefined;
+let playStart = 0;
 
 const post = (m: FromWorker, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 
 function tick() {
   if (!sim || paused) return;
   elapsed += H;
-  const u = duration > 0 ? (elapsed - t0) / duration : 1;
-  const s = minJerk(u);
-  current = lerpPose(from, to, s);
+  let u = duration > 0 ? (elapsed - t0) / duration : 1;
+  let play = -1;
+  if (timeline) {
+    play = elapsed - playStart;
+    current = poseAt(timeline, play, lerpPose);
+    u = 1;
+    if (play > timeline[timeline.length - 1].t + 0.25) {
+      from = to = current;
+      timeline = undefined;
+    }
+  } else current = lerpPose(from, to, minJerk(u));
   sim.setPose(current);
   const r = sim.step();
   const x = Float32Array.from(sim.x); // all nodes: skin first, then inner layers
@@ -74,7 +90,7 @@ function tick() {
       type: 'frame',
       x,
       act,
-      stats: { t: elapsed, ms: r.computeMs, iters: r.iters, gradInf: r.gradInf, converged: r.converged, progress: Math.min(1, Math.max(0, u)), lmMean: cnt ? sum / cnt : 0, lmMax: mx },
+      stats: { t: elapsed, ms: r.computeMs, iters: r.iters, gradInf: r.gradInf, converged: r.converged, progress: Math.min(1, Math.max(0, u)), lmMean: cnt ? sum / cnt : 0, lmMax: mx, play },
     },
     [x.buffer, act.buffer],
   );
@@ -99,7 +115,9 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       case 'init': {
         const loaded = m.rig ? loadRig(m.rig) : undefined;
         controls = loaded ? loaded.controls : CONTROL_LANDMARKS;
-        sim = new FaceSim(loaded ?? m.obj!, { ...m.opts, muscles: m.allMuscles ? GENERIC_MUSCLES : LAB_MUSCLES });
+        // every muscle is part of the anatomy (as in the lab rig); the UI decides which ones get controls
+        sim = new FaceSim(loaded ?? m.obj!, { ...m.opts, muscles: GENERIC_MUSCLES });
+        timeline = undefined;
         from = to = current = NEUTRAL;
         elapsed = 0;
         t0 = 0;
@@ -128,7 +146,17 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         if (timer === undefined) loop();
         break;
       }
+      case 'play':
+        timeline = m.keys.length ? m.keys : undefined;
+        playStart = elapsed;
+        paused = false;
+        break;
+      case 'stop':
+        timeline = undefined;
+        from = to = current;
+        break;
       case 'goto':
+        timeline = undefined;
         from = current;
         to = m.pose;
         duration = m.duration;
@@ -165,6 +193,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         if (m.maxIters) sim.opts.maxIters = m.maxIters;
         break;
       case 'reset':
+        timeline = undefined;
         sim?.reset();
         from = to = current = NEUTRAL;
         break;

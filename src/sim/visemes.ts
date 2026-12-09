@@ -1,0 +1,155 @@
+// Phoneme (viseme) table, word -> phoneme sequence, and timeline evaluation.
+//
+// A viseme is the visible mouth shape of a phoneme. Each one is described by five
+// numbers that map onto the lip landmarks and the jaw, i.e. the controls the lab
+// rig uses to set a target pose (landmarks around the lips + jaw angle):
+//   jaw      jaw opening (degrees)
+//   spread   mouth corners outward (+) or inward (-), mm per side
+//   protrude lips forward (+z), mm
+//   close    upper and lower lip moved toward each other, mm in total
+//   tuck     lower lip raised and pulled back under the upper teeth (F, V), mm
+// The default values are ASSUMPTIONS (rough visual estimates in the spirit of the
+// Preston Blair / MPEG-4 viseme groups), meant to be edited and calibrated against
+// the lab's recordings, not measured data.
+
+import { minJerk, type Pose } from './faceSim';
+
+export interface Viseme {
+  name: string;
+  jaw: number;
+  spread: number;
+  protrude: number;
+  close: number;
+  tuck: number;
+  /** 'v' vowel (longer), 'c' consonant */
+  kind: 'v' | 'c';
+}
+
+export const VISEME_PARAMS = ['jaw', 'spread', 'protrude', 'close', 'tuck'] as const;
+
+export const DEFAULT_VISEMES: Viseme[] = [
+  { name: 'rest', jaw: 0, spread: 0, protrude: 0, close: 0, tuck: 0, kind: 'c' },
+  { name: 'A', jaw: 12, spread: 1, protrude: 0, close: 0, tuck: 0, kind: 'v' },
+  { name: 'E', jaw: 6, spread: 4, protrude: 0, close: 0, tuck: 0, kind: 'v' },
+  { name: 'I', jaw: 4, spread: 5, protrude: 0, close: 0, tuck: 0, kind: 'v' },
+  { name: 'O', jaw: 9, spread: -4, protrude: 4, close: 0, tuck: 0, kind: 'v' },
+  { name: 'U', jaw: 3, spread: -6, protrude: 6, close: 0, tuck: 0, kind: 'v' },
+  { name: 'M', jaw: 0, spread: 0, protrude: 0, close: 6, tuck: 0, kind: 'c' }, // also B, P
+  { name: 'F', jaw: 2, spread: 1, protrude: 0, close: 0, tuck: 4, kind: 'c' }, // also V
+  { name: 'TH', jaw: 4, spread: 1, protrude: 0, close: 0, tuck: 0, kind: 'c' },
+  { name: 'T', jaw: 4, spread: 1, protrude: 0, close: 1, tuck: 0, kind: 'c' }, // also D, N
+  { name: 'L', jaw: 6, spread: 1, protrude: 0, close: 0, tuck: 0, kind: 'c' },
+  { name: 'S', jaw: 2, spread: 3, protrude: 0, close: 2, tuck: 0, kind: 'c' }, // also Z
+  { name: 'SH', jaw: 3, spread: -3, protrude: 4, close: 1, tuck: 0, kind: 'c' }, // also CH, J
+  { name: 'R', jaw: 4, spread: -3, protrude: 2, close: 0, tuck: 0, kind: 'c' },
+  { name: 'W', jaw: 2, spread: -7, protrude: 6, close: 1, tuck: 0, kind: 'c' },
+  { name: 'K', jaw: 6, spread: 1, protrude: 0, close: 0, tuck: 0, kind: 'c' }, // also G, NG
+  { name: 'Y', jaw: 3, spread: 4, protrude: 0, close: 0, tuck: 0, kind: 'c' },
+  { name: 'H', jaw: 7, spread: 0, protrude: 0, close: 0, tuck: 0, kind: 'c' },
+];
+
+/** Letters and digraphs -> viseme names (English spelling; a rough grapheme rule set). */
+export const GRAPHEMES: Record<string, string[]> = {
+  th: ['TH'], sh: ['SH'], ch: ['SH'], ph: ['F'], wh: ['W'], ng: ['K'], qu: ['K', 'W'], ck: ['K'],
+  oo: ['U'], ee: ['E'], ea: ['E'], ou: ['O', 'U'], ow: ['O', 'U'], oa: ['O'], ai: ['E'], ay: ['E'],
+  a: ['A'], e: ['E'], i: ['I'], o: ['O'], u: ['U'],
+  b: ['M'], p: ['M'], m: ['M'], f: ['F'], v: ['F'],
+  t: ['T'], d: ['T'], n: ['T'], l: ['L'], s: ['S'], z: ['S'], c: ['K'], k: ['K'], g: ['K'], q: ['K'], x: ['K', 'S'],
+  j: ['SH'], r: ['R'], w: ['W'], y: ['Y'], h: ['H'],
+};
+
+/** Lip landmarks driven by visemes (MediaPipe ids). Always all present, so the attachment set never changes during playback. */
+export const LIP_UPPER = [0, 13, 40, 270];
+export const LIP_LOWER = [14, 17, 91, 321];
+export const LIP_CORNERS = [61, 291];
+export const LIP_LANDMARKS = [...LIP_CORNERS, ...LIP_UPPER, ...LIP_LOWER];
+
+/**
+ * Target pose of a viseme. sideOf(id) = sign of the landmark's rest x
+ * (-1 for the subject's right corner 61, +1 for 291).
+ */
+export function visemePose(v: Viseme, sideOf: (id: number) => number): Pose {
+  const mm = 1e-3;
+  const lm: Pose['landmarks'] = {};
+  for (const id of LIP_CORNERS) lm[id] = [sideOf(id) * v.spread * mm, 0, v.protrude * 0.5 * mm];
+  for (const id of LIP_UPPER) lm[id] = [0, -0.5 * v.close * mm, v.protrude * mm];
+  for (const id of LIP_LOWER) lm[id] = [0, (0.5 * v.close + 0.5 * v.tuck) * mm, (v.protrude - v.tuck) * mm];
+  return { jaw: (v.jaw * Math.PI) / 180, landmarks: lm, muscles: {} };
+}
+
+/**
+ * Text -> viseme names. Phoneme mode: space/comma/dash separated names from the
+ * table (case-insensitive). Word mode: greedy longest grapheme match per word,
+ * repeated letters merged, words separated by a short 'rest'.
+ */
+export function textToVisemes(text: string, table: Viseme[], phonemeMode: boolean): string[] {
+  const names = new Map(table.map((v) => [v.name.toLowerCase(), v.name]));
+  if (phonemeMode) {
+    return text.split(/[\s,;-]+/).filter(Boolean).map((t) => {
+      const n = names.get(t.toLowerCase());
+      if (!n) throw new Error(`unknown phoneme "${t}" (not in the table)`);
+      return n;
+    });
+  }
+  const out: string[] = [];
+  const words = text.toLowerCase().split(/[^a-z']+/).filter(Boolean);
+  words.forEach((w, wi) => {
+    if (wi > 0) out.push('rest');
+    w = w.replace(/'/g, '').replace(/(.)\1+/g, '$1');
+    let i = 0;
+    while (i < w.length) {
+      const g = GRAPHEMES[w.slice(i, i + 2)] ? w.slice(i, i + 2) : w[i];
+      for (const v of GRAPHEMES[g] ?? []) if (names.has(v.toLowerCase()) && out[out.length - 1] !== v) out.push(names.get(v.toLowerCase())!);
+      i += g.length;
+    }
+    // a silent final 'e' after a consonant is not pronounced
+    if (w.length > 3 && w.endsWith('e') && !'aeiou'.includes(w[w.length - 2]) && out[out.length - 1] === names.get('e')) out.pop();
+  });
+  return out;
+}
+
+export interface TimelineItem {
+  name: string;
+  /** seconds */
+  duration: number;
+}
+
+export interface TimelineKey {
+  /** time (s) at which the pose is reached */
+  t: number;
+  pose: Pose;
+}
+
+export const VOWEL_S = 0.16;
+export const CONSONANT_S = 0.09;
+
+/** Default durations; rate > 1 speaks faster. Rest pads at both ends. */
+export function makeTimeline(names: string[], table: Viseme[], rate = 1): TimelineItem[] {
+  const byName = new Map(table.map((v) => [v.name, v]));
+  const items = names.map((n) => ({ name: n, duration: (byName.get(n)?.kind === 'v' ? VOWEL_S : CONSONANT_S) / rate }));
+  return [{ name: 'rest', duration: 0.2 }, ...items, { name: 'rest', duration: 0.3 }];
+}
+
+/** Each item's pose is reached at the middle of its slot; neighbours blend with minimum jerk (coarticulation). */
+export function timelineKeys(items: TimelineItem[], table: Viseme[], sideOf: (id: number) => number): TimelineKey[] {
+  const byName = new Map(table.map((v) => [v.name, v]));
+  let t = 0;
+  return items.map((it) => {
+    const v = byName.get(it.name) ?? byName.get('rest') ?? DEFAULT_VISEMES[0];
+    const key = { t: t + it.duration / 2, pose: visemePose(v, sideOf) };
+    t += it.duration;
+    return key;
+  });
+}
+
+export function timelineLength(items: TimelineItem[]): number {
+  return items.reduce((a, b) => a + b.duration, 0);
+}
+
+/** Pose at time t: hold before the first key and after the last, min-jerk between keys. */
+export function poseAt(keys: TimelineKey[], t: number, lerp: (a: Pose, b: Pose, s: number) => Pose): Pose {
+  if (t <= keys[0].t) return keys[0].pose;
+  for (let i = 1; i < keys.length; i++)
+    if (t <= keys[i].t) return lerp(keys[i - 1].pose, keys[i].pose, minJerk((t - keys[i - 1].t) / (keys[i].t - keys[i - 1].t)));
+  return keys[keys.length - 1].pose;
+}
