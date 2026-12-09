@@ -68,10 +68,11 @@ npm run bench     # solver benchmark, writes bench/results/latest.{json,md} (~10
 | `src/sim/anatomy.ts` | generic muscle map, fibre directions |
 | `src/sim/embed.ts`, `src/sim/layers.ts` | embedded render meshes, muscle and bone surfaces |
 | `src/sim/rig.ts` | rig file export / load / validation |
+| `src/sim/photoPose.ts`, `src/app/photoPanel.ts` | photo / webcam → target pose (MediaPipe Face Landmarker in the browser, Procrustes head-pose removal, jaw fit); decision log 14 |
 | `src/sim/faceSim.ts` | poses, jaw kinematics, min-jerk transitions, time stepping |
 | `src/app/` | three.js UI and Web Worker |
 | `test/` | acceptance tests (finite differences, E/ν recovery, hanging column vs ρgL²/2E) |
-| `bench/` | solver benchmark |
+| `bench/` | solver benchmark; `bench/photo-eval.ts` closed-loop photo accuracy test |
 
 ## Known limitations
 
@@ -80,7 +81,18 @@ masks and the TMJ pivot are placeholders, not yet calibrated to the lab's Ziva
 model. The canonical neutral has slightly parted lips. See the decision log for the
 full list.
 
+## Target from a photo
+
+The "Target from photo" panel detects face landmarks in an image or the webcam
+with the MediaPipe Face Landmarker (WebAssembly, in the browser; images are never
+uploaded) and sets targets for the brows, eyelids, lips and jaw. Take a neutral
+photo first ("Set as neutral"), then the expression, from the same view.
+`npm run dev` / `npm run build` copy the runtime and download the model
+(sha256-checked) into `public/`; they are not stored in git.
+
 ## Licence
 
 Code: MIT. `public/data/canonical_face_model.obj` is from Google MediaPipe
 (Apache-2.0, https://github.com/google-ai-edge/mediapipe).
+The MediaPipe Tasks Vision runtime (`@mediapipe/tasks-vision`) is Apache-2.0; the
+Face Landmarker model is downloaded at build time under Google's model-card terms.

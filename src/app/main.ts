@@ -6,6 +6,7 @@ import type { Pose } from '../sim/faceSim';
 import { LAB_MUSCLES, muscleNames as defNames } from '../sim/anatomy';
 import { DEFAULT_VISEMES, makeTimeline, textToVisemes, timelineKeys, timelineLength, VISEME_PARAMS, visemePose, type TimelineItem, type Viseme } from '../sim/visemes';
 import type { FromWorker, ToWorker } from './sim.worker';
+import { initPhotoPanel } from './photoPanel';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const view = $('view');
@@ -418,6 +419,23 @@ $<HTMLInputElement>('rigFile').onchange = async (e) => {
 };
 $('rigExport').onclick = () => send({ type: 'exportRig' });
 $('rigGeneric').onclick = () => genericObj && send({ type: 'init', obj: genericObj, opts: {} });
+
+// ---------------------------------------------------------------- target from photo / webcam
+initPhotoPanel(
+  {
+    rig: () => (rest ? { rest, jawPivot, mouthY } : undefined),
+    apply: (pose, solve, duration) => {
+      target.jaw = pose.jaw;
+      target.landmarks = pose.landmarks;
+      jaw.value = String((pose.jaw * 180) / Math.PI);
+      setJawLabel();
+      $<HTMLSelectElement>('preset').value = '';
+      refreshMarkers();
+      if (solve) send({ type: 'goto', pose: structuredClone(target), duration: duration ?? +dur.value });
+    },
+  },
+  $('go').closest('section')!,
+);
 
 const k = $<HTMLInputElement>('k');
 k.oninput = () => ($('kVal').textContent = `${k.value} N/m`);

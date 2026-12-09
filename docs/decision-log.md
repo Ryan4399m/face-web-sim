@@ -552,6 +552,108 @@ continuity of the blended pose at a key, slot timing; on the simulated face
 (quasi-static) the M pose closes the inner-lip gap by more than 2 mm and A opens
 it by more than 5 mm relative to rest.
 
+## 14. Target pose from a photo or webcam (Dec 9)
+
+Request (John): take a photo of a face, or a webcam image, and convert it into a
+target pose. Only the regions the lab rig drives with landmarks are set:
+forehead/brows, eyelids, lips, plus the jaw angle.
+
+### 14.1 Design choices
+
+| choice | picked | alternatives considered | why |
+|---|---|---|---|
+| detector | MediaPipe Face Landmarker (478 points, float16 v1, WASM in the browser; Kartynnik et al. 2019, Grishchenko et al. 2020) | dlib 68 points; server-side 3DMM fitting (e.g. DECA) | the sim's skin node id **is** the MediaPipe landmark id, so no correspondence step; runs client-side, so no image leaves the browser (privacy for lab subjects); same detector as facemotion |
+| head-pose removal | weighted-equal similarity Procrustes (Umeyama 1991) on 22 bony, low-expression landmarks (nose, upper forehead, eye corners, zygoma, temples) | MediaPipe's own facial transformation matrix | own fit is unit-testable to 1e-9, gives a residual (quality number), and uses exactly the sim mesh as reference |
+| identity removal | optional neutral photo of the same person; expression = aligned(expr) − aligned(neutral) applied to the sim face | compare with generic mesh | without a neutral, face-shape differences show up as fake expression (14.3) |
+| jaw | 2-D Procrustes rotation about the sim's TMJ axis of 10 chin/mandible landmarks, clamped to [0, 20°] | y-only fit, image-plane-only fit, chin-only, lips+chin (tested, 14.3) | anatomically the mandible; alternatives were not better on the test set |
+| targets | 20 landmarks: brows 6, eyelids 4, lips 10, as offsets from the jaw carrier (same as dragged targets), clamped 25 mm | all 468 points | lab drives only these regions; more springs over-constrain the FEM solve |
+| scale | Procrustes scale to the sim mesh (retargeting); iris diameter reported as a check against 11.71 mm (Rüfer et al. 2005) | iris-based metric scale | the sim face is generic-sized; displacements must be expressed on it |
+| hosting | runtime (WASM, 15 MB) copied from node_modules and model (3.8 MB) downloaded with sha256 check at build time, both served by the site; loaded only when the panel is first used | Google CDN at runtime | works offline on a lab server; model not committed to git (licence terms are Google's model card; flagged, not verified by us) |
+
+### 14.2 Unit tests (synthetic, exact geometry; `test/photoPose.test.ts`)
+
+Orthographic "camera" with head rotation, scale and MediaPipe's normalised
+coordinates. Acceptance: neutral face under yaw 25°, pitch −12°, roll 8° →
+all offsets and jaw < 1e-9 m / rad, head angles recovered to 1e-6°; jaw 10° +
+lip-corner/brow/eyelid offsets under head rotation → < 0.01 mm, < 0.01°; 1 px
+noise on a 300 px face → < 1 mm, jaw < 1°; an 8 % wider person: with a neutral
+photo < 1 mm, without it ≥ 3x worse. All pass.
+
+### 14.3 Closed-loop evaluation with the real detector (measured; `npx tsx bench/photo-eval.ts`, raw in bench/results/photo.md/.json)
+
+Method: no ground-truth 3-D landmarks exist for real photos, so the simulator is
+its own ground truth. Each pose is solved quasi-statically by FaceSim, the skin
+is rendered (three.js, 768 x 768 px, perspective camera 0.5 m, lips tinted,
+dark eyeballs, static neck), the real Face Landmarker runs on the image, the
+recovered Pose is compared with the truth and re-simulated. Neutral reference =
+the detected neutral render. Gain 1 unless stated.
+
+| pose | true motion max (mm) | detector 2-D error mean (mm) | target 3-D error mean / max (mm) | jaw true / recovered | skin RMS after re-sim / do nothing (mm) |
+|---|---|---|---|---|---|
+| jaw open 12° | 18.2 | 3.0 | 3.3 / 6.3 | 12.0° / 5.5° | 3.97 / 7.61 |
+| smile (landmarks) | 4.8 | 2.7 | 1.0 / 2.7 | 2.0° / 0.8° | 0.98 / 1.59 |
+| brow raise (frontalis 0.9) | 7.7 | 3.3 | 2.6 / 5.6 | 0 / 0 | 1.65 / 1.87 |
+| eyes closed (orb. oculi 1.0) | 5.7 | 3.4 | 1.9 / 4.5 | 0 / 0.1° | 2.24 / 2.34 |
+| lip press (orb. oris 0.9) | 8.2 | 3.6 | 2.3 / 6.6 | 0 / 0 | 2.40 / 3.02 |
+| combined (jaw 8°, frontalis 0.6, smile) | 12.0 | 3.1 | 2.2 / 4.6 | 8.0° / 3.7° | 2.74 / 5.13 |
+
+Findings:
+
+1. **The detector under-reports motion.** Least-squares slope of detected vs
+   true displacement (aligned 3-D, 20 targets, all expressions) = 0.61; per
+   region (pooled): lips 0.66, brows 0.43, eyelids 0.35, chin/jaw line 0.46. Eye
+   closure and brow raise are the weakest (re-sim barely beats doing nothing).
+   With perfect landmarks the same pipeline recovers jaw 12° → 10.9° (perspective
+   at 0.5 m costs ~1°; 11.9° at 100 m), so the loss is the detector, not the
+   pose maths. Jaw alternatives on the detector output (12° / 8° true): current
+   5.6 / 3.1, y-only 5.3 / 4.0, image-plane-only 5.6 / 4.1, chin-only 6.6 / 3.8,
+   lips+chin 6.7 / 4.8 — none fixes it, so the simple anatomical estimator stays.
+2. **Expression strength (gain) compensates most of it.** Mean over 6 expressions:
+
+   | gain | skin RMS (mm) | target RMS (mm) | jaw 12° recovered |
+   |---|---|---|---|
+   | 1.0 | 2.33 | 2.80 | 5.5° |
+   | 1.25 | 2.06 | 2.56 | 6.9° |
+   | 1.5 | 1.84 | 2.48 | 8.2° |
+   | 1.75 | 1.69 | 2.58 | 9.6° |
+   | 2.0 | 1.67 | 2.82 | 10.9° |
+
+   (do nothing: 3.59 mm). **Decision: default gain 1.5** (lowest target error),
+   adjustable in the panel. **Flag:** calibrated on rendered faces only; real
+   faces (texture, teeth, neck, lighting) may be tracked better, in which case
+   1.5 overshoots. Needs a real-photo check (14.5).
+3. **Same view for neutral and expression.** With the neutral frontal and the
+   expression photo turned, error on an unchanged face grows: yaw 15° 2.2 mm
+   mean, 30° 4.2 mm, 45° 5.0 mm; pitch ±15° 3.3–3.4 mm. Rigid-fit residual is
+   3.3 mm frontal, 5.2 mm at 45° (MediaPipe's z is the weak axis).
+4. **Always take a neutral photo.** Without one (generic mesh as neutral) a
+   neutral render already gives 3.8 mm mean / 6.8 mm max fake offsets and a 4.3°
+   fake jaw, before any real face-shape difference.
+5. **Timing.** Detection 48 ms median per 768 px image on CPU (container, no GPU;
+   first call 250 ms); pose conversion 0.3 ms; in the app on a GPU-capable
+   browser the GPU delegate is tried first. Live webcam follow sends ≤ 10 targets/s
+   with a 0.1 s min-jerk transition; the solver runs at ~20 ms/frame (12.5).
+
+### 14.4 Limitations and threats to validity
+
+- Rendered untextured faces are not photos of people; the detector is trained on
+  real faces, so the 0.61 under-read may be partly a domain effect.
+- The face mesh topology is MediaPipe's own, which may flatter the 2-D accuracy.
+- Weak-perspective lifting (x W, y H, z W): ~1° jaw error at 0.5 m with perfect
+  landmarks; a full perspective model would need the camera focal length.
+- TMJ pivot position is an assumption (section 2), and the jaw estimate depends on it.
+- Only the lab-drivable regions are targeted; cheek motion in the photo is ignored
+  by design, so a smile is reproduced only through the lip corners.
+
+### 14.5 Next steps
+
+1. Real-photo validation: photograph John (or a volunteer) with bite blocks of
+   known thickness (jaw angle ground truth) and with markers on the brows and lip
+   corners measured by ruler; re-fit the gain per region.
+2. If eyelids stay weak, use MediaPipe's eyeBlink blendshape to set orbicularis
+   oculi activation instead of eyelid landmarks (mapping would be a guess until
+   calibrated against the lab Ziva rig).
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -559,6 +661,7 @@ it by more than 5 mm relative to rest.
 - Bouaziz, Martin, Liu, Kavan, Pauly. Projective Dynamics: Fusing Constraint Projections for Fast Simulation. ACM TOG 33(4), 2014.
 - Chen, Liu, Yang, Yuksel. Vertex Block Descent. ACM TOG 43(4), 2024.
 - Flash, Hogan. The coordination of arm movements: an experimentally confirmed mathematical model. J. Neuroscience 5(7), 1985.
+- Grishchenko, Ablavatski, Kartynnik, Raveendran, Grundmann. Attention Mesh: High-fidelity Face Mesh Prediction in Real-time. CVPR Workshops, 2020 (arXiv 2006.10962).
 - Hill. The heat of shortening and the dynamic constants of muscle. Proc. R. Soc. B 126, 1938.
 - Gast, Schroeder, Stomakhin, Jiang, Teran. Optimization Integrator for Large Time Steps. IEEE TVCG 21(10), 2015.
 - Kane, Marsden, Ortiz, West. Variational integrators and the Newmark algorithm for conservative and dissipative mechanical systems. IJNME 49, 2000.
@@ -572,3 +675,5 @@ it by more than 5 mm relative to rest.
 - Taubin. A signal processing approach to fair surface design. SIGGRAPH 1995.
 - Teran, Sifakis, Irving, Fedkiw. Robust Quasistatic Finite Elements and Flesh Simulation. SCA 2005.
 - Zajac. Muscle and tendon: properties, models, scaling, and application to biomechanics and motor control. Crit. Rev. Biomed. Eng. 17(4), 1989.
+- Rüfer, Schröder, Erb. White-to-white corneal diameter: normal values in healthy humans obtained with the Orbscan II topography system. Cornea 24(3), 2005.
+- Umeyama. Least-squares estimation of transformation parameters between two point patterns. IEEE TPAMI 13(4), 1991.

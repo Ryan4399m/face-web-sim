@@ -2,3 +2,5 @@ node_modules
 dist
 bench/results/*.tmp
 scratch
+public/mediapipe
+public/models/*.task
