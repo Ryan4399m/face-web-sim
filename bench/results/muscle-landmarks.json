@@ -1,0 +1,352 @@
+[
+ {
+  "pose": "AU 0",
+  "layer": 0,
+  "drivenErrMm": 0.019833523807815463,
+  "skinFollow": null,
+  "msFrame": 14.198635800000027
+ },
+ {
+  "pose": "AU 0",
+  "layer": 2,
+  "drivenErrMm": 0.017961769853311552,
+  "skinFollow": null,
+  "msFrame": 16.68888001666658
+ },
+ {
+  "pose": "AU 6",
+  "layer": 0,
+  "drivenErrMm": 0.3348843307735871,
+  "skinFollow": 0.5058604093992888,
+  "msFrame": 13.937286983333312
+ },
+ {
+  "pose": "AU 6",
+  "layer": 2,
+  "drivenErrMm": 0.3535400445055668,
+  "skinFollow": 0.22356392309825834,
+  "msFrame": 14.115508966666646
+ },
+ {
+  "pose": "AU 12",
+  "layer": 0,
+  "drivenErrMm": 0.710513209369295,
+  "skinFollow": 0.31856067058298804,
+  "msFrame": 16.05262229999997
+ },
+ {
+  "pose": "AU 12",
+  "layer": 2,
+  "drivenErrMm": 0.6720111647923799,
+  "skinFollow": 0.06357748354747159,
+  "msFrame": 16.95611008333341
+ },
+ {
+  "pose": "AU 12L",
+  "layer": 0,
+  "drivenErrMm": 0.4098929056440987,
+  "skinFollow": 0.31884693027236544,
+  "msFrame": 16.331405500000088
+ },
+ {
+  "pose": "AU 12L",
+  "layer": 2,
+  "drivenErrMm": 0.3800290789611433,
+  "skinFollow": 0.06493831944409872,
+  "msFrame": 19.597103249999964
+ },
+ {
+  "pose": "AU 22",
+  "layer": 0,
+  "drivenErrMm": 1.1089603876725371,
+  "skinFollow": 0.6196097423207778,
+  "msFrame": 21.912315950000053
+ },
+ {
+  "pose": "AU 22",
+  "layer": 2,
+  "drivenErrMm": 1.3492962426618593,
+  "skinFollow": 0.39251785776095566,
+  "msFrame": 18.50470601666666
+ },
+ {
+  "pose": "AU 7",
+  "layer": 0,
+  "drivenErrMm": 0.16643129758523878,
+  "skinFollow": 0.5952532247368164,
+  "msFrame": 16.094042666666123
+ },
+ {
+  "pose": "AU 7",
+  "layer": 2,
+  "drivenErrMm": 0.1671974443693064,
+  "skinFollow": 0.17135067662265685,
+  "msFrame": 17.1611597833334
+ },
+ {
+  "pose": "AU 25",
+  "layer": 0,
+  "drivenErrMm": 0.5793146392724323,
+  "skinFollow": 0.43080980950466424,
+  "msFrame": 15.701391533333663
+ },
+ {
+  "pose": "AU 25",
+  "layer": 2,
+  "drivenErrMm": 0.5527447656883309,
+  "skinFollow": 0.032531686586825016,
+  "msFrame": 16.836094499999852
+ },
+ {
+  "pose": "AU 4",
+  "layer": 0,
+  "drivenErrMm": 0.2205768013494637,
+  "skinFollow": 0.5826808304947538,
+  "msFrame": 16.63460269999978
+ },
+ {
+  "pose": "AU 4",
+  "layer": 2,
+  "drivenErrMm": 0.2679037685215071,
+  "skinFollow": 0.3098663500710437,
+  "msFrame": 25.70858421666641
+ },
+ {
+  "pose": "AU 1",
+  "layer": 0,
+  "drivenErrMm": 0.29360091781950015,
+  "skinFollow": 0.5684144722878987,
+  "msFrame": 13.516384250000375
+ },
+ {
+  "pose": "AU 1",
+  "layer": 2,
+  "drivenErrMm": 0.3708314927053004,
+  "skinFollow": 0.27583916218985577,
+  "msFrame": 13.589658149999861
+ },
+ {
+  "pose": "AU 2",
+  "layer": 0,
+  "drivenErrMm": 0.27186605155488003,
+  "skinFollow": 0.6347289807757814,
+  "msFrame": 16.47480910000013
+ },
+ {
+  "pose": "AU 2",
+  "layer": 2,
+  "drivenErrMm": 0.3454976015928941,
+  "skinFollow": 0.349646507305465,
+  "msFrame": 18.374255133332674
+ },
+ {
+  "pose": "AU 2L",
+  "layer": 0,
+  "drivenErrMm": 0.14529550034768418,
+  "skinFollow": 0.6367415738694177,
+  "msFrame": 16.00806190000003
+ },
+ {
+  "pose": "AU 2L",
+  "layer": 2,
+  "drivenErrMm": 0.18071298054858753,
+  "skinFollow": 0.3520503514508014,
+  "msFrame": 19.391205866666677
+ },
+ {
+  "pose": "AU 2R",
+  "layer": 0,
+  "drivenErrMm": 0.14629632390011715,
+  "skinFollow": 0.6329935818871943,
+  "msFrame": 13.751727016667065
+ },
+ {
+  "pose": "AU 2R",
+  "layer": 2,
+  "drivenErrMm": 0.1827434270302745,
+  "skinFollow": 0.3478407513691495,
+  "msFrame": 14.426005866667401
+ },
+ {
+  "pose": "AU 1+2",
+  "layer": 0,
+  "drivenErrMm": 0.5365806238203017,
+  "skinFollow": 0.6169037428187899,
+  "msFrame": 13.85994808333259
+ },
+ {
+  "pose": "AU 1+2",
+  "layer": 2,
+  "drivenErrMm": 0.6917506178165626,
+  "skinFollow": 0.3180466929368811,
+  "msFrame": 14.242173816664035
+ },
+ {
+  "pose": "AU 12+25",
+  "layer": 0,
+  "drivenErrMm": 1.0600597384381099,
+  "skinFollow": 0.369218783441234,
+  "msFrame": 16.208590766666507
+ },
+ {
+  "pose": "AU 12+25",
+  "layer": 2,
+  "drivenErrMm": 1.041479757118401,
+  "skinFollow": -0.04659782348766745,
+  "msFrame": 17.154536983334644
+ },
+ {
+  "pose": "AU 1+2+25",
+  "layer": 0,
+  "drivenErrMm": 1.0942832135123712,
+  "skinFollow": 0.5108802977373269,
+  "msFrame": 15.833681350001644
+ },
+ {
+  "pose": "AU 1+2+25",
+  "layer": 2,
+  "drivenErrMm": 1.2258703591830613,
+  "skinFollow": 0.15366290139758002,
+  "msFrame": 18.242716316666943
+ },
+ {
+  "pose": "AU 12L+2L",
+  "layer": 0,
+  "drivenErrMm": 0.5353471624853667,
+  "skinFollow": 0.5306625102008968,
+  "msFrame": 15.623497216666268
+ },
+ {
+  "pose": "AU 12L+2L",
+  "layer": 2,
+  "drivenErrMm": 0.5427481307407589,
+  "skinFollow": 0.25625954587323263,
+  "msFrame": 15.114985883333551
+ },
+ {
+  "pose": "AU 6+12+25ii",
+  "layer": 0,
+  "drivenErrMm": 1.8610566043653687,
+  "skinFollow": 0.4762452957819459,
+  "msFrame": 16.696569616668057
+ },
+ {
+  "pose": "AU 6+12+25ii",
+  "layer": 2,
+  "drivenErrMm": 1.8645902905491258,
+  "skinFollow": 0.08166750678266431,
+  "msFrame": 18.062876216666456
+ },
+ {
+  "pose": "Phoneme N",
+  "layer": 0,
+  "drivenErrMm": 0.35521359271994885,
+  "skinFollow": 0.40043121300802764,
+  "msFrame": 16.04008906666507
+ },
+ {
+  "pose": "Phoneme N",
+  "layer": 2,
+  "drivenErrMm": 0.2795765782517745,
+  "skinFollow": 0.19693118139851862,
+  "msFrame": 16.54428178333413
+ },
+ {
+  "pose": "Phoneme AA",
+  "layer": 0,
+  "drivenErrMm": 0.9097213628334196,
+  "skinFollow": -0.141994910510531,
+  "msFrame": 34.33794398333375
+ },
+ {
+  "pose": "Phoneme AA",
+  "layer": 2,
+  "drivenErrMm": 0.6927940468510582,
+  "skinFollow": -0.030912487959630298,
+  "msFrame": 24.6720987166677
+ },
+ {
+  "pose": "Phoneme T",
+  "layer": 0,
+  "drivenErrMm": 0.35521359271994885,
+  "skinFollow": 0.40043121300802764,
+  "msFrame": 15.337384750000759
+ },
+ {
+  "pose": "Phoneme T",
+  "layer": 2,
+  "drivenErrMm": 0.2795765782517745,
+  "skinFollow": 0.19693118139851862,
+  "msFrame": 18.74732526666788
+ },
+ {
+  "pose": "Phoneme IY",
+  "layer": 0,
+  "drivenErrMm": 0.490565502938525,
+  "skinFollow": 0.4288441611301683,
+  "msFrame": 18.16521594999916
+ },
+ {
+  "pose": "Phoneme IY",
+  "layer": 2,
+  "drivenErrMm": 0.4569523303277128,
+  "skinFollow": 0.19782339899026796,
+  "msFrame": 20.774193733332748
+ },
+ {
+  "pose": "Phoneme V",
+  "layer": 0,
+  "drivenErrMm": 0.4913965159547745,
+  "skinFollow": 0.5666216369198303,
+  "msFrame": 16.027129983332998
+ },
+ {
+  "pose": "Phoneme V",
+  "layer": 2,
+  "drivenErrMm": 0.5164950619745925,
+  "skinFollow": 0.36370782333713586,
+  "msFrame": 16.195619000001777
+ },
+ {
+  "pose": "Phoneme Y",
+  "layer": 0,
+  "drivenErrMm": 0.38765353737972574,
+  "skinFollow": 0.43373886833163267,
+  "msFrame": 16.670974066667622
+ },
+ {
+  "pose": "Phoneme Y",
+  "layer": 2,
+  "drivenErrMm": 0.3656529964139815,
+  "skinFollow": 0.19376204344268835,
+  "msFrame": 20.308240449999357
+ },
+ {
+  "pose": "Phoneme UW",
+  "layer": 0,
+  "drivenErrMm": 1.167624681413273,
+  "skinFollow": 0.6186512350509358,
+  "msFrame": 14.836675866666459
+ },
+ {
+  "pose": "Phoneme UW",
+  "layer": 2,
+  "drivenErrMm": 1.402957699989505,
+  "skinFollow": 0.3834207513980213,
+  "msFrame": 22.378599183332213
+ },
+ {
+  "pose": "Phoneme EH",
+  "layer": 0,
+  "drivenErrMm": 0.5819707055278069,
+  "skinFollow": 0.40939576466448613,
+  "msFrame": 21.296998599999643
+ },
+ {
+  "pose": "Phoneme EH",
+  "layer": 2,
+  "drivenErrMm": 0.5013688239228257,
+  "skinFollow": 0.18265350130191368,
+  "msFrame": 17.75761401667017
+ }
+]

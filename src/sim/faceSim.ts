@@ -18,6 +18,14 @@ export interface FaceSimOptions {
   muscles: MuscleDef[];
   /** geodesic Gaussian width (m) over which each landmark pull is spread; 0 => single node */
   landmarkSpread: number;
+  /**
+   * Node layer a landmark acts on (0 = skin). As in the lab pipeline ("Beneath the
+   * Skin", Sec. 3.1 and 4.4) landmarks sit on the MUSCLES and the skin follows
+   * through the tissue: default 2 = middle of the muscle layers (tet layers 1-2).
+   * The pull spreads only over nodes of the muscle(s) the landmark lies in.
+   * 0 restores the earlier skin-landmark behaviour (decision log section 19).
+   */
+  landmarkLayer: number;
   mesh: FaceMeshOptions;
   /**
    * 'hard': bone-attached nodes are placed exactly on the bone and removed from the
@@ -57,6 +65,7 @@ export const DEFAULT_SIM_OPTIONS: FaceSimOptions = {
   skinMaterial: { youngs: 50e3, poisson: 0.45, density: 1100 },
   muscles: LAB_MUSCLES,
   landmarkSpread: 0.004,
+  landmarkLayer: 2,
   mesh: DEFAULT_FACE_OPTIONS,
   boneMode: 'hard',
   boneK: 2000,
@@ -180,6 +189,7 @@ export class FaceSim {
 
   clearSpreadCache(): void {
     this.spreadCache.clear();
+    this.lmNodeCache.clear();
   }
 
   get muscleNames(): string[] {
@@ -204,32 +214,81 @@ export class FaceSim {
   }
 
   /**
-   * Skin nodes within ~2.5 sigma geodesic distance of landmark `id` (Dijkstra on
-   * skin edges, so the pull never crosses the mouth slit or eye openings), with
-   * Gaussian weights normalised to 1 at the landmark. This plays the role of the
-   * lab rig's per-landmark influence weights.
+   * Simulation node a landmark id drives. Skin ids map to the muscle under them:
+   * on the generated (layered) mesh the node in landmarkLayer under that vertex; on
+   * a rig the node given in the rig file, else the nearest free muscle node within
+   * 15 mm. Ids that are already interior nodes are used as they are. Falls back to
+   * the skin vertex if no free muscle node is found (landmarkLayer 0: always).
+   */
+  landmarkNode(id: number): number {
+    const m = this.mesh, S = m.nSurf;
+    if (id >= S || !(this.opts.landmarkLayer > 0)) return id;
+    const given = m.landmarkNodes?.get(id);
+    if (given !== undefined) return given;
+    let v = this.lmNodeCache.get(id);
+    if (v !== undefined) return v;
+    v = id;
+    if (m.nNodes === S * (m.layers + 1) && m.layers > 1) {
+      const k = Math.min(m.layers, Math.round(this.opts.landmarkLayer));
+      if (m.bone[k * S + id] === BONE_FREE) v = k * S + id;
+    } else {
+      const mus = this.muscleNodes();
+      let best = 0.015 ** 2;
+      const r = m.rest;
+      for (const u of mus ?? []) {
+        if (u < S || m.bone[u] !== BONE_FREE) continue;
+        const d = (r[u * 3] - r[id * 3]) ** 2 + (r[u * 3 + 1] - r[id * 3 + 1]) ** 2 + (r[u * 3 + 2] - r[id * 3 + 2]) ** 2;
+        if (d < best) { best = d; v = u; }
+      }
+    }
+    this.lmNodeCache.set(id, v);
+    return v;
+  }
+  private lmNodeCache = new Map<number, number>();
+
+  /**
+   * Nodes the pull of landmark `id` is spread over, with Gaussian weights of the
+   * graph distance (normalised to 1 at the landmark node). On a muscle node the
+   * binding is volumetric, as in the lab rig ("geodesic voxel binding", Beneath
+   * the Skin Sec. 3.1): Dijkstra over tet edges through free interior nodes of the
+   * muscle(s) that contain the landmark node, so it never reaches the skin directly,
+   * another muscle, or across the mouth slit. On the skin (landmarkLayer 0) it runs
+   * over skin edges as before. Radius 2.5 sigma.
    */
   spread(id: number): { node: number[]; w: number[] } {
     const sig = this.opts.landmarkSpread;
-    if (!(sig > 0)) return { node: [id], w: [1] };
+    const start = this.landmarkNode(id);
+    if (!(sig > 0)) return { node: [start], w: [1] };
     let c = this.spreadCache.get(id);
     if (c) return c;
+    const S = this.mesh.nSurf, r = this.mesh.rest;
+    const volumetric = start >= S;
+    const allowed = volumetric ? this.muscleNodesOf(start) : undefined;
+    const adj = volumetric ? this.tetAdjacency() : undefined;
     const R = 2.5 * sig;
-    const dist = new Map<number, number>([[id, 0]]);
+    const dist = new Map<number, number>([[start, 0]]);
     const done = new Set<number>();
-    const heap: [number, number][] = [[0, id]];
+    const heap: [number, number][] = [[0, start]];
     while (heap.length) {
       heap.sort((a, b) => b[0] - a[0]);
       const [d, u] = heap.pop()!;
       if (done.has(u)) continue;
       done.add(u);
-      const { ptr, idx, len } = this.skinAdj;
-      for (let q = ptr[u]; q < ptr[u + 1]; q++) {
-        const v = idx[q], nd = d + len[q];
+      const visit = (v: number, len: number) => {
+        const nd = d + len;
         if (nd <= R && nd < (dist.get(v) ?? Infinity)) {
           dist.set(v, nd);
           heap.push([nd, v]);
         }
+      };
+      if (adj) {
+        for (const v of adj[u]) {
+          if (v < S || this.mesh.bone[v] !== BONE_FREE || (allowed && !allowed.has(v))) continue;
+          visit(v, Math.hypot(r[v * 3] - r[u * 3], r[v * 3 + 1] - r[u * 3 + 1], r[v * 3 + 2] - r[u * 3 + 2]));
+        }
+      } else {
+        const { ptr, idx, len } = this.skinAdj;
+        for (let q = ptr[u]; q < ptr[u + 1]; q++) visit(idx[q], len[q]);
       }
     }
     c = { node: [], w: [] };
@@ -239,6 +298,38 @@ export class FaceSim {
     }
     this.spreadCache.set(id, c);
     return c;
+  }
+
+  private tetAdj?: number[][];
+  private tetAdjacency(): number[][] {
+    if (this.tetAdj) return this.tetAdj;
+    const sets: Set<number>[] = Array.from({ length: this.mesh.nNodes }, () => new Set());
+    const t = this.model.tets;
+    for (let e = 0; e < this.model.nt; e++)
+      for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (a !== b) sets[t[e * 4 + a]].add(t[e * 4 + b]);
+    return (this.tetAdj = sets.map((s) => [...s]));
+  }
+
+  /** every node of a muscle tet (undefined if there are no muscles) */
+  private muscleNodes(): Set<number> | undefined {
+    const fb = this.model.fiber;
+    if (!fb) return undefined;
+    const out = new Set<number>(), t = this.model.tets;
+    for (let e = 0; e < this.model.nt; e++) if (fb.muscle[e] >= 0) for (let a = 0; a < 4; a++) out.add(t[e * 4 + a]);
+    return out;
+  }
+
+  /** Nodes of every tet of the muscle(s) that contain node v (undefined: v is in none). */
+  private muscleNodesOf(v: number): Set<number> | undefined {
+    const fb = this.model.fiber;
+    if (!fb) return undefined;
+    const t = this.model.tets, mus = new Set<number>();
+    for (let e = 0; e < this.model.nt; e++)
+      if (fb.muscle[e] >= 0 && (t[e * 4] === v || t[e * 4 + 1] === v || t[e * 4 + 2] === v || t[e * 4 + 3] === v)) mus.add(fb.muscle[e]);
+    if (!mus.size) return undefined;
+    const out = new Set<number>();
+    for (let e = 0; e < this.model.nt; e++) if (mus.has(fb.muscle[e])) for (let a = 0; a < 4; a++) out.add(t[e * 4 + a]);
+    return out;
   }
 
   /** Rest position of node i after rigid jaw rotation (if jaw-attached). */
@@ -311,7 +402,7 @@ export class FaceSim {
     }
   }
 
-  /** Rest position of skin node `id` carried rigidly by the jaw if it lies below the mouth line. */
+  /** Rest position of node `id` carried rigidly by the jaw if it lies below the mouth line. */
   carrier(id: number, jaw: number, out: Float64Array, o: number): void {
     const r = this.mesh.rest;
     if (r[id * 3 + 1] >= this.mesh.mouthCenter[1] - 0.001 || jaw === 0) {

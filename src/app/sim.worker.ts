@@ -39,7 +39,7 @@ export interface FrameStats {
 }
 
 export type FromWorker =
-  | { type: 'ready'; rest: Float32Array; tris: Uint32Array; nSurf: number; nNodes: number; nTets: number; jawPivot: number[]; mouthCenter: number[]; controls: NamedLandmark[]; muscles: string[]; source: 'generic' | 'rig'; muscleTris: Uint32Array[]; boneTris: Uint32Array; render: { skin: RenderMesh; muscles: RenderMesh[] }; renderBuildMs: number }
+  | { type: 'ready'; rest: Float32Array; tris: Uint32Array; nSurf: number; nNodes: number; nTets: number; jawPivot: number[]; mouthCenter: number[]; controls: NamedLandmark[]; landmarkNode: Int32Array; muscles: string[]; source: 'generic' | 'rig'; muscleTris: Uint32Array[]; boneTris: Uint32Array; render: { skin: RenderMesh; muscles: RenderMesh[] }; renderBuildMs: number }
   | { type: 'rig'; json: string }
   | { type: 'frame'; x: Float32Array; act: Float32Array; stats: FrameStats }
   | { type: 'error'; message: string };
@@ -144,6 +144,8 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
           jawPivot: [...sim.mesh.jawPivot],
           mouthCenter: [...sim.mesh.mouthCenter],
           controls,
+          // node each landmark id drives (on the muscle layer under that skin vertex)
+          landmarkNode: Int32Array.from({ length: n }, (_, id) => sim!.landmarkNode(id)),
           muscles: sim.muscleNames,
           source: loaded ? 'rig' : 'generic',
         });
@@ -171,7 +173,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         sim?.setPose(current);
         break;
       case 'exportRig':
-        if (sim) post({ type: 'rig', json: JSON.stringify(exportRig(sim.mesh, sim.model.fiber, controls)) });
+        if (sim) post({ type: 'rig', json: JSON.stringify(exportRig(sim.mesh, sim.model.fiber, controls, (id) => sim!.landmarkNode(id))) });
         break;
       case 'params':
         if (!sim) break;

@@ -16,7 +16,8 @@
 //   "fiberDir": [dx, dy, dz, ...],                // per tet unit rest fibre direction (optional)
 //   "jawPivot": [x, y, z],                        // TMJ axis passes through here, along +x
 //   "mouthCenter": [x, y, z],                     // nodes below this y ride on the jaw as landmark carriers
-//   "controls": [{ "id": nodeId, "name": "..." }] // draggable landmarks
+//   "controls": [{ "id": nodeId, "name": "...", "node": muscleNodeId }] // draggable landmarks;
+//                                                 // node (optional): the muscle node the landmark drives
 // }
 
 import { signedVolume, type FaceMesh } from './faceMesh';
@@ -45,7 +46,7 @@ export interface LoadedRig {
   controls: NamedLandmark[];
 }
 
-export function exportRig(mesh: FaceMesh, fibers: Fibers | undefined, controls: NamedLandmark[]): RigFile {
+export function exportRig(mesh: FaceMesh, fibers: Fibers | undefined, controls: NamedLandmark[], landmarkNode?: (id: number) => number): RigFile {
   const round = (v: number) => Math.round(v * 1e7) / 1e7; // 0.1 micrometre
   return {
     format: 'face-web-sim-rig',
@@ -60,7 +61,7 @@ export function exportRig(mesh: FaceMesh, fibers: Fibers | undefined, controls: 
     fiberDir: fibers ? Array.from(fibers.dir, round) : undefined,
     jawPivot: mesh.jawPivot,
     mouthCenter: mesh.mouthCenter,
-    controls,
+    controls: landmarkNode ? controls.map((c) => ({ ...c, node: landmarkNode(c.id) })) : controls,
   };
 }
 
@@ -116,5 +117,8 @@ export function loadRig(r: RigFile): LoadedRig {
     };
   }
   const controls = r.controls.map((c) => ({ id: inv[c.id], name: c.name }));
+  const lmNodes = new Map<number, number>();
+  for (const c of r.controls) if (c.node !== undefined) lmNodes.set(inv[c.id], inv[c.node]);
+  if (lmNodes.size) mesh.landmarkNodes = lmNodes;
   return { mesh, fibers, controls };
 }

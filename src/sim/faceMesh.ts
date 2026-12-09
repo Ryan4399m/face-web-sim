@@ -65,6 +65,8 @@ export interface FaceMesh {
   nNodes: number;
   nSurf: number; // nodes [0, nSurf) are the skin surface (MediaPipe ids)
   layers: number;
+  /** landmark id -> node it drives, where a rig file says so (see FaceSim.landmarkNode) */
+  landmarkNodes?: Map<number, number>;
   rest: Float64Array; // 3 * nNodes, metres
   tets: Uint32Array; // 4 * nTets
   skinTris: Uint32Array; // surface triangles (holes for mouth/eyes cut), CCW outward

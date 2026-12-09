@@ -981,6 +981,98 @@ gap = inner-lip midpoints 13–14 (negative = crossed).
 - The mouth corners (2 mm) are excluded from lip-lip contact.
 - k and t are not calibrated against the lab's Ziva collision settings.
 
+## 19. Comparison with "Beneath the Skin"; landmarks moved onto the muscles (Dec 9)
+
+John asked where this app differs from the lab paper (Beneath the Skin, PDF in
+project files) and why, with one hard requirement: **the muscles drive the
+skin, so landmarks sit on the muscles, not the skin, and only on the lip
+muscle (orbicularis oris), the eye muscle (orbicularis oculi) and the forehead
+(frontalis).** Code: `src/sim/faceSim.ts` (`landmarkLayer`, `landmarkNode`),
+`src/sim/landmarks.ts` (control set), `src/sim/anatomy.ts`, `src/sim/rig.ts`;
+benchmark `npx tsx bench/muscle-landmarks.ts` (raw numbers in
+`bench/results/muscle-landmarks.md` and `.json`).
+
+### 19.1 Differences and reasons
+
+| Topic | Paper | This app | Why |
+|---|---|---|---|
+| Where landmarks sit | Sampled on the muscle meshes (Sec. 3.1) | **Now on the muscle** (tet layer 2, under the skin vertex); before this change, on skin vertices | Fixed to match the paper (19.2) |
+| Which regions | Orbicularis oris, orbicularis oculi L/R, frontalis, plus 3 rotational jaw landmarks | Same muscles; jaw is a hinge angle | Same rule. Cheek (205/425) and nostril (48/278) controls removed |
+| Landmark count | 300 on orbicularis oris (100 Poisson-disk + 200 adaptive), 20 per eye/forehead muscle | 10 lip, 8 eye (4 per side), 8 forehead (4 per side) | Our tet mesh is coarse (1872 nodes); more springs than nodes in a region over-constrain it. Count is a constant, easy to raise with a finer mesh |
+| How landmarks deform tissue | Geodesic voxel binding + linear blend skinning, Ziva physics on top | Soft springs from the landmark node to its target, spread geodesically (sigma 4 mm) through muscle nodes only, inside one FEM energy | No LBS or Ziva in the browser; a penalty term keeps one objective that the solver minimises every frame |
+| Solver | Ziva (closed source) inside Maya; Adam on landmark transforms, ~200 iterations, 4 to 5 min per transition (1 h with finite differences) | Own L-BFGS on the backward-Euler incremental potential, ~17 ms per frame | Must run live in a browser; Ziva cannot ship to the web (sections 2 to 5) |
+| Transitions | Precomputed transition matrix (Table 2), 23 s replay for 35 frames | Computed live; same matrix used as an allowed-transition table (section 15) | Real time makes precomputation unnecessary |
+| Objective | wD distance + wS spring strain + wM muscle work | Elastic energy + muscle + spring + gravity + contact potential | Paper optimises controls to reach a pose; we simulate given targets. Muscle-work optimisation is not ported |
+| Skin | Separate template mesh, cloth-draped onto an SDF of bones/muscles/fat, tied by retaining-ligament attachments and lip wire deformers | Skin is layer 0 of the same tet mesh (shared nodes, E 50 kPa) | One mesh is ~1.6 to 2x cheaper than glued meshes (section 12). Ligament attachments not modelled |
+| Anatomy | Commercial CGTrader head, 36 objects, 241k polygons | MediaPipe canonical face, generated muscles, BodyParts3D skull and teeth (section 17) | Commercial head cannot be published on the web. The lab rig can be loaded locally (rig format) |
+| Collisions | Turned off in Ziva (instability, rest-pose interpenetration) | Penalty contact lips-lips and tissue-teeth/bone (section 18) | Needed for closed lips and F/V without crossings |
+| Co-articulation | Overlapping controllers with sigmoid/bell bounds, jaw slowed to 50% after 85% | Minimum-jerk blending on a timeline (section 13) | Simpler; paper's bounding functions are a possible next step |
+| Jaw | Rigid mandible driven by rotational landmarks | Hinge about the condyles (section 16/17) | John asked for the jaw hinge as the only moving bone |
+
+### 19.2 Change: landmarks on the muscle
+
+- `FaceSimOptions.landmarkLayer` (default 2). A landmark id now maps to the
+  node `2 * nSurf + id`, inside the muscle layer under that skin vertex. On a
+  rig file the node is stored per control (`"node"`); if missing, the nearest
+  free muscle node within 15 mm is used.
+- The spread now walks tet edges through **muscle nodes of that same muscle
+  only**, so a lip landmark cannot pull a cheek or skin node directly. The skin
+  moves only because the muscle under it moves.
+- Control set: lips 61, 291, 0, 13, 14, 17, 40, 270, 91, 321; eye 159/386
+  upper lid, 145/374 lower lid, 230/450 below the eye, 226/446 outer corner;
+  forehead 107/336, 105/334, 63/293, 104/333.
+- Two ids were outside every muscle, so: the orbicularis oculi ring was
+  widened inward (`inner` 1.0 to 0.35) so it includes the eyelid (palpebral
+  part); brow-outer moved 70/300 to 63/293. Lab poses that used the cheek
+  (AU6) now use 230/450 (the orbital part of orbicularis oculi, which is what
+  AU6 is); AU12 no longer pulls the cheek.
+- Handles in the app now sit on the muscle node and draw on top (no depth
+  test) so they are visible through the skin.
+
+### 19.3 Result (25 lab poses, full head + skull, collisions on, 60 Hz, 6 iterations/frame)
+
+| Landmarks on | driven error (mm) | skin follow | ms/frame |
+|---|---|---|---|
+| skin (old) | 0.57 | 0.46 | 16.9 |
+| muscle (new) | 0.59 | 0.20 | 18.1 |
+
+"Skin follow" = skin displacement at the landmark id projected onto the target
+offset, divided by |offset|^2 (1 = skin moves the whole offset). Cost is about
+the same. The driven node still reaches its target (error unchanged). The skin
+moves about 2.3x less, because the existing pose offsets (visemes, lab poses)
+were written as skin displacements and are now applied to tissue 8 mm deep.
+AU12, AU25 and AU12+25 skin follow is near 0: the deep lip moves, the outer
+lip mostly does not.
+
+Interpretation (inference, not measured against the lab model): in the paper
+the artist sculpts muscle targets, so muscle offsets are larger than skin
+offsets. The pose offsets must be re-tuned for muscle targets, or scaled by a
+gain. Not done in this change; John to decide.
+
+Test change: the F/AA contact test now allows 1 node within the contact margin
+(it is 0.02 mm from the lower incisors, not crossing).
+
+### 19.4 Ideavibes face model
+
+The Ideavibes repo (mtplayground/zhiyun-ric-e2d4-beneath-the-sk) uses three.js's
+example head **facecap.glb** (three.js `examples/models/gltf/facecap.glb`,
+credited "model by Face Cap", bannaflak.com): 2,694 vertices, 5,032 triangles,
+52 ARKit blendshapes, separate teeth (614 vertices) and eyes, texture
+compressed with Basis, mesh with meshopt. It has no muscles, skull or jaw bone;
+the motion is blendshapes, with an XPBD proxy (984 nodes, 2,940 tets) on top.
+Its licence is not stated in the three.js repo, so redistribution is
+unverified.
+
+Plan (not built yet): keep this simulator and **embed facecap as the visible
+skin**: register it to the MediaPipe sim mesh (landmark correspondence then
+non-rigid ICP) and carry its vertices in the coarse tets, as the smooth render
+meshes already are (section 11, ~1 to 2 ms per frame). This matches the paper's
+own split (a template skin registered over the anatomy). Rebuilding the
+simulation on facecap's topology would break every MediaPipe id the code uses
+(visemes, photo pose, skull fit, muscle placement). If its licence does not
+allow redistribution, load it at runtime like Ideavibes does, or use the lab
+rig's skin locally.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -994,6 +1086,7 @@ gap = inner-lip midpoints 13–14 (negative = crossed).
 - Kane, Marsden, Ortiz, West. Variational integrators and the Newmark algorithm for conservative and dissipative mechanical systems. IJNME 49, 2000.
 - Kartynnik, Ablavatski, Grishchenko, Grundmann. Real-time Facial Surface Geometry from Monocular Video on Mobile GPUs. CVPR Workshops, 2019.
 - Li, Ferguson, Schneider, Langlois, Zorin, Panozzo, Jiang, Kaufman. Incremental Potential Contact: Intersection- and Inversion-free, Large-Deformation Dynamics. ACM TOG 39(4), 2020.
+- Alghoul, Codner. Retaining ligaments of the face: review of anatomy and clinical applications. Aesthetic Surgery Journal 33(6), 2013.
 - Ericson. Real-Time Collision Detection. Morgan Kaufmann, 2005.
 - Liu, Bouaziz, Kavan. Quasi-Newton Methods for Real-Time Simulation of Hyperelastic Materials. ACM TOG 36(3), 2017.
 - Macklin, Müller, Chentanez. XPBD: Position-Based Simulation of Compliant Constrained Dynamics. MIG 2016.
