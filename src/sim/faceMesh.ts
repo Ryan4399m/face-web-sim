@@ -22,7 +22,29 @@ export interface FaceMeshOptions {
   lipFreeRadii: [number, number];
   /** Midpoint subdivisions of the surface before extrusion (each = 4x triangles); original ids are kept. */
   subdivide?: number;
+  /** Close the face into a full head (cranium cap generated behind the face mask). */
+  head?: HeadOptions;
 }
+
+export interface HeadOptions {
+  /** rings of the cap between the face rim and the back pole */
+  rings: number;
+  /** scalp soft-tissue thickness (m) over the cranium */
+  scalpThickness: number;
+  /**
+   * 'simulate': the scalp is soft tissue on the skull like the face;
+   * 'rigid': every node of the cap (and the old face rim) is fixed to the bone,
+   * so the back of the head is drawn but costs (almost) nothing to simulate.
+   */
+  scalp: 'simulate' | 'rigid';
+}
+
+/**
+ * Head shape (ASSUMPTION): ellipsoid fitted to an adult head around the MediaPipe
+ * face (width 15.6 cm, height 22 cm, length 20 cm), centre in canonical metres.
+ */
+export const HEAD_ELLIPSOID = { center: [0, 0.01, -0.025] as [number, number, number], radii: [0.078, 0.11, 0.1] as [number, number, number] };
+export const DEFAULT_HEAD: HeadOptions = { rings: 10, scalpThickness: 0.006, scalp: 'simulate' };
 
 export const DEFAULT_FACE_OPTIONS: FaceMeshOptions = {
   thickness: 0.012,
@@ -153,6 +175,14 @@ export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_F
     P.length = 0;
     P.push(...P2);
   }
+  const nFace = P.length / 3; // vertices of the face mask (MediaPipe ids first)
+  let faceRim: number[] = [];
+  if (opts.head) {
+    faceRim = boundaryLoops(skin).sort((a, b) => b.length - a.length)[0];
+    const cap = buildCap(P, faceRim, opts.head.rings);
+    for (const t of cap) skin.push(t);
+    for (let f = 0; f < cap.length; f += 3) faces.push(cap[f], cap[f + 1], cap[f + 2]);
+  }
   const nSurf = P.length / 3;
 
   // --- smoothed outward vertex normals (from the closed surface)
@@ -195,7 +225,19 @@ export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_F
   const jawPivot: [number, number, number] = [0, mouthCenter[1] + 0.025, mouthCenter[2] - 0.085];
 
   const lipRim = [...INNER_LIP_UPPER, ...INNER_LIP_LOWER];
+  const capRing = new Float64Array(nSurf); // 0 on the face, ring fraction on the cap
+  if (opts.head) {
+    const C = HEAD_ELLIPSOID.center;
+    for (let v = nFace; v < nSurf; v++) {
+      // distance from the face rim along the cap, as a fraction of the way to the back pole
+      let d = Infinity;
+      for (const r of faceRim) d = Math.min(d, Math.hypot(P[v * 3] - P[r * 3], P[v * 3 + 1] - P[r * 3 + 1], P[v * 3 + 2] - P[r * 3 + 2]));
+      capRing[v] = Math.min(1, d / 0.04);
+      void C;
+    }
+  }
   const thicknessAt = (v: number) => {
+    if (opts.head && v >= nFace) return opts.thickness + (opts.head.scalpThickness - opts.thickness) * capRing[v];
     const [x, y, z] = at(v);
     const ny = at(168)[1], nz = at(1)[2]; // nasion height, nose-tip depth
     const onNose = Math.abs(x) < 0.018 && y < ny + 0.005 && y > at(2)[1] && z > nz - 0.03;
@@ -242,11 +284,18 @@ export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_F
   // --- bone attachment classification of the deep layer and face rim
   const bone = new Uint8Array(nNodes);
   const rim = new Set<number>();
-  const loops = boundaryLoops(skin);
-  loops.sort((a, b) => b.length - a.length);
-  for (const v of loops[0]) rim.add(v); // outer face boundary
+  if (!opts.head) {
+    const loops = boundaryLoops(skin);
+    loops.sort((a, b) => b.length - a.length);
+    for (const v of loops[0]) rim.add(v); // outer face boundary
+  } else if (opts.head.scalp === 'rigid') {
+    for (const v of faceRim) rim.add(v); // the old rim stays fixed, as without the cap
+    for (let v = nFace; v < nSurf; v++) rim.add(v);
+  }
   const classify = (v: number) => {
-    const [x, y] = at(v);
+    const [x, y, z] = at(v);
+    // cap (back and underside of the head): jaw in front of the TMJ below the mouth line, else skull
+    if (v >= nFace) return y < mouthCenter[1] - 0.004 && z > jawPivot[2] ? BONE_JAW : BONE_SKULL;
     const dx = x / opts.lipFreeRadii[0], dy = (y - mouthCenter[1]) / opts.lipFreeRadii[1];
     if (dx * dx + dy * dy < 1) return BONE_FREE;
     return y < mouthCenter[1] - 0.004 ? BONE_JAW : BONE_SKULL;
@@ -272,6 +321,59 @@ export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_F
     mouthCenter,
     jawPivot,
   };
+}
+
+/**
+ * Cranium cap: rings from the face rim toward the back pole of HEAD_ELLIPSOID,
+ * by spherical interpolation of directions in ellipsoid-normalised space. New
+ * vertices are appended to P; returns triangles oriented outward.
+ */
+function buildCap(P: number[], rim: number[], rings: number): number[] {
+  const [cx, cy, cz] = HEAD_ELLIPSOID.center, [ax, ay, az] = HEAD_ELLIPSOID.radii;
+  const n = rim.length;
+  const pole = [0, 0, -1];
+  const ringIds: number[][] = [rim];
+  const dirs = rim.map((v) => {
+    const q = [(P[v * 3] - cx) / ax, (P[v * 3 + 1] - cy) / ay, (P[v * 3 + 2] - cz) / az];
+    const l = Math.hypot(q[0], q[1], q[2]);
+    return { d: q.map((c) => c / l), rho: l };
+  });
+  for (let k = 1; k < rings; k++) {
+    const s = k / rings, w = Math.min(1, k / 2);
+    const ids: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const { d, rho } = dirs[i];
+      const om = Math.acos(Math.max(-1, Math.min(1, d[0] * pole[0] + d[1] * pole[1] + d[2] * pole[2])));
+      const so = Math.sin(om) || 1e-9;
+      const a = Math.sin((1 - s) * om) / so, b = Math.sin(s * om) / so;
+      const r = rho + (1 - rho) * w;
+      const u = [0, 1, 2].map((c) => (a * d[c] + b * pole[c]) * r);
+      ids.push(P.length / 3);
+      P.push(cx + u[0] * ax, cy + u[1] * ay, cz + u[2] * az);
+    }
+    ringIds.push(ids);
+  }
+  const poleId = P.length / 3;
+  P.push(cx, cy, cz - az);
+  const tris: number[] = [];
+  const out = (a: number, b: number, c: number) => {
+    // orient so the normal points away from the head centre
+    const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2];
+    const vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const gx = (P[a * 3] + P[b * 3] + P[c * 3]) / 3 - cx, gy = (P[a * 3 + 1] + P[b * 3 + 1] + P[c * 3 + 1]) / 3 - cy, gz = (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3 - cz;
+    if (nx * gx + ny * gy + nz * gz >= 0) tris.push(a, b, c);
+    else tris.push(a, c, b);
+  };
+  for (let k = 0; k + 1 < ringIds.length; k++)
+    for (let i = 0; i < n; i++) {
+      const a = ringIds[k][i], b = ringIds[k][(i + 1) % n], c = ringIds[k + 1][i], d = ringIds[k + 1][(i + 1) % n];
+      out(a, b, d);
+      out(a, d, c);
+    }
+  const last = ringIds[ringIds.length - 1];
+  for (let i = 0; i < n; i++) out(last[i], last[(i + 1) % n], poleId);
+  return tris;
 }
 
 export function signedVolume(x: ArrayLike<number>, t: ArrayLike<number>): number {

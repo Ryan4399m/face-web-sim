@@ -99,6 +99,18 @@
         </section>
 
         <section>
+          <h2>Head</h2>
+          <label>Model
+            <select id="headMode">
+              <option value="rigid">Full head, back of head fixed to the skull (fast)</option>
+              <option value="simulate">Full head, scalp simulated (about 2x slower)</option>
+              <option value="face">Face mask only</option>
+            </select>
+          </label>
+          <p class="hint">The jaw hinge (TMJ) is the only moving bone. The back of the head is an approximate ellipsoid cranium, not a scan.</p>
+        </section>
+
+        <section>
           <h2>Physics</h2>
           <label>Mode
             <select id="mode">

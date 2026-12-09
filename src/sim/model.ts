@@ -42,7 +42,17 @@ export interface TetModel {
   nodeTetIdx: Uint32Array; // tet * 4 + local index
   /** optional muscle fibres (active contractile tension) */
   fiber?: Fibers;
+  /**
+   * optional list of tets to evaluate. Tets whose 4 nodes are all held fixed
+   * (hard bone constraints) add only a constant to the energy and nothing to the
+   * free gradient, so they can be skipped exactly.
+   */
+  active?: Uint32Array;
 }
+
+/** Number of tets to loop over and the tet at loop position q. */
+export const tetCount = (m: TetModel) => (m.active ? m.active.length : m.nt);
+export const tetAt = (m: TetModel, q: number) => (m.active ? m.active[q] : q);
 
 /**
  * Active muscle fibres (Hill-type active element). For a tet with muscle m, unit
@@ -272,7 +282,9 @@ export function addFiberDPdF(m: TetModel, e: number, F: Float64Array, A: Float64
 /** Total incremental potential. */
 export function energy(m: TetModel, st: StepState, x: ArrayLike<number>): number {
   let E = 0;
-  for (let e = 0; e < m.nt; e++) {
+  const nq = tetCount(m);
+  for (let q = 0; q < nq; q++) {
+    const e = tetAt(m, q);
     defGrad(m, x, e, Ftmp);
     E += m.vol[e] * (snhPsi(Ftmp, m.mu[e], m.lambda[e]) + fiberPsi(m, e, Ftmp));
   }
@@ -314,7 +326,9 @@ export function gradient(m: TetModel, st: StepState, x: ArrayLike<number>, g: Fl
   g.fill(0);
   let E = 0;
   const G = m.grad;
-  for (let e = 0; e < m.nt; e++) {
+  const nq = tetCount(m);
+  for (let q = 0; q < nq; q++) {
+    const e = tetAt(m, q);
     defGrad(m, x, e, Ftmp);
     const V = m.vol[e];
     E += V * (snhPsi(Ftmp, m.mu[e], m.lambda[e], Ptmp) + fiberPsi(m, e, Ftmp, Ptmp));

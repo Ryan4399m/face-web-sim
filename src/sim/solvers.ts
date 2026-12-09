@@ -47,18 +47,63 @@ function dot(a: Float64Array, b: Float64Array): number {
 }
 
 /** Shared cache: node graph and factored constant matrices, keyed by weights. */
+/** A factored constant system matrix (L (x) I3); fixed nodes, if any, are eliminated. */
+export interface Factor {
+  solve3(b: Float64Array, x: Float64Array): void;
+  readonly envelopeSize: number;
+}
+
+/**
+ * Factor over the free nodes only: rows and columns of fixed (bone) nodes are
+ * removed before the factorisation, so they cost nothing in each solve.
+ * The fixed entries of the result are zero (those nodes do not move).
+ */
+class ReducedFactor implements Factor {
+  private ldl: EnvelopeLDL;
+  private free: Uint32Array;
+  private bt: Float64Array;
+  private xt: Float64Array;
+  constructor(g: NodeGraph, val: Float64Array, fixed: Uint8Array) {
+    const n = g.n, inv = new Int32Array(n).fill(-1), free: number[] = [];
+    for (let i = 0; i < n; i++) if (!fixed[i]) { inv[i] = free.length; free.push(i); }
+    const ptr = new Uint32Array(free.length + 1), idx: number[] = [], v: number[] = [];
+    free.forEach((old, r) => {
+      for (let p = g.ptr[old]; p < g.ptr[old + 1]; p++) {
+        const j = inv[g.idx[p]];
+        if (j >= 0) { idx.push(j); v.push(val[p]); }
+      }
+      ptr[r + 1] = idx.length;
+    });
+    this.ldl = new EnvelopeLDL({ n: free.length, ptr, idx: Uint32Array.from(idx) }, Float64Array.from(v));
+    this.free = Uint32Array.from(free);
+    this.bt = new Float64Array(free.length * 3);
+    this.xt = new Float64Array(free.length * 3);
+  }
+  solve3(b: Float64Array, x: Float64Array): void {
+    const f = this.free, bt = this.bt, xt = this.xt;
+    for (let r = 0; r < f.length; r++) { const p = f[r] * 3; bt[r * 3] = b[p]; bt[r * 3 + 1] = b[p + 1]; bt[r * 3 + 2] = b[p + 2]; }
+    this.ldl.solve3(bt, xt);
+    x.fill(0);
+    for (let r = 0; r < f.length; r++) { const p = f[r] * 3; x[p] = xt[r * 3]; x[p + 1] = xt[r * 3 + 1]; x[p + 2] = xt[r * 3 + 2]; }
+  }
+  get envelopeSize(): number {
+    return this.ldl.envelopeSize;
+  }
+}
+
 export class SolverCache {
   graph: NodeGraph;
-  private factors = new Map<string, EnvelopeLDL>();
+  private factors = new Map<string, Factor>();
   /** pairs: node-node springs whose stiffness is folded into the constant matrices */
   constructor(readonly m: TetModel, readonly pairs?: Pairs) {
     this.graph = nodeGraph(m, pairs);
   }
   /** Factor of  sum_e w_e V_e d_a.d_b + ext (+ pair springs)  (ext = M/h^2 + attachment k). */
-  laplacian(key: string, w: Float64Array, ext: Float64Array): EnvelopeLDL {
+  laplacian(key: string, w: Float64Array, ext: Float64Array, fixed?: Uint8Array): Factor {
     let f = this.factors.get(key);
     if (!f) {
-      f = new EnvelopeLDL(this.graph, weightedLaplacian(this.m, this.graph, w, ext, this.pairs));
+      const val = weightedLaplacian(this.m, this.graph, w, ext, this.pairs);
+      f = fixed && fixed.some((v) => v) ? new ReducedFactor(this.graph, val, fixed) : new EnvelopeLDL(this.graph, val);
       this.factors.set(key, f);
     }
     return f;
@@ -105,14 +150,14 @@ export function solveNewton(m: TetModel, st: StepState, x: Float64Array, o: Newt
   const K = new Float64Array(m.nt * 144);
   const ext = externalDiag(m, st);
   const blocks = new Float64Array(m.n * 9);
-  let ldl: EnvelopeLDL | undefined;
+  let ldl: Factor | undefined;
   let t = 0;
   let t0 = now();
   if (o.precond === 'laplacian') {
     cache ??= new SolverCache(m);
     const w = new Float64Array(m.nt);
     for (let e = 0; e < m.nt; e++) w[e] = 2 * m.mu[e];
-    ldl = cache.laplacian('newton-pre|' + extKey(st), w, ext);
+    ldl = cache.laplacian('newton-pre|' + extKey(st), w, ext, st.fixed);
   }
   let E = gradient(m, st, x, g);
   let iters = 0, innerTotal = 0;
@@ -191,7 +236,7 @@ export function solveLbfgs(m: TetModel, st: StepState, x: Float64Array, o: Lbfgs
   const ext = externalDiag(m, st);
   const w = new Float64Array(m.nt);
   for (let e = 0; e < m.nt; e++) w[e] = o.h0 === 'mu2' ? 2 * m.mu[e] : 2 * m.mu[e] + (m.lambda[e] - m.mu[e]);
-  const ldl = cache.laplacian(`lbfgs-${o.h0}|` + extKey(st), w, ext);
+  const ldl = cache.laplacian(`lbfgs-${o.h0}|` + extKey(st), w, ext, st.fixed);
   const S: Float64Array[] = [], Y: Float64Array[] = [], rho: number[] = [];
   const g = new Float64Array(n3), gNew = new Float64Array(n3), d = new Float64Array(n3), xNew = new Float64Array(n3);
   const alphaK = new Float64Array(o.history);

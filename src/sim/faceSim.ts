@@ -121,6 +121,7 @@ export class FaceSim {
     this.v = new Float64Array(this.x.length);
     this.boneNodes = [];
     for (let i = 0; i < this.mesh.nNodes; i++) if (this.mesh.bone[i] !== BONE_FREE) this.boneNodes.push(i);
+    this.markActiveTets();
     this.setPose(NEUTRAL);
   }
 
@@ -165,7 +166,17 @@ export class FaceSim {
     this.opts.material = mat;
     this.opts.skinMaterial = skin;
     this.model = this.makeModel();
+    this.markActiveTets();
     this.cache = new SolverCache(this.model);
+  }
+
+  /** With hard bones, skip tets whose four nodes are all on the bone (exact; see TetModel.active). */
+  private markActiveTets(): void {
+    if (this.opts.boneMode !== 'hard' || !this.boneNodes) return;
+    const b = this.mesh.bone, t = this.model.tets, act: number[] = [];
+    for (let e = 0; e < this.model.nt; e++)
+      if (b[t[e * 4]] === BONE_FREE || b[t[e * 4 + 1]] === BONE_FREE || b[t[e * 4 + 2]] === BONE_FREE || b[t[e * 4 + 3]] === BONE_FREE) act.push(e);
+    this.model.active = act.length < this.model.nt ? Uint32Array.from(act) : undefined;
   }
 
   /**

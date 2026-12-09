@@ -1,4 +1,4 @@
-import { addFiberDPdF, defGrad, snhDPdF, type Pairs, type StepState, type TetModel } from './model';
+import { addFiberDPdF, defGrad, snhDPdF, tetAt, tetCount, type Pairs, type StepState, type TetModel } from './model';
 import { projectPSD } from './math3';
 
 const F = new Float64Array(9);
@@ -40,7 +40,8 @@ export function elementHessian(m: TetModel, x: ArrayLike<number>, e: number, K: 
 
 /** Assemble all element Hessians into one flat buffer (nt * 144). */
 export function allElementHessians(m: TetModel, x: ArrayLike<number>, K: Float64Array, project: boolean): void {
-  for (let e = 0; e < m.nt; e++) elementHessian(m, x, e, K, e * 144, project);
+  // skipped (inactive) tets keep K = 0 from allocation; the active set is fixed per model
+  for (let q = 0, nq = tetCount(m); q < nq; q++) { const e = tetAt(m, q); elementHessian(m, x, e, K, e * 144, project); }
 }
 
 /**
@@ -78,7 +79,8 @@ function hessVecCore(m: TetModel, K: Float64Array, ext: Float64Array, v: Float64
     }
   const t = m.tets;
   const ve = new Float64Array(12);
-  for (let e = 0; e < m.nt; e++) {
+  for (let q = 0, nq = tetCount(m); q < nq; q++) {
+    const e = tetAt(m, q);
     for (let a = 0; a < 4; a++) {
       const p = t[e * 4 + a] * 3;
       ve[a * 3] = v[p]; ve[a * 3 + 1] = v[p + 1]; ve[a * 3 + 2] = v[p + 2];
