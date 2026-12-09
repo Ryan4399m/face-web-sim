@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { RigFile } from '../sim/rig';
 import { deformEmbedded, type RenderMesh } from '../sim/layers';
-import type { Pose } from '../sim/faceSim';
+import type { FaceSimOptions, Pose } from '../sim/faceSim';
+import { DEFAULT_FACE_OPTIONS, DEFAULT_HEAD } from '../sim/faceMesh';
+import { EYE_A, EYE_B } from '../sim/landmarks';
 import { LAB_MUSCLES, muscleNames as defNames } from '../sim/anatomy';
 import { LAB_POSES, labPose, route, transition } from '../sim/labPoses';
 import { DEFAULT_VISEMES, makeTimeline, textToVisemes, timelineKeys, timelineLength, VISEME_PARAMS, visemePose, type TimelineItem, type Viseme } from '../sim/visemes';
@@ -68,7 +70,28 @@ const handleMat = new THREE.MeshStandardMaterial({ color: 0xf08a3c, emissive: 0x
 const activeMat = new THREE.MeshStandardMaterial({ color: 0xffd04a, emissive: 0x664400 });
 const markerGeo = new THREE.SphereGeometry(0.0018, 12, 8);
 const markerMat = new THREE.MeshBasicMaterial({ color: 0x4fc3ff });
-const skinMat = new THREE.MeshStandardMaterial({ color: 0xe0b49a, vertexColors: false, roughness: 0.7, metalness: 0, side: THREE.DoubleSide, flatShading: false });
+const skinMat = new THREE.MeshStandardMaterial({ color: 0xe0b49a, vertexColors: false, roughness: 0.7, metalness: 0, side: THREE.FrontSide, flatShading: false });
+// inside of the head (seen through the mouth and eye openings): dark, drawn on back faces
+const innerMat = new THREE.MeshBasicMaterial({ color: 0x2a1616, side: THREE.BackSide });
+const eyeMat = new THREE.MeshStandardMaterial({ color: 0xeeeae2, roughness: 0.25 });
+const irisMat = new THREE.MeshStandardMaterial({ color: 0x3b2a20, roughness: 0.3 });
+const eyes = new THREE.Group();
+scene.add(eyes);
+/** Simple static eyeballs behind the eye openings (display only, not simulated). */
+function placeEyes(r: Float32Array) {
+  eyes.clear();
+  for (const loop of [EYE_A, EYE_B]) {
+    const c = [0, 1, 2].map((k) => loop.reduce((a, id) => a + r[id * 3 + k], 0) / loop.length);
+    const w = Math.max(...loop.map((id) => r[id * 3])) - Math.min(...loop.map((id) => r[id * 3]));
+    const R = 0.6 * w;
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(R, 32, 16), eyeMat);
+    ball.position.set(c[0], c[1], c[2] - 0.75 * R);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.42 * R, 24, 12), irisMat);
+    iris.position.set(0, 0, 0.68 * R);
+    ball.add(iris);
+    eyes.add(ball);
+  }
+}
 
 /** Kinematic carrier of a landmark (mirrors FaceSim.carrier): jaw-rotated below the mouth line. */
 function carrier(id: number, jaw: number): THREE.Vector3 {
@@ -121,7 +144,9 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(m.rest.length).fill(1), 3));
     skin = new THREE.Mesh(geo, skinMat);
     skin.renderOrder = 2; // draw after inner layers so transparency blends over them
+    skin.add(new THREE.Mesh(geo, innerMat));
     scene.add(skin);
+    if (m.source === 'generic') placeEyes(m.rest); else eyes.clear();
     m.muscleTris.forEach((tris: Uint32Array) => {
       const mm = new THREE.Mesh(layerGeo(tris), new THREE.MeshStandardMaterial({ color: MUSCLE_REST.clone(), roughness: 0.6, side: THREE.DoubleSide }));
       mm.visible = $<HTMLInputElement>('showMuscleMesh').checked;
@@ -143,6 +168,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     };
     skinRender = embedded(m.render.skin, skinMat);
     skinRender.mesh.renderOrder = 2;
+    skinRender.mesh.add(new THREE.Mesh(skinRender.mesh.geometry, innerMat));
     m.render.muscles.forEach((r: RenderMesh, i: number) => muscleRenders.push(embedded(r, muscleMeshes[i].material as THREE.Material)));
     renderInfo = `render: ${m.render.skin.rest.length / 3 + m.render.muscles.reduce((a: number, r: RenderMesh) => a + r.rest.length / 3, 0)} embedded vertices (built in ${m.renderBuildMs.toFixed(0)} ms)`;
     applyVisibility();
@@ -190,6 +216,11 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
   }
 };
 let meshInfo = '';
+/** Mesh options for the generic anatomy from the Head selector. */
+function genericOpts(): Partial<FaceSimOptions> {
+  const mode = (document.getElementById('headMode') as HTMLSelectElement | null)?.value ?? 'rigid';
+  return { mesh: mode === 'face' ? DEFAULT_FACE_OPTIONS : { ...DEFAULT_FACE_OPTIONS, head: { ...DEFAULT_HEAD, scalp: mode === 'simulate' ? 'simulate' : 'rigid' } } };
+}
 let isRig = false;
 let renderInfo = '';
 let genericObj = '';
@@ -202,7 +233,7 @@ fetch('./data/canonical_face_model.obj')
   })
   .then((obj) => {
     genericObj = obj;
-    send({ type: 'init', obj, opts: {} });
+    send({ type: 'init', obj, opts: genericOpts() });
   })
   .catch((e) => ($('stats').textContent = String(e)));
 
@@ -395,6 +426,7 @@ const setOpacity = (v: number) => {
   $('opVal').textContent = v.toFixed(2);
   skinMat.opacity = v;
   skinMat.transparent = v < 1;
+  innerMat.visible = v >= 1; // see-through skin: show the inner layers, not the dark inside
   skinMat.depthWrite = v >= 1;
   skinMat.needsUpdate = true;
   applyVisibility();
@@ -422,7 +454,8 @@ $<HTMLInputElement>('rigFile').onchange = async (e) => {
   }
 };
 $('rigExport').onclick = () => send({ type: 'exportRig' });
-$('rigGeneric').onclick = () => genericObj && send({ type: 'init', obj: genericObj, opts: {} });
+$('rigGeneric').onclick = () => genericObj && send({ type: 'init', obj: genericObj, opts: genericOpts() });
+$<HTMLSelectElement>('headMode').onchange = () => genericObj && send({ type: 'init', obj: genericObj, opts: genericOpts() });
 
 // ---------------------------------------------------------------- target from photo / webcam
 initPhotoPanel(

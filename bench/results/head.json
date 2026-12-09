@@ -1,0 +1,50 @@
+[
+ {
+  "label": "face mask only (before)",
+  "skin": 468,
+  "nodes": 1872,
+  "tets": 7668,
+  "active": 7632,
+  "buildMs": 46.927654999999504,
+  "msFrame": 13.93405370833356,
+  "gradMs": 1.2289829500000087,
+  "solveMs": 0.5980657800000063,
+  "envelope": 128240,
+  "qsIters": 91,
+  "qsMs": 223.84303899999668,
+  "converged": true,
+  "maxFaceDiffMm": 0
+ },
+ {
+  "label": "full head, back of head rigid on the skull",
+  "skin": 793,
+  "nodes": 3172,
+  "tets": 13824,
+  "active": 7632,
+  "buildMs": 68.17467699999997,
+  "msFrame": 14.886168125000117,
+  "gradMs": 1.2469512899999973,
+  "solveMs": 0.6168368999999985,
+  "envelope": 128240,
+  "qsIters": 92,
+  "qsMs": 275.4140079999943,
+  "converged": true,
+  "maxFaceDiffMm": 0.7451882326776827
+ },
+ {
+  "label": "full head, scalp simulated",
+  "skin": 793,
+  "nodes": 3172,
+  "tets": 13824,
+  "active": 13824,
+  "buildMs": 169.4922889999998,
+  "msFrame": 29.6007786249999,
+  "gradMs": 2.1227895900000022,
+  "solveMs": 1.903634660000007,
+  "envelope": 372755,
+  "qsIters": 94,
+  "qsMs": 516.3423550000007,
+  "converged": true,
+  "maxFaceDiffMm": 5.328268804134494
+ }
+]

@@ -668,6 +668,53 @@ inference, not requested.) The browH, z W): ~1° jaw error at 0.5 m with perfect
    oculi activation instead of eyelid landmarks (mapping would be a guess until
    calibrated against the lab Ziva rig).
 
+## 15. Full head with a jaw hinge (Dec 9)
+
+Question (john): make the full head, with the jaw hinge as the only moving part
+of the skull; would that be cheap?
+
+Geometry: the MediaPipe mask is closed into a head by a generated cranium cap.
+Ten rings run from the mask rim to the back pole of an ellipsoid head shape
+(width 15.6 cm, height 22 cm, length 20 cm; ASSUMPTION, not a scan; no ears
+and no neck yet). The cap is extruded like the face, with tissue thinning from
+12 mm at the rim to 6 mm of scalp (assumption). MediaPipe ids are unchanged.
+Cap deep nodes sit on the skull, or on the jaw below the mouth line and in
+front of the TMJ. Display only: static eyeballs, and a dark inside surface
+seen through the mouth and eye openings.
+
+Two ways to make it cheap, both exact:
+1. Tets whose four nodes are all on the bone (hard constraints) are skipped
+   when computing energy, forces and Hessians (`TetModel.active`). They add only
+   a constant to the energy.
+2. Fixed (bone) nodes are removed from the factored L-BFGS matrix before the
+   factorisation (`ReducedFactor`). Before this, they stayed in the factor with
+   a huge diagonal entry and still cost time in every solve. This also halves
+   the face-mask factor (envelope 250,476 -> 128,240 entries).
+
+Measured (`npx tsx bench/head.ts`, raw in bench/results/head.md; dynamic 60 Hz,
+6 iterations per frame, jaw opening to 11.5 deg plus lab muscles):
+
+| model | nodes | tets | tets evaluated | ms/frame | gradient (ms) | solve (ms) | QS iters / ms |
+|---|---|---|---|---|---|---|---|
+| face mask only | 1872 | 7668 | 7632 | 13.9 | 1.23 | 0.60 | 91 / 224 |
+| full head, back of head fixed to the skull | 3172 | 13824 | 7632 | 14.9 | 1.25 | 0.62 | 92 / 275 |
+| full head, scalp simulated | 3172 | 13824 | 13824 | 29.6 | 2.12 | 1.90 | 94 / 516 |
+
+(For reference, the face mask was 17.2 ms/frame in the same benchmark before
+fixed nodes were removed from the factor.)
+
+Findings: **yes, cheap.** The jaw hinge is a rigid rotation of the jaw's bone
+nodes, so it costs nothing extra. A full head whose back is fixed to the skull
+costs about the same as the face mask (+1 ms per frame, within timing noise).
+Simulating the scalp too doubles the cost and changes the face skin by at most
+5.3 mm, mostly because the forehead rim is no longer pinned. The rigid
+version moves the face skin by at most 0.75 mm, only because the rim normals
+now blend into the cap. **Decision:** the app's default is the full head with
+the back fixed to the skull. Simulated scalp and face mask only are options
+in the Head selector. Tests: the head stays closed except the mouth and eye
+openings; ids are kept; the rigid head evaluates the same tets as the mask;
+the chin drops by more than 1 cm at 11.5 deg of jaw opening.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
