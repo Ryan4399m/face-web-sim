@@ -552,6 +552,43 @@ continuity of the blended pose at a key, slot timing; on the simulated face
 (quasi-static) the M pose closes the inner-lip gap by more than 2 mm and A opens
 it by more than 5 mm relative to rest.
 
+## 14. Lab pose set, transition matrix, and closing O and W (Dec 9)
+
+Feedback (john): "for O and W the mouth needs to be a lot more closed"; he also
+shared the lab paper's pose list (Table 1, 25 poses: neutral, AUs 6, 12, 12L,
+22, 7, 25, 4, 1, 2, 2L, 2R, five combinations, phonemes N, AA, T, IY, V, Y, UW,
+EH) and transition matrix (Table 2).
+
+O and W, measured on the simulated face (quasi-static, inner-lip gap between
+landmarks 13 and 14, and mouth width between corners 61 and 291; rest gap 5.6
+mm, width 49.1 mm):
+
+| viseme | before: jaw, spread, fwd, close | gap / width (mm) | after | gap / width (mm) |
+|---|---|---|---|---|
+| O | 9°, -4, 4, 0 | 18.6 / 44.8 | 3°, -7, 5, 3 | 7.9 / 42.6 |
+| W | 2°, -7, 6, 1 | 7.8 / 42.6 | 0°, -8, 6, 5 | 2.1 / 41.7 |
+| U | 3°, -6, 6, 0 | 10.0 / 43.5 | 2°, -7, 6, 2 | 7.2 / 42.6 |
+
+(U tightened too, since the lab's UW, "lute", is the same rounded group;
+inference, not requested.) The browser's saved table key was bumped so the new
+defaults load.
+
+Lab pose set: all 25 poses are presets. Each is built only from landmark
+offsets (brows 70/105/107 and 300/334/336, eyelids 159/145 and 386/374,
+cheeks 205/425, lips) and the jaw, i.e. the lab's control type. Combinations
+sum their AUs. Magnitudes are **assumptions** following FACS descriptions (e.g.
+AU 1 inner brow +5 mm, AU 12 corners 6 mm out and 6 mm up), to be calibrated.
+Phoneme poses come from new table rows N, AA, EH, IY, UW, V (copies of T, A,
+E, I, U, F; editable).
+
+Transitions: Table 2 is encoded cell by cell (verified, restricted, no path).
+"Go to pose" moves directly when the transition is verified and otherwise
+passes through neutral (AU 0), the table's hub. Moves to or from neutral are
+always direct. Combinations other than AU 6+12+25ii are not in the table and
+are treated as reachable only via neutral (assumption, conservative). Unit
+tests check sample cells (AU 12 -> AA restricted, AU 7 -> AU 2 no path, IY ->
+UW verified) and the routing.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
