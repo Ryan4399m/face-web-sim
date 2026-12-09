@@ -128,12 +128,33 @@ export interface Attachments {
   target: Float64Array; // 3 * count, metres
 }
 
+/**
+ * Zero-length springs between pairs of nodes (N/m). This is how separate tissue
+ * meshes are glued together (the role of Ziva's tissue-to-tissue zAttachment).
+ */
+export interface Pairs {
+  a: Uint32Array;
+  b: Uint32Array;
+  k: Float64Array;
+}
+
 export interface StepState {
   h: number; // time step (s); Infinity => quasi-static
   xt: Float64Array; // inertial prediction x_n + h v_n
   gravity: [number, number, number]; // m/s^2
   att: Attachments;
+  /** optional node-node springs (separate tissues glued together) */
+  pairs?: Pairs;
+  /**
+   * optional hard (Dirichlet) constraints: nodes with fixed[i] = 1 keep their
+   * current position (the caller places them on the bone). Their gradient rows are
+   * zeroed, which removes them from the minimisation.
+   */
+  fixed?: Uint8Array;
 }
+
+/** Diagonal stand-in for an eliminated (fixed) node in constant system matrices. */
+export const FIXED_DIAG = 1e12;
 
 /** Deformation gradient of tet e into f (row-major); F = sum_a x_a (x) d_a. */
 export function defGrad(m: TetModel, x: ArrayLike<number>, e: number, f: Float64Array): void {
@@ -278,6 +299,13 @@ export function externalEnergy(m: TetModel, st: StepState, x: ArrayLike<number>)
     const dx = x[p] - at.target[a * 3], dy = x[p + 1] - at.target[a * 3 + 1], dz = x[p + 2] - at.target[a * 3 + 2];
     E += 0.5 * at.k[a] * (dx * dx + dy * dy + dz * dz);
   }
+  const pr = st.pairs;
+  if (pr)
+    for (let q = 0; q < pr.a.length; q++) {
+      const i = pr.a[q] * 3, j = pr.b[q] * 3;
+      const dx = x[i] - x[j], dy = x[i + 1] - x[j + 1], dz = x[i + 2] - x[j + 2];
+      E += 0.5 * pr.k[q] * (dx * dx + dy * dy + dz * dz);
+    }
   return E;
 }
 
@@ -298,6 +326,8 @@ export function gradient(m: TetModel, st: StepState, x: ArrayLike<number>, g: Fl
   }
   E += externalEnergy(m, st, x);
   addExternalGradient(m, st, x, g);
+  const fx = st.fixed;
+  if (fx) for (let i = 0; i < m.n; i++) if (fx[i]) g[i * 3] = g[i * 3 + 1] = g[i * 3 + 2] = 0;
   return E;
 }
 
@@ -320,6 +350,16 @@ export function addExternalGradient(m: TetModel, st: StepState, x: ArrayLike<num
     const p = at.node[a] * 3;
     for (let c = 0; c < 3; c++) g[p + c] += at.k[a] * (x[p + c] - at.target[a * 3 + c]);
   }
+  const pr = st.pairs;
+  if (pr)
+    for (let q = 0; q < pr.a.length; q++) {
+      const i = pr.a[q] * 3, j = pr.b[q] * 3;
+      for (let c = 0; c < 3; c++) {
+        const f = pr.k[q] * (x[i + c] - x[j + c]);
+        g[i + c] += f;
+        g[j + c] -= f;
+      }
+    }
 }
 
 /** Per-node diagonal of the external (inertia + attachment) Hessian: scalar * I3. */
@@ -328,5 +368,6 @@ export function externalDiag(m: TetModel, st: StepState): Float64Array {
   const ih2 = Number.isFinite(st.h) ? 1 / (st.h * st.h) : 0;
   for (let i = 0; i < m.n; i++) d[i] = m.mass[i] * ih2;
   for (let a = 0; a < st.att.node.length; a++) d[st.att.node[a]] += st.att.k[a];
+  if (st.fixed) for (let i = 0; i < m.n; i++) if (st.fixed[i]) d[i] += FIXED_DIAG;
   return d;
 }

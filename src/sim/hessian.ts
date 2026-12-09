@@ -1,4 +1,4 @@
-import { addFiberDPdF, defGrad, snhDPdF, type TetModel } from './model';
+import { addFiberDPdF, defGrad, snhDPdF, type Pairs, type StepState, type TetModel } from './model';
 import { projectPSD } from './math3';
 
 const F = new Float64Array(9);
@@ -43,13 +43,39 @@ export function allElementHessians(m: TetModel, x: ArrayLike<number>, K: Float64
   for (let e = 0; e < m.nt; e++) elementHessian(m, x, e, K, e * 144, project);
 }
 
-/** y = (sum_e K_e + diag(ext) (x) I3) v  (matrix-free) */
-export function hessVec(m: TetModel, K: Float64Array, ext: Float64Array, v: Float64Array, y: Float64Array): void {
+/**
+ * y = (sum_e K_e + diag(ext) (x) I3 + pair springs) v  (matrix-free).
+ * With st.fixed, the rows and columns of fixed nodes are replaced by the identity
+ * (the Hessian of the problem with those nodes eliminated).
+ */
+export function hessVec(m: TetModel, K: Float64Array, ext: Float64Array, v: Float64Array, y: Float64Array, st?: Pick<StepState, 'fixed' | 'pairs'>): void {
+  const fx = st?.fixed;
+  if (fx) {
+    const vin = v;
+    v = vin.slice();
+    for (let i = 0; i < m.n; i++) if (fx[i]) v[i * 3] = v[i * 3 + 1] = v[i * 3 + 2] = 0;
+    hessVecCore(m, K, ext, v, y, st?.pairs);
+    for (let i = 0; i < m.n; i++) if (fx[i]) { y[i * 3] = vin[i * 3]; y[i * 3 + 1] = vin[i * 3 + 1]; y[i * 3 + 2] = vin[i * 3 + 2]; }
+    return;
+  }
+  hessVecCore(m, K, ext, v, y, st?.pairs);
+}
+
+function hessVecCore(m: TetModel, K: Float64Array, ext: Float64Array, v: Float64Array, y: Float64Array, pairs?: Pairs): void {
   for (let i = 0; i < m.n; i++) {
     y[i * 3] = ext[i] * v[i * 3];
     y[i * 3 + 1] = ext[i] * v[i * 3 + 1];
     y[i * 3 + 2] = ext[i] * v[i * 3 + 2];
   }
+  if (pairs)
+    for (let q = 0; q < pairs.a.length; q++) {
+      const i = pairs.a[q] * 3, j = pairs.b[q] * 3, k = pairs.k[q];
+      for (let c = 0; c < 3; c++) {
+        const f = k * (v[i + c] - v[j + c]);
+        y[i + c] += f;
+        y[j + c] -= f;
+      }
+    }
   const t = m.tets;
   const ve = new Float64Array(12);
   for (let e = 0; e < m.nt; e++) {

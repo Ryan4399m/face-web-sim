@@ -9,7 +9,7 @@
 //            PD minimises its own quadratic-projective energy, NOT neo-Hookean; it is
 //            included because it is the most common fast alternative.
 
-import { addExternalGradient, defGrad, energy, externalDiag, externalEnergy, gradient, snhDPdF, snhPsi, type StepState, type TetModel } from './model';
+import { addExternalGradient, defGrad, energy, externalDiag, externalEnergy, gradient, snhDPdF, snhPsi, type Pairs, type StepState, type TetModel } from './model';
 import { allElementHessians, diagBlocks, hessVec } from './hessian';
 import { EnvelopeLDL, nodeGraph, weightedLaplacian, type NodeGraph } from './linalg';
 import { rotationSVD, solveSPD3 } from './math3';
@@ -50,14 +50,15 @@ function dot(a: Float64Array, b: Float64Array): number {
 export class SolverCache {
   graph: NodeGraph;
   private factors = new Map<string, EnvelopeLDL>();
-  constructor(readonly m: TetModel) {
-    this.graph = nodeGraph(m);
+  /** pairs: node-node springs whose stiffness is folded into the constant matrices */
+  constructor(readonly m: TetModel, readonly pairs?: Pairs) {
+    this.graph = nodeGraph(m, pairs);
   }
-  /** Factor of  sum_e w_e V_e d_a.d_b + ext  (ext = M/h^2 + attachment k). */
+  /** Factor of  sum_e w_e V_e d_a.d_b + ext (+ pair springs)  (ext = M/h^2 + attachment k). */
   laplacian(key: string, w: Float64Array, ext: Float64Array): EnvelopeLDL {
     let f = this.factors.get(key);
     if (!f) {
-      f = new EnvelopeLDL(this.graph, weightedLaplacian(this.m, this.graph, w, ext));
+      f = new EnvelopeLDL(this.graph, weightedLaplacian(this.m, this.graph, w, ext, this.pairs));
       this.factors.set(key, f);
     }
     return f;
@@ -71,7 +72,9 @@ export class SolverCache {
 function extKey(st: StepState): string {
   let h = 0;
   for (let a = 0; a < st.att.node.length; a++) h = (h * 31 + st.att.node[a] * 7 + Math.round(st.att.k[a])) % 1e9;
-  return `${st.h}|${st.att.node.length}|${h}`;
+  let nf = 0;
+  if (st.fixed) for (let i = 0; i < st.fixed.length; i++) if (st.fixed[i]) nf = (nf * 31 + i + 1) % 1e9;
+  return `${st.h}|${st.att.node.length}|${h}|f${nf}`;
 }
 
 // ---------------------------------------------------------------- line search
@@ -143,7 +146,7 @@ export function solveNewton(m: TetModel, st: StepState, x: Float64Array, o: Newt
     const stop = eta * gnorm;
     let k = 0;
     for (; k < (o.maxCG ?? 300); k++) {
-      hessVec(m, K, ext, q, Ap);
+      hessVec(m, K, ext, q, Ap, st);
       const qAq = dot(q, Ap);
       if (qAq <= 0) {
         if (k === 0) p.set(z); // steepest-descent (preconditioned) direction
@@ -159,6 +162,7 @@ export function solveNewton(m: TetModel, st: StepState, x: Float64Array, o: Newt
       for (let i = 0; i < n3; i++) q[i] = z[i] + beta * q[i];
     }
     innerTotal += k;
+    if (st.fixed) for (let i = 0; i < m.n; i++) if (st.fixed[i]) p[i * 3] = p[i * 3 + 1] = p[i * 3 + 2] = 0;
     const ls = armijo(m, st, x, p, g, E, xNew);
     x.set(xNew);
     E = gradient(m, st, x, g);
@@ -217,9 +221,17 @@ export function solveLbfgs(m: TetModel, st: StepState, x: Float64Array, o: Lbfgs
       for (let i = 0; i < n3; i++) d[i] = -g[i];
       ldl.solve3(d, d);
     }
-    const ls = armijo(m, st, x, d, g, E, xNew);
-    if (ls.alpha === 0) { t += now() - t0; break; }
-    const Enew = gradient(m, st, xNew, gNew);
+    if (st.fixed) for (let i = 0; i < m.n; i++) if (st.fixed[i]) d[i * 3] = d[i * 3 + 1] = d[i * 3 + 2] = 0;
+    // Full step first, evaluating energy and gradient together (L-BFGS with this H0
+    // accepts alpha = 1 almost always, so the separate energy-only trial is skipped);
+    // fall back to backtracking only if the full step fails the Armijo test.
+    for (let i = 0; i < n3; i++) xNew[i] = x[i] + d[i];
+    let Enew = gradient(m, st, xNew, gNew);
+    if (!(Enew <= E + 1e-4 * dot(g, d) || Math.abs(Enew - E) < 1e-14 * Math.abs(E))) {
+      const ls = armijo(m, st, x, d, g, E, xNew, 0.5);
+      if (ls.alpha === 0) { t += now() - t0; break; }
+      Enew = gradient(m, st, xNew, gNew);
+    }
     const s = new Float64Array(n3), y = new Float64Array(n3);
     for (let i = 0; i < n3; i++) { s[i] = xNew[i] - x[i]; y[i] = gNew[i] - g[i]; }
     const sy = dot(s, y);

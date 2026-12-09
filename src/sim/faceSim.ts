@@ -18,7 +18,13 @@ export interface FaceSimOptions {
   /** geodesic Gaussian width (m) over which each landmark pull is spread; 0 => single node */
   landmarkSpread: number;
   mesh: FaceMeshOptions;
-  /** bone attachment stiffness per node (N/m) */
+  /**
+   * 'hard': bone-attached nodes are placed exactly on the bone and removed from the
+   * unknowns (default; bench/multibody.ts section C: exact, no slower).
+   * 'penalty': zero-length spring of stiffness boneK per node (v1 behaviour).
+   */
+  boneMode: 'hard' | 'penalty';
+  /** bone attachment stiffness per node (N/m), penalty mode only */
   boneK: number;
   /** landmark target stiffness per landmark (N/m) */
   landmarkK: number;
@@ -38,6 +44,7 @@ export const DEFAULT_SIM_OPTIONS: FaceSimOptions = {
   muscles: LAB_MUSCLES,
   landmarkSpread: 0.004,
   mesh: DEFAULT_FACE_OPTIONS,
+  boneMode: 'hard',
   boneK: 2000,
   landmarkK: 800,
   gravity: [0, -9.81, 0],
@@ -97,6 +104,7 @@ export class FaceSim {
   last?: SolveResult;
 
   private rigFibers?: Fibers;
+  private fixed?: Uint8Array;
 
   /** source: MediaPipe-topology OBJ text (generic anatomy) or a loaded rig file. */
   constructor(source: string | LoadedRig, opts: Partial<FaceSimOptions> = {}) {
@@ -217,9 +225,10 @@ export class FaceSim {
   setPose(p: Pose): void {
     const ids = Object.keys(p.landmarks).map(Number).sort((a, b) => a - b);
     const sameSet = (this.att as Attachments | undefined) !== undefined && ids.length === this.attIds.length && ids.every((v, i) => v === this.attIds[i]);
-    const nb = this.boneNodes.length;
+    const hard = this.opts.boneMode === 'hard';
+    const nb = hard ? 0 : this.boneNodes.length;
     if (!sameSet) {
-      const node = [...this.boneNodes], k = this.boneNodes.map(() => this.opts.boneK);
+      const node = hard ? [] : [...this.boneNodes], k = hard ? [] : this.boneNodes.map(() => this.opts.boneK);
       this.attSlots = [];
       for (const id of ids) {
         const sp = this.spread(id);
@@ -236,6 +245,14 @@ export class FaceSim {
       this.attIds = ids;
     }
     for (let a = 0; a < nb; a++) this.boneTarget(this.boneNodes[a], p.jaw, this.att.target, a * 3);
+    if (hard) {
+      // move bone nodes onto the bone; they are held there (StepState.fixed)
+      for (const b of this.boneNodes) this.boneTarget(b, p.jaw, this.x, b * 3);
+      if (!this.fixed) {
+        this.fixed = new Uint8Array(this.mesh.nNodes);
+        for (const b of this.boneNodes) this.fixed[b] = 1;
+      }
+    }
     ids.forEach((id, j) => {
       // Landmark targets are offsets from a kinematic carrier: lower-face nodes
       // (below the mouth line) ride on the jaw, the rest on the skull. Neighbours
@@ -282,7 +299,7 @@ export class FaceSim {
     const h = this.opts.h;
     const xt = new Float64Array(this.x.length);
     if (Number.isFinite(h)) for (let i = 0; i < xt.length; i++) xt[i] = this.x[i] + h * this.v[i];
-    return { h, xt, gravity: this.opts.gravity, att: this.att };
+    return { h, xt, gravity: this.opts.gravity, att: this.att, fixed: this.opts.boneMode === 'hard' ? this.fixed : undefined };
   }
 
   /** Advance one frame (backward Euler) or solve the quasi-static equilibrium. */

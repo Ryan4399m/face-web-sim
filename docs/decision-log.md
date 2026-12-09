@@ -348,8 +348,173 @@ Requirement source: john, Dec 9 ("the lab only allows movement on the eye
 muscles, forehead and just around the lips"). Inference to confirm: corrugator
 is counted as a brow muscle outside the lab set.
 
+## 12. Many separate muscles and bones, kept efficient (Dec 9, lab Maya model)
+
+John shared the lab's Maya scene (`g10-10 rest pose 1200 landmarks v9.mb`) and
+asked for efficient ways to have all the separate muscles and separate bones,
+and to also try new ideas by trial and error. Benchmarks: `npx tsx
+bench/multibody.ts` (raw: bench/results/multibody.md, multibody.json). Timing
+note: on the shared cloud container, frame times vary by about +-20 % between
+runs; differences smaller than that are noise. Accuracy numbers are
+deterministic.
+
+### 12.1 What the lab model contains (measured; `tools/mb_inspect.py`, no Maya needed)
+
+The .mb file was read with a small IFF parser written for this
+(`tools/mb_inspect.py`; it prints counts, sizes and settings, never geometry, so
+its output can go in the report without publishing the rig). Maya 2023 scene,
+Ziva VFX rig:
+
+| item | count / value |
+|---|---|
+| Ziva tissues (zTissue, each with its own zTet mesh and zMaterial) | 26 |
+| Ziva bones (zBone) | 4 (no stored mesh on their zGeo; inference: skull, jaw, upper and lower teeth, which are the 4 bone-like meshes in the scene) |
+| fibres (zFiber) | 18 |
+| attachments (zAttachment) | 60 |
+| embedder (zEmbedder) | 1 |
+| joints | 1212 (the 1200 landmarks + rig joints) |
+| tissues | orbicularis oris, frontalis, procerus, mentalis (single); L/R pairs of buccinator, zygomaticus major, zygomaticus minor, levator labii superioris, corrugator, depressor supercilii, depressor labii inferioris, orbicularis oculi, temporalis, a small "node" mesh, eyes |
+| present as meshes but not simulated | auricularis (3), depressor anguli oris, levator anguli oris, levator labii sup. alaeque nasi, masseter (2), nasalis, platysma (2), risorius, nasal cartilages, ear |
+| input surface vertices of the 26 tissues | 87,322 in total (largest: frontalis 13,448; orbicularis oris 10,240) |
+| zTet tet size / largest extent of the tissue | 0.73 for all 24 muscle tissues, 0.29 for the eyes |
+
+Inferences (to confirm on the lab PC, e.g. by reading the tet counts in Maya):
+the constant 0.73 ratio means the tet sizes were never tuned, i.e. Ziva's
+automatic default. Each tissue is then simulated on a coarse tet mesh of only a
+few cells across, and the detailed muscle surface is carried by the
+zEmbedder. That is the same "coarse physics, embedded detail" design chosen
+for this app in section 11. Scale: the skull mesh is 88.7 x 122.4 x 99.5 scene
+units with the file unit set to cm, about 5-6x an adult skull, so scene units
+are likely not physical cm (matters for calibrating stiffness and gravity).
+Mesh faces are stored in an encoding that is not decoded yet, so the lab
+geometry cannot be imported from the .mb directly; the rig-file exporter still
+needs Maya (or more reverse engineering).
+
+### 12.2 A. Does the number of muscles cost anything? (measured)
+
+Muscles are per-tet labels on one shared tet mesh; a muscle only adds a fibre
+term to the tets it covers.
+
+| muscle set | instances | muscle tets | ms/frame (6 iters) | gradient eval (ms) |
+|---|---|---|---|---|
+| none | 0 | 0 | 17.2 | 0.98 |
+| lab only | 5 | 2052 | 20.2 | 1.35 |
+| all generic | 17 | 2436 | 23.1 | 1.49 |
+
+Going from 5 to 17 muscles adds 0.14 ms per gradient (+10 %); the frame time
+differences are within the timing noise. **Cost scales with tets, not with the
+number of muscles**, so all 26 lab tissues can be represented at no extra cost.
+
+### 12.3 B. Separate tissue meshes glued together (Ziva-style) vs one shared mesh (measured)
+
+Each muscle became its own tet mesh by duplicating every node shared between
+regions (1872 -> 2746 nodes, 874 duplicate pairs), re-joined by zero-length
+"glue" springs (the role of Ziva's tissue-to-tissue zAttachment). Lab pose,
+quasi-static, |g| < 1e-7 N.
+
+| model | nodes | glue k (N/m) | glue in L-BFGS H0 | iterations | time (ms) | skin RMS vs shared (mm) | max gap (mm) |
+|---|---|---|---|---|---|---|---|
+| shared nodes | 1872 | - | - | 87 | 306 | 0 | 0 |
+| separate | 2746 | 1e2 | yes | 111 | 634 | 0.955 | 8.86 |
+| separate | 2746 | 1e3 | yes | 89 | 509 | 0.211 | 1.77 |
+| separate | 2746 | 1e4 | yes | 88 | 587 | 0.028 | 0.25 |
+| separate | 2746 | 1e5 | yes | 89 | 485 | 0.003 | 0.03 |
+| separate | 2746 | 1e4 | **no** | 20000 (cap, not converged) | 284,121 | 0.028 | 0.25 |
+
+Findings: (1) separate meshes cost ~1.6-2x for the same answer (47 % more nodes);
+(2) the glue must be stiff (>= 1e4 N/m) or the tissues visibly separate
+(9 mm gap at 1e2); (3) the trial that mattered most: stiff glue is only cheap if
+it is folded into the constant L-BFGS initial Hessian. Without that, the solver
+needed >20,000 iterations (~500x slower). Separate meshes are only worth it
+where tissues must slide over each other, which nothing in the current lab
+setup requires.
+
+### 12.4 C. Bones: penalty springs vs hard constraints (measured)
+
+| bones as | k (N/m) | QS iterations | QS time (ms) | max bone slip (mm) | skin RMS vs hard (mm) | dynamic ms/frame |
+|---|---|---|---|---|---|---|
+| penalty (old default) | 2000 | 88 | 350 | 2.348 | 0.249 | 32.4* |
+| penalty | 2e4 | 95 | 343 | 0.339 | 0.055 | 22.7 |
+| penalty | 2e5 | 93 | 320 | 0.037 | 0.007 | 23.1 |
+| hard (new default) | - | 88 | 317 | 0.000 | 0.000 | 23.2 |
+
+(*) outlier; other runs gave 20-24 ms. Hard constraints (bone nodes placed on
+the bone and removed from the unknowns) are exact and cost the same. Separate
+bones are free: each bone is a rigid transform applied to its own nodes (skull
+fixed, jaw rotated about the TMJ); adding the lab's teeth as bones adds nothing
+to the solve. **Decision: hard bone constraints are now the default**
+(`boneMode: 'hard'`; the old penalty mode remains for comparison; benches 1-11
+were run in penalty mode and are pinned to it for reproducibility). Test:
+bone nodes stay exactly on the rotated bone, and the skin agrees with very
+stiff penalty springs (k = 2e6) to < 0.1 mm.
+
+### 12.5 D. Where the frame time goes, and two speed-ups (measured)
+
+| operation (7668 tets) | before (ms) | after (ms) |
+|---|---|---|
+| Laplacian solve, 3 right-hand sides | 2.36-3.29 (3 sweeps) | 1.21-1.37 (1 interleaved sweep) |
+| energy-only line-search trial per iteration | 0.92 | skipped unless Armijo fails |
+| gradient (energy + forces) | 1.39 | 1.39 |
+| whole dynamic frame, 6 iterations | 31.2-33.6 | 20-24 |
+
+Trial 1: solve the x, y and z right-hand sides in one pass over the envelope
+factor instead of three (identical result, max difference 3e-16): ~2x faster
+solve. Trial 2: L-BFGS with the Laplacian H0 almost always accepts the full
+step, so evaluate energy and gradient together at the full step and only
+backtrack if Armijo fails, instead of an energy-only trial followed by the
+gradient. Both are exact (same iterates in exact arithmetic); all 28 tests pass.
+Resolution table of 11.1 rerun on the new code: 24.0 / 146 / 904 ms per frame
+at 7.7k / 31k / 123k tets (was 33.6 / 285 / 1759).
+
+### 12.6 E. Reduced and data-driven trials for the lab's few controls (measured)
+
+The lab actuates only frontalis, orbicularis oculi and orbicularis oris (5
+instances) plus the jaw: a 6-dimensional control space. 48 training and 12
+test poses (uniform random controls, seeded), each solved to |g| < 1e-8 N.
+Offline training: 48 solves, 17.6 s.
+
+| method | online ms/pose | skin RMS err (mm) | worst node (mm) |
+|---|---|---|---|
+| E1a linear map controls -> displacement | 0.40 | 0.428 | 2.58 |
+| E1b quadratic map (27 features) | 0.41 | 0.215 | 1.58 |
+| E2 POD subspace r = 6, reduced Newton | 130 | 0.265 | 1.35 |
+| E2 POD subspace r = 12 | 247 | 0.078 | 0.61 |
+| E2 POD subspace r = 24 | 418 | 0.015 | 0.17 |
+| E3 full L-BFGS, 6 iters, cold start (current per-frame budget) | 17.9 | 0.583 | 2.94 |
+| **E3 full L-BFGS, 6 iters, warm start from E1b** | 18.1 | **0.047** | 0.51 |
+| E3 full L-BFGS, 20 iters, cold | 59.1 | 0.051 | 0.44 |
+| E3 full L-BFGS, 20 iters, warm | 68.2 | 0.005 | 0.08 |
+
+Findings: the subspace solve (Barbic & James 2005) is accurate but slow here
+because every reduced iteration still touches all tets; it needs cubature
+(An, Kim & James 2008) to pay off, and it cannot represent arbitrary landmark
+drags. The new trial that works: **use a cheap precomputed quadratic map from
+the 6 lab controls as the starting guess, then run the normal full-physics
+solver**. At the same 6-iteration budget the error drops 12x (0.583 -> 0.047
+mm), matching a 20-iteration cold solve at a third of the cost. Physics stays
+exact in the limit (the map only changes the starting point). Cost: ~18 s
+offline per rig and 27 x 3n numbers (~600 kB as float32 for this mesh).
+Not yet wired into the app (next step).
+
+### 12.7 Recommendation for the lab rig
+
+1. One shared conforming tet mesh for all soft tissue (skin, fat, all muscles);
+   muscles as per-tet labels with fibre directions. Cost independent of muscle
+   count (12.2). Separate glued meshes only if sliding is ever needed, and then
+   with the glue in H0 (12.3).
+2. Bones rigid and kinematic, hard constraints (12.4); one rigid transform per
+   bone, so 4 lab bones cost the same as 2.
+3. The lab's detailed muscle and bone surfaces are embedded in the coarse mesh
+   for display (section 11), as the lab rig itself appears to do (zEmbedder,
+   default tet sizes).
+4. Add the data-driven warm start for the lab controls (12.6).
+5. Further speed (not yet tried): a fill-reducing sparse Cholesky instead of the
+   envelope factor, WebAssembly/SIMD, or a GPU gradient.
+
 ## References
 
+- An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
+- Barbic, James. Real-Time Subspace Integration for St. Venant-Kirchhoff Deformable Models. ACM TOG 24(3), 2005.
 - Bouaziz, Martin, Liu, Kavan, Pauly. Projective Dynamics: Fusing Constraint Projections for Fast Simulation. ACM TOG 33(4), 2014.
 - Chen, Liu, Yang, Yuksel. Vertex Block Descent. ACM TOG 43(4), 2024.
 - Flash, Hogan. The coordination of arm movements: an experimentally confirmed mathematical model. J. Neuroscience 5(7), 1985.

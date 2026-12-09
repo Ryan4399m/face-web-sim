@@ -38,3 +38,26 @@ describe('FaceSim', () => {
     expect(maxSag).toBeLessThan(0.002);
   });
 });
+
+describe('bones as hard constraints (default)', () => {
+  it('keeps bone nodes exactly on the (rotated) bone and matches stiff penalty springs', () => {
+    const pose = { jaw: 0.12, landmarks: {}, muscles: { 'orbicularis oris': 0.8, 'frontalis R': 0.7, 'frontalis L': 0.7 } };
+    const hard = new FaceSim(obj, { h: Infinity, maxIters: 2000, gradTol: 1e-8 });
+    hard.setPose(pose);
+    expect(hard.step().converged).toBe(true);
+    const stiff = new FaceSim(obj, { h: Infinity, maxIters: 4000, gradTol: 1e-8, boneMode: 'penalty', boneK: 2e6 });
+    stiff.setPose(pose);
+    stiff.step();
+    const tmp = new Float64Array(3);
+    let slip = 0, diff = 0;
+    for (let i = 0; i < hard.mesh.nNodes; i++) {
+      if (hard.mesh.bone[i] !== 0) {
+        hard.boneTarget(i, pose.jaw, tmp, 0);
+        slip = Math.max(slip, Math.hypot(hard.x[i * 3] - tmp[0], hard.x[i * 3 + 1] - tmp[1], hard.x[i * 3 + 2] - tmp[2]));
+      }
+      if (i < hard.mesh.nSurf) diff = Math.max(diff, Math.hypot(hard.x[i * 3] - stiff.x[i * 3], hard.x[i * 3 + 1] - stiff.x[i * 3 + 1], hard.x[i * 3 + 2] - stiff.x[i * 3 + 2]));
+    }
+    expect(slip).toBe(0);
+    expect(diff).toBeLessThan(1e-4); // < 0.1 mm on every skin node
+  });
+});
