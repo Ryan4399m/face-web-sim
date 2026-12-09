@@ -80,14 +80,15 @@ describe('Hill-type active fibre', () => {
     }
     const K = new Float64Array(m.nt * 144);
     allElementHessians(m, x, K, false);
-    const v = x.map(() => r());
+    // directions that keep bone nodes on the bone (they are eliminated unknowns)
+    const v = x.map((_, i) => (st.fixed?.[Math.floor(i / 3)] ? 0 : r()));
     const Hv = new Float64Array(x.length);
-    hessVec(m, K, externalDiag(m, st), v, Hv);
+    hessVec(m, K, externalDiag(m, st), v, Hv, st);
     const gp = new Float64Array(x.length), gm = new Float64Array(x.length);
     gradient(m, st, x.map((xi, i) => xi + 1e-8 * v[i]), gp);
     gradient(m, st, x.map((xi, i) => xi - 1e-8 * v[i]), gm);
     let num = 0, den = 0;
-    for (let i = 0; i < x.length; i++) { num += ((gp[i] - gm[i]) / 2e-8 - Hv[i]) ** 2; den += Hv[i] ** 2; }
+    for (let i = 0; i < x.length; i++) { if (st.fixed?.[Math.floor(i / 3)]) continue; num += ((gp[i] - gm[i]) / 2e-8 - Hv[i]) ** 2; den += Hv[i] ** 2; }
     expect(Math.sqrt(num / den)).toBeLessThan(1e-4);
   });
 

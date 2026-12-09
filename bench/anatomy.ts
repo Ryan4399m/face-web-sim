@@ -8,7 +8,7 @@ import { GENERIC_MUSCLES } from '../src/sim/anatomy';
 const obj = readFileSync(new URL('../public/data/canonical_face_model.obj', import.meta.url), 'utf8');
 let md = '# Anatomy measurements\n\n' + new Date().toISOString() + `, Node ${process.version}\n\n`;
 
-const sim = new FaceSim(obj, { h: Infinity, maxIters: 600, gradTol: 1e-7, muscles: GENERIC_MUSCLES });
+const sim = new FaceSim(obj, { h: Infinity, maxIters: 600, gradTol: 1e-7, muscles: GENERIC_MUSCLES, boneMode: 'penalty' });
 sim.step();
 const base = sim.x.slice();
 const disp = (id: number) => [0, 1, 2].map((c) => (sim.x[id * 3 + c] - base[id * 3 + c]) * 1e3);
@@ -65,7 +65,7 @@ for (const [label, spread, pose] of [
   ['landmark smile, geodesic spread sigma = 4 mm', 0.004, { jaw: 0.035, landmarks: smileLm }],
   ['muscle smile, zygomaticus a = 1', 0.004, { jaw: 0.035, landmarks: {}, muscles: { 'zygomaticus major R': 1, 'zygomaticus major L': 1 } }],
 ] as const) {
-  const s = new FaceSim(obj, { h: Infinity, maxIters: 600, gradTol: 1e-7, landmarkSpread: spread, muscles: GENERIC_MUSCLES });
+  const s = new FaceSim(obj, { h: Infinity, maxIters: 600, gradTol: 1e-7, landmarkSpread: spread, muscles: GENERIC_MUSCLES, boneMode: 'penalty' });
   s.setPose(pose as never);
   s.step();
   const d = Math.hypot(...[0, 1, 2].map((c) => s.x[61 * 3 + c] - s.mesh.rest[61 * 3 + c])) * 1e3;

@@ -1,0 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { FaceSim } from '../src/sim/faceSim';
+import { EnvelopeLDL, nodeGraph, weightedLaplacian } from '../src/sim/linalg';
+const obj = readFileSync(new URL('../public/data/canonical_face_model.obj', import.meta.url), 'utf8');
+const sim = new FaceSim(obj);
+const m = sim.model, g = nodeGraph(m);
+const w = new Float64Array(m.nt).map((_, e) => m.mu[e] + m.lambda[e]);
+const L = new EnvelopeLDL(g, weightedLaplacian(m, g, w, new Float64Array(m.n).fill(1)));
+const b = new Float64Array(m.n * 3).map(() => Math.random()), x1 = new Float64Array(b.length), x2 = new Float64Array(b.length);
+const T = (f: () => void) => { for (let k = 0; k < 50; k++) f(); const t = performance.now(); for (let k = 0; k < 400; k++) f(); return (performance.now() - t) / 400; };
+const a = T(() => L.solve3Separate(b, x1)), c = T(() => L.solve3(b, x2));
+let e = 0; for (let i = 0; i < b.length; i++) e = Math.max(e, Math.abs(x1[i] - x2[i]));
+console.log(JSON.stringify({ separateMs: a, interleavedMs: c, maxDiff: e, envelope: L.envelopeSize }));

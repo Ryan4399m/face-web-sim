@@ -5,7 +5,7 @@
 // and as a preconditioner for Newton-CG. Vector-valued systems with a matrix of
 // the form (L (x) I3) are solved per coordinate.
 
-import type { TetModel } from './model';
+import type { Pairs, TetModel } from './model';
 
 export interface NodeGraph {
   n: number;
@@ -13,10 +13,11 @@ export interface NodeGraph {
   idx: Uint32Array;
 }
 
-export function nodeGraph(m: TetModel): NodeGraph {
+export function nodeGraph(m: TetModel, pairs?: Pairs): NodeGraph {
   const sets: Set<number>[] = Array.from({ length: m.n }, (_, i) => new Set([i]));
   for (let e = 0; e < m.nt; e++)
     for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) sets[m.tets[e * 4 + a]].add(m.tets[e * 4 + b]);
+  if (pairs) for (let q = 0; q < pairs.a.length; q++) { sets[pairs.a[q]].add(pairs.b[q]); sets[pairs.b[q]].add(pairs.a[q]); }
   const ptr = new Uint32Array(m.n + 1);
   for (let i = 0; i < m.n; i++) ptr[i + 1] = ptr[i] + sets[i].size;
   const idx = new Uint32Array(ptr[m.n]);
@@ -25,7 +26,7 @@ export function nodeGraph(m: TetModel): NodeGraph {
 }
 
 /** Scalar matrix  sum_e w_e V_e d_a . d_b  +  diag  in CSR on the node graph. */
-export function weightedLaplacian(m: TetModel, gph: NodeGraph, w: Float64Array, diag: Float64Array): Float64Array {
+export function weightedLaplacian(m: TetModel, gph: NodeGraph, w: Float64Array, diag: Float64Array, pairs?: Pairs): Float64Array {
   const val = new Float64Array(gph.idx.length);
   const find = (i: number, j: number) => {
     let lo = gph.ptr[i], hi = gph.ptr[i + 1] - 1;
@@ -48,6 +49,12 @@ export function weightedLaplacian(m: TetModel, gph: NodeGraph, w: Float64Array, 
       }
   }
   for (let i = 0; i < m.n; i++) val[find(i, i)] += diag[i];
+  if (pairs)
+    for (let q = 0; q < pairs.a.length; q++) {
+      const i = pairs.a[q], j = pairs.b[q], k = pairs.k[q];
+      val[find(i, i)] += k; val[find(j, j)] += k;
+      val[find(i, j)] -= k; val[find(j, i)] -= k;
+    }
   return val;
 }
 
@@ -86,6 +93,7 @@ export class EnvelopeLDL {
   readonly env: Float64Array; // strictly-lower row entries, then diag stored in d
   readonly d: Float64Array;
   private tmp: Float64Array;
+  private tmp3?: Float64Array;
 
   constructor(g: NodeGraph, val: Float64Array, perm?: Uint32Array) {
     const n = g.n;
@@ -158,8 +166,31 @@ export class EnvelopeLDL {
     for (let i = 0; i < n; i++) x[perm[i] * stride + c] = y[i];
   }
 
-  /** Solve (A (x) I3) x = b for interleaved xyz vectors. */
+  /**
+   * Solve (A (x) I3) x = b for interleaved xyz vectors. The three components are
+   * processed in one sweep over the factor (one pass over memory instead of three).
+   */
   solve3(b: Float64Array, x: Float64Array): void {
+    const { n, first, rowPtr, env, d, perm } = this;
+    const y = this.tmp3 ??= new Float64Array(3 * n);
+    for (let i = 0; i < n; i++) { const p = perm[i] * 3; y[i * 3] = b[p]; y[i * 3 + 1] = b[p + 1]; y[i * 3 + 2] = b[p + 2]; }
+    for (let i = 0; i < n; i++) {
+      let s0 = y[i * 3], s1 = y[i * 3 + 1], s2 = y[i * 3 + 2];
+      const fi = first[i], ri = rowPtr[i] - fi;
+      for (let k = fi; k < i; k++) { const l = env[ri + k]; s0 -= l * y[k * 3]; s1 -= l * y[k * 3 + 1]; s2 -= l * y[k * 3 + 2]; }
+      y[i * 3] = s0; y[i * 3 + 1] = s1; y[i * 3 + 2] = s2;
+    }
+    for (let i = 0; i < n; i++) { const di = 1 / d[i]; y[i * 3] *= di; y[i * 3 + 1] *= di; y[i * 3 + 2] *= di; }
+    for (let i = n - 1; i >= 0; i--) {
+      const y0 = y[i * 3], y1 = y[i * 3 + 1], y2 = y[i * 3 + 2];
+      const fi = first[i], ri = rowPtr[i] - fi;
+      for (let k = fi; k < i; k++) { const l = env[ri + k]; y[k * 3] -= l * y0; y[k * 3 + 1] -= l * y1; y[k * 3 + 2] -= l * y2; }
+    }
+    for (let i = 0; i < n; i++) { const p = perm[i] * 3; x[p] = y[i * 3]; x[p + 1] = y[i * 3 + 1]; x[p + 2] = y[i * 3 + 2]; }
+  }
+
+  /** Reference implementation: three independent scalar solves (kept for the benchmark). */
+  solve3Separate(b: Float64Array, x: Float64Array): void {
     for (let c = 0; c < 3; c++) this.solveStrided(b, x, 3, c);
   }
 

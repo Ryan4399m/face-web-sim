@@ -61,7 +61,7 @@ interface S1Row { method: string; seed: number; t01: number | null; t001: number
 function runS1(seeds: number[]): S1Row[] {
   const rows: S1Row[] = [];
   for (const seed of seeds) {
-    const sim = new FaceSim(obj, { h: Infinity });
+    const sim = new FaceSim(obj, { h: Infinity, boneMode: 'penalty' });
     sim.setPose(randomPose(seed));
     const st = sim.stepState();
     const cache = new SolverCache(sim.model);
@@ -96,7 +96,7 @@ function runS2(): S2Row[] {
   const frames = 24; // 0.4 s at 60 Hz (0.3 s transition + settle)
   const poseAt = (f: number) => lerpPose(NEUTRAL, target, minJerk((f * (1 / 60)) / 0.3));
   // reference trajectory
-  const refSim = new FaceSim(obj, { h: 1 / 60 });
+  const refSim = new FaceSim(obj, { h: 1 / 60, boneMode: 'penalty' });
   const cache = new SolverCache(refSim.model);
   const refTraj: Float64Array[] = [];
   const states: StepState[] = [];
@@ -121,7 +121,7 @@ function runS2(): S2Row[] {
   const rows: S2Row[] = [];
   for (const [name, run] of Object.entries(METHODS)) {
     for (const iters of budgets[name]) {
-      const sim = new FaceSim(obj, { h: 1 / 60 });
+      const sim = new FaceSim(obj, { h: 1 / 60, boneMode: 'penalty' });
       // warm factors
       sim.setPose(poseAt(1));
       run(sim.model, sim.stepState(), sim.x.slice(), { maxIters: 1, gradTol: 0 }, cache);
@@ -147,7 +147,7 @@ function runS2(): S2Row[] {
 
 const seeds = [11, 23, 37, 51, 89];
 const t0 = performance.now();
-const sim0 = new FaceSim(obj, { h: 1 / 60 });
+const sim0 = new FaceSim(obj, { h: 1 / 60, boneMode: 'penalty' });
 const c0 = new SolverCache(sim0.model);
 const tf = performance.now();
 c0.laplacian('probe', new Float64Array(sim0.model.nt).fill(1e4), new Float64Array(sim0.model.n).fill(1));
