@@ -1,0 +1,21 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font: 14px/1.4 system-ui, -apple-system, Segoe UI, sans-serif; background: #15171c; color: #e6e6e6; }
+#app { display: flex; height: 100vh; }
+#panel { width: 320px; flex: none; overflow-y: auto; padding: 14px 16px; background: #1d2027; border-right: 1px solid #2b2f38; }
+#view { flex: 1; position: relative; min-width: 0; }
+h1 { font-size: 18px; margin: 0 0 4px; }
+h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: #9aa3b2; margin: 18px 0 8px; }
+.sub, .hint, footer { color: #9aa3b2; font-size: 12px; }
+footer { margin-top: 18px; }
+label { display: block; margin: 8px 0; }
+label span { float: right; color: #f0a35e; font-variant-numeric: tabular-nums; }
+label.check span { float: none; }
+input[type=range], select { width: 100%; margin-top: 4px; }
+select { background: #262a33; color: inherit; border: 1px solid #3a3f4b; border-radius: 4px; padding: 4px; }
+.row { display: flex; gap: 8px; margin: 8px 0; }
+button { flex: 1; padding: 7px 8px; background: #2b303b; color: inherit; border: 1px solid #3a3f4b; border-radius: 5px; cursor: pointer; }
+button:hover { background: #343a47; }
+button.primary { background: #c96d2a; border-color: #c96d2a; color: #fff; }
+button.primary:hover { background: #d97b35; }
+pre { background: #121419; padding: 8px; border-radius: 5px; font-size: 12px; white-space: pre-wrap; margin: 0; }
+@media (max-width: 760px) { #app { flex-direction: column-reverse; } #panel { width: 100%; height: 45vh; } }

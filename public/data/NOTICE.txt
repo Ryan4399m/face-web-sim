@@ -1,0 +1,4 @@
+canonical_face_model.obj is copied unmodified from Google MediaPipe
+(mediapipe/modules/face_geometry/data/canonical_face_model.obj),
+licensed under the Apache License, Version 2.0:
+https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE

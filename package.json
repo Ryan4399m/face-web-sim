@@ -1,0 +1,26 @@
+{
+  "name": "face-web-sim",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser-based, physically based facial soft-tissue simulator (FEM, stable neo-Hookean).",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "bench": "tsx bench/bench.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/three": "^0.187.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  }
+}

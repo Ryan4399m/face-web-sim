@@ -1,5 +1,77 @@
 # face-web-sim
 
 Browser-based, physically based facial soft-tissue simulator: a lightweight web
-counterpart to the lab's Maya + Ziva FEM pipeline. Work in progress; the first
-version arrives as a pull request.
+counterpart to the lab's Maya + Ziva FEM pipeline. You set a target pose by
+dragging facial landmarks (and the jaw), and the solver moves the tissue from the
+neutral or previous pose to that target along a minimum-jerk transition.
+
+Everything runs client-side (TypeScript + three.js, solver in a Web Worker), so the
+`dist/` folder can be served from GitHub Pages or any static web server.
+
+## What is simulated
+
+| Roadmap step (Richard) | Status |
+|---|---|
+| 1. Gravity | done: body force ρg on a lumped-mass FEM mesh |
+| 2. Strain energy from a material model | done: stable neo-Hookean (Smith et al. 2018) on 7,668 linear tets |
+| 3. Collision | not yet (lips can interpenetrate) |
+| 4. Muscles and bones | bones as rigid attachments (skull, jaw rotating about a TMJ axis); muscles not yet |
+
+Each frame minimises the backward-Euler incremental potential (inertia + elastic
+energy + gravity + bone/landmark attachment springs) with L-BFGS and a prefactored
+Laplacian initial Hessian (Liu et al. 2017). "Quasi-static" mode drops inertia and
+solves the static equilibrium per frame, like a Ziva static solve.
+
+Why this solver: see [docs/decision-log.md](docs/decision-log.md), which records the
+benchmark of 7 solver variants (Newton, projected Newton, L-BFGS, vertex block
+descent, projective dynamics) with setup, raw numbers and references.
+
+## Units and conventions
+
+SI throughout: metres, kilograms, seconds, pascals, newtons. +y is up and +z points
+out of the face (MediaPipe canonical frame). Skin node ids equal MediaPipe Face Mesh
+landmark ids, so simulated landmarks can be compared directly with facemotion output.
+
+## Run locally
+
+```bash
+npm ci
+npm run dev       # http://localhost:5173
+npm test          # numeric acceptance tests (vitest)
+npm run build     # static site in dist/
+npm run bench     # solver benchmark, writes bench/results/latest.{json,md} (~10 min)
+```
+
+## Hosting
+
+- **GitHub Pages**: `.github/workflows/pages.yml` runs the tests, builds, and deploys
+  on every push to `main`. Enable it once in the repository's Settings → Pages →
+  Source: "GitHub Actions".
+- **Lab server**: run `npm run build` and copy `dist/` anywhere. All asset paths are
+  relative (`base: './'`), so it works from any sub-folder.
+
+## Code map
+
+| path | content |
+|---|---|
+| `src/sim/faceMesh.ts` | tet mesh from the MediaPipe canonical surface, bone regions |
+| `src/sim/model.ts` | material model, incremental potential, gradient |
+| `src/sim/hessian.ts` | element Hessians, matrix-free Hessian-vector product |
+| `src/sim/linalg.ts` | RCM ordering, envelope LDLᵀ |
+| `src/sim/solvers.ts` | Newton-PCG, L-BFGS, VBD, projective dynamics |
+| `src/sim/faceSim.ts` | poses, jaw kinematics, min-jerk transitions, time stepping |
+| `src/app/` | three.js UI and Web Worker |
+| `test/` | acceptance tests (finite differences, E/ν recovery, hanging column vs ρgL²/2E) |
+| `bench/` | solver benchmark |
+
+## Known limitations
+
+Material parameters (E = 15 kPa, ν = 0.45, ρ = 1050 kg/m³), tissue thickness, bone
+masks and the TMJ pivot are placeholders, not yet calibrated to the lab's Ziva
+model. The canonical neutral has slightly parted lips. See the decision log for the
+full list.
+
+## Licence
+
+Code: MIT. `public/data/canonical_face_model.obj` is from Google MediaPipe
+(Apache-2.0, https://github.com/google-ai-edge/mediapipe).

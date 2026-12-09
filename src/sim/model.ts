@@ -1,0 +1,254 @@
+// Incremental-potential formulation of soft-tissue dynamics (SI units throughout).
+//
+//   E(x) = sum_i m_i/(2h^2) |x_i - xt_i|^2           inertia (backward Euler; Kane et al. 2000)
+//        + sum_e V_e Psi(F_e)                         stable neo-Hookean (Smith, de Goes & Kim 2018)
+//        - sum_i m_i g . x_i                          gravity
+//        + sum_a k_a/2 |x_a - t_a|^2                  bone & landmark attachments (soft, like zAttachment)
+//
+// Minimising E over x gives one backward-Euler step with xt = x_n + h v_n.
+// With h = Infinity the inertia term vanishes and the minimiser is the quasi-static
+// equilibrium (what Ziva's static solve computes per frame).
+
+import type { FaceMesh } from './faceMesh';
+
+export interface Material {
+  youngs: number; // Pa
+  poisson: number; // -
+  density: number; // kg/m^3
+}
+
+export const DEFAULT_MATERIAL: Material = { youngs: 15e3, poisson: 0.45, density: 1050 };
+
+/** Stable neo-Hookean parameters consistent with linear elasticity (Smith et al. 2018, Sec. 3.4). */
+export function snhParams(m: Material): { mu: number; lambda: number } {
+  const mu = m.youngs / (2 * (1 + m.poisson));
+  const lame = (m.youngs * m.poisson) / ((1 + m.poisson) * (1 - 2 * m.poisson));
+  return { mu, lambda: lame + mu };
+}
+
+export interface TetModel {
+  n: number; // nodes
+  nt: number; // tets
+  tets: Uint32Array;
+  rest: Float64Array;
+  vol: Float64Array; // rest volume per tet
+  /** per tet, shape-function gradients d_a (a = 0..3), 12 numbers: dN_a/dX */
+  grad: Float64Array;
+  mass: Float64Array; // lumped, per node (kg)
+  mu: Float64Array; // per tet
+  lambda: Float64Array; // per tet
+  /** incident tets per node in CSR form (for vertex block descent) */
+  nodeTetPtr: Uint32Array;
+  nodeTetIdx: Uint32Array; // tet * 4 + local index
+}
+
+export function buildTetModel(rest: Float64Array, tets: Uint32Array, mat: Material): TetModel {
+  const n = rest.length / 3;
+  const nt = tets.length / 4;
+  const vol = new Float64Array(nt);
+  const grad = new Float64Array(nt * 12);
+  const mass = new Float64Array(n);
+  const mu = new Float64Array(nt);
+  const lambda = new Float64Array(nt);
+  const { mu: m0, lambda: l0 } = snhParams(mat);
+  for (let e = 0; e < nt; e++) {
+    const i0 = tets[e * 4] * 3, i1 = tets[e * 4 + 1] * 3, i2 = tets[e * 4 + 2] * 3, i3 = tets[e * 4 + 3] * 3;
+    // Dm columns = X1-X0, X2-X0, X3-X0
+    const a = rest[i1] - rest[i0], b = rest[i2] - rest[i0], c = rest[i3] - rest[i0];
+    const d = rest[i1 + 1] - rest[i0 + 1], ee = rest[i2 + 1] - rest[i0 + 1], f = rest[i3 + 1] - rest[i0 + 1];
+    const g = rest[i1 + 2] - rest[i0 + 2], h = rest[i2 + 2] - rest[i0 + 2], k = rest[i3 + 2] - rest[i0 + 2];
+    const det = a * (ee * k - f * h) - b * (d * k - f * g) + c * (d * h - ee * g);
+    if (!(det > 0)) throw new Error(`tet ${e} is inverted or degenerate in rest pose (det=${det})`);
+    const id = 1 / det;
+    // B = Dm^{-1}; rows of B are d_1, d_2, d_3
+    const B = [
+      (ee * k - f * h) * id, (c * h - b * k) * id, (b * f - c * ee) * id,
+      (f * g - d * k) * id, (a * k - c * g) * id, (c * d - a * f) * id,
+      (d * h - ee * g) * id, (b * g - a * h) * id, (a * ee - b * d) * id,
+    ];
+    for (let j = 0; j < 3; j++) {
+      grad[e * 12 + 3 + j] = B[0 * 3 + j];
+      grad[e * 12 + 6 + j] = B[1 * 3 + j];
+      grad[e * 12 + 9 + j] = B[2 * 3 + j];
+      grad[e * 12 + j] = -(B[j] + B[3 + j] + B[6 + j]);
+    }
+    vol[e] = det / 6;
+    const mq = (mat.density * vol[e]) / 4;
+    for (let q = 0; q < 4; q++) mass[tets[e * 4 + q]] += mq;
+    mu[e] = m0;
+    lambda[e] = l0;
+  }
+  const cnt = new Uint32Array(n + 1);
+  for (let i = 0; i < tets.length; i++) cnt[tets[i] + 1]++;
+  for (let i = 0; i < n; i++) cnt[i + 1] += cnt[i];
+  const fill = cnt.slice(0, n);
+  const idx = new Uint32Array(tets.length);
+  for (let e = 0; e < nt; e++) for (let q = 0; q < 4; q++) idx[fill[tets[e * 4 + q]]++] = e * 4 + q;
+  return { n, nt, tets, rest, vol, grad, mass, mu, lambda, nodeTetPtr: cnt, nodeTetIdx: idx };
+}
+
+export function faceTetModel(mesh: FaceMesh, mat: Material = DEFAULT_MATERIAL): TetModel {
+  return buildTetModel(mesh.rest, mesh.tets, mat);
+}
+
+/** Soft positional attachments (bone and landmark targets). */
+export interface Attachments {
+  node: Uint32Array;
+  k: Float64Array; // N/m
+  target: Float64Array; // 3 * count, metres
+}
+
+export interface StepState {
+  h: number; // time step (s); Infinity => quasi-static
+  xt: Float64Array; // inertial prediction x_n + h v_n
+  gravity: [number, number, number]; // m/s^2
+  att: Attachments;
+}
+
+/** Deformation gradient of tet e into f (row-major); F = sum_a x_a (x) d_a. */
+export function defGrad(m: TetModel, x: ArrayLike<number>, e: number, f: Float64Array): void {
+  f.fill(0);
+  const g = m.grad;
+  for (let a = 0; a < 4; a++) {
+    const p = m.tets[e * 4 + a] * 3;
+    const dx = g[e * 12 + a * 3], dy = g[e * 12 + a * 3 + 1], dz = g[e * 12 + a * 3 + 2];
+    for (let i = 0; i < 3; i++) {
+      const xi = x[p + i];
+      f[i * 3] += xi * dx;
+      f[i * 3 + 1] += xi * dy;
+      f[i * 3 + 2] += xi * dz;
+    }
+  }
+}
+
+/** Stable neo-Hookean energy density and first Piola-Kirchhoff stress (P optional). */
+export function snhPsi(F: Float64Array, mu: number, lambda: number, P?: Float64Array): number {
+  const c00 = F[4] * F[8] - F[5] * F[7], c01 = F[5] * F[6] - F[3] * F[8], c02 = F[3] * F[7] - F[4] * F[6];
+  const c10 = F[2] * F[7] - F[1] * F[8], c11 = F[0] * F[8] - F[2] * F[6], c12 = F[1] * F[6] - F[0] * F[7];
+  const c20 = F[1] * F[5] - F[2] * F[4], c21 = F[2] * F[3] - F[0] * F[5], c22 = F[0] * F[4] - F[1] * F[3];
+  const J = F[0] * c00 + F[1] * c01 + F[2] * c02;
+  let Ic = 0;
+  for (let i = 0; i < 9; i++) Ic += F[i] * F[i];
+  if (P) {
+    const s = lambda * (J - 1) - mu;
+    P[0] = mu * F[0] + s * c00; P[1] = mu * F[1] + s * c01; P[2] = mu * F[2] + s * c02;
+    P[3] = mu * F[3] + s * c10; P[4] = mu * F[4] + s * c11; P[5] = mu * F[5] + s * c12;
+    P[6] = mu * F[6] + s * c20; P[7] = mu * F[7] + s * c21; P[8] = mu * F[8] + s * c22;
+  }
+  return 0.5 * mu * (Ic - 3) - mu * (J - 1) + 0.5 * lambda * (J - 1) * (J - 1);
+}
+
+/**
+ * dP/dF (9x9, index i*3+j for F_ij) of stable neo-Hookean:
+ *   mu I + lambda vec(cof F) vec(cof F)^T + (lambda (J-1) - mu) d2J/dF2
+ */
+export function snhDPdF(F: Float64Array, mu: number, lambda: number, A: Float64Array): void {
+  const C = [
+    F[4] * F[8] - F[5] * F[7], F[5] * F[6] - F[3] * F[8], F[3] * F[7] - F[4] * F[6],
+    F[2] * F[7] - F[1] * F[8], F[0] * F[8] - F[2] * F[6], F[1] * F[6] - F[0] * F[7],
+    F[1] * F[5] - F[2] * F[4], F[2] * F[3] - F[0] * F[5], F[0] * F[4] - F[1] * F[3],
+  ];
+  const J = F[0] * C[0] + F[1] * C[1] + F[2] * C[2];
+  const s = lambda * (J - 1) - mu;
+  for (let p = 0; p < 9; p++) for (let q = 0; q < 9; q++) A[p * 9 + q] = lambda * C[p] * C[q] + (p === q ? mu : 0);
+  // d2J/dF_ij dF_kl = eps_{ikm} eps_{jln} F_mn
+  for (let i = 0; i < 3; i++)
+    for (let j = 0; j < 3; j++)
+      for (let k = 0; k < 3; k++) {
+        if (k === i) continue;
+        const m = 3 - i - k;
+        const eik = (k - i + 3) % 3 === 1 ? 1 : -1;
+        for (let l = 0; l < 3; l++) {
+          if (l === j) continue;
+          const nn = 3 - j - l;
+          const ejl = (l - j + 3) % 3 === 1 ? 1 : -1;
+          A[(i * 3 + j) * 9 + k * 3 + l] += s * eik * ejl * F[m * 3 + nn];
+        }
+      }
+}
+
+const Ftmp = new Float64Array(9);
+const Ptmp = new Float64Array(9);
+
+/** Total incremental potential. */
+export function energy(m: TetModel, st: StepState, x: ArrayLike<number>): number {
+  let E = 0;
+  for (let e = 0; e < m.nt; e++) {
+    defGrad(m, x, e, Ftmp);
+    E += m.vol[e] * snhPsi(Ftmp, m.mu[e], m.lambda[e]);
+  }
+  E += externalEnergy(m, st, x);
+  return E;
+}
+
+export function externalEnergy(m: TetModel, st: StepState, x: ArrayLike<number>): number {
+  let E = 0;
+  const [gx, gy, gz] = st.gravity;
+  const ih2 = Number.isFinite(st.h) ? 1 / (st.h * st.h) : 0;
+  for (let i = 0; i < m.n; i++) {
+    const p = i * 3;
+    const mi = m.mass[i];
+    if (ih2) {
+      const a = x[p] - st.xt[p], b = x[p + 1] - st.xt[p + 1], c = x[p + 2] - st.xt[p + 2];
+      E += 0.5 * mi * ih2 * (a * a + b * b + c * c);
+    }
+    E -= mi * (gx * x[p] + gy * x[p + 1] + gz * x[p + 2]);
+  }
+  const at = st.att;
+  for (let a = 0; a < at.node.length; a++) {
+    const p = at.node[a] * 3;
+    const dx = x[p] - at.target[a * 3], dy = x[p + 1] - at.target[a * 3 + 1], dz = x[p + 2] - at.target[a * 3 + 2];
+    E += 0.5 * at.k[a] * (dx * dx + dy * dy + dz * dz);
+  }
+  return E;
+}
+
+/** Gradient of the total incremental potential; returns energy. */
+export function gradient(m: TetModel, st: StepState, x: ArrayLike<number>, g: Float64Array): number {
+  g.fill(0);
+  let E = 0;
+  const G = m.grad;
+  for (let e = 0; e < m.nt; e++) {
+    defGrad(m, x, e, Ftmp);
+    const V = m.vol[e];
+    E += V * snhPsi(Ftmp, m.mu[e], m.lambda[e], Ptmp);
+    for (let a = 0; a < 4; a++) {
+      const p = m.tets[e * 4 + a] * 3;
+      const dx = G[e * 12 + a * 3], dy = G[e * 12 + a * 3 + 1], dz = G[e * 12 + a * 3 + 2];
+      for (let i = 0; i < 3; i++) g[p + i] += V * (Ptmp[i * 3] * dx + Ptmp[i * 3 + 1] * dy + Ptmp[i * 3 + 2] * dz);
+    }
+  }
+  E += externalEnergy(m, st, x);
+  addExternalGradient(m, st, x, g);
+  return E;
+}
+
+export function addExternalGradient(m: TetModel, st: StepState, x: ArrayLike<number>, g: Float64Array): void {
+  const [gx, gy, gz] = st.gravity;
+  const ih2 = Number.isFinite(st.h) ? 1 / (st.h * st.h) : 0;
+  for (let i = 0; i < m.n; i++) {
+    const p = i * 3, mi = m.mass[i];
+    g[p] -= mi * gx;
+    g[p + 1] -= mi * gy;
+    g[p + 2] -= mi * gz;
+    if (ih2) {
+      g[p] += mi * ih2 * (x[p] - st.xt[p]);
+      g[p + 1] += mi * ih2 * (x[p + 1] - st.xt[p + 1]);
+      g[p + 2] += mi * ih2 * (x[p + 2] - st.xt[p + 2]);
+    }
+  }
+  const at = st.att;
+  for (let a = 0; a < at.node.length; a++) {
+    const p = at.node[a] * 3;
+    for (let c = 0; c < 3; c++) g[p + c] += at.k[a] * (x[p + c] - at.target[a * 3 + c]);
+  }
+}
+
+/** Per-node diagonal of the external (inertia + attachment) Hessian: scalar * I3. */
+export function externalDiag(m: TetModel, st: StepState): Float64Array {
+  const d = new Float64Array(m.n);
+  const ih2 = Number.isFinite(st.h) ? 1 / (st.h * st.h) : 0;
+  for (let i = 0; i < m.n; i++) d[i] = m.mass[i] * ih2;
+  for (let a = 0; a < st.att.node.length; a++) d[st.att.node[a]] += st.att.k[a];
+  return d;
+}
