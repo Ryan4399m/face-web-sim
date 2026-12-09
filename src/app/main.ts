@@ -45,6 +45,12 @@ let tetInfo = '';
 const handles = new Map<number, THREE.Mesh>();
 const markers = new Map<number, THREE.Mesh>();
 let latest: Float32Array | undefined;
+let latestAct: Float32Array | undefined;
+let posAttr: THREE.BufferAttribute | undefined;
+const muscleMeshes: THREE.Mesh[] = [];
+let boneMesh: THREE.Mesh | undefined;
+const boneMat = new THREE.MeshStandardMaterial({ color: 0xe8dfc6, roughness: 0.9, side: THREE.DoubleSide });
+const MUSCLE_REST = new THREE.Color(0xb86b6b), MUSCLE_ACTIVE = new THREE.Color(0xe0141e);
 
 const handleGeo = new THREE.SphereGeometry(0.0028, 16, 12);
 const handleMat = new THREE.MeshStandardMaterial({ color: 0xf08a3c, emissive: 0x552200 });
@@ -87,13 +93,33 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     rest = m.rest;
     jawPivot = m.jawPivot;
     mouthY = m.mouthCenter[1];
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(m.rest), 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(m.nSurf * 3).fill(1), 3));
-    geo.setIndex(new THREE.BufferAttribute(m.tris, 1));
-    geo.computeVertexNormals();
+    for (const mm of muscleMeshes) { scene.remove(mm); mm.geometry.dispose(); (mm.material as THREE.Material).dispose(); }
+    muscleMeshes.length = 0;
+    if (boneMesh) { scene.remove(boneMesh); boneMesh.geometry.dispose(); }
+    // one shared position buffer (all nodes) for skin, muscles and bone
+    posAttr = new THREE.BufferAttribute(new Float32Array(m.rest), 3);
+    posAttr.setUsage(THREE.DynamicDrawUsage);
+    const layerGeo = (tris: Uint32Array) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', posAttr!);
+      g.setIndex(new THREE.BufferAttribute(tris, 1));
+      g.computeVertexNormals();
+      return g;
+    };
+    const geo = layerGeo(m.tris);
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(m.rest.length).fill(1), 3));
     skin = new THREE.Mesh(geo, skinMat);
+    skin.renderOrder = 2; // draw after inner layers so transparency blends over them
     scene.add(skin);
+    m.muscleTris.forEach((tris: Uint32Array) => {
+      const mm = new THREE.Mesh(layerGeo(tris), new THREE.MeshStandardMaterial({ color: MUSCLE_REST.clone(), roughness: 0.6, side: THREE.DoubleSide }));
+      mm.visible = $<HTMLInputElement>('showMuscleMesh').checked;
+      muscleMeshes.push(mm);
+      scene.add(mm);
+    });
+    boneMesh = new THREE.Mesh(layerGeo(m.boneTris), boneMat);
+    boneMesh.visible = $<HTMLInputElement>('showBone').checked;
+    scene.add(boneMesh);
     for (const l of m.controls) {
       const h = new THREE.Mesh(handleGeo, handleMat);
       h.userData.id = l.id;
@@ -123,6 +149,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     applySkinColors();
   } else if (m.type === 'frame') {
     latest = m.x;
+    latestAct = m.act;
     const s = m.stats;
     $('stats').textContent =
       `${meshInfo}\n` +
@@ -349,6 +376,27 @@ const spread = $<HTMLInputElement>('spread');
 spread.oninput = () => ($('spreadVal').textContent = `${(+spread.value).toFixed(1)} mm`);
 spread.onchange = () => send({ type: 'params', landmarkSpread: +spread.value / 1000 });
 $<HTMLInputElement>('showMuscles').onchange = applySkinColors;
+const opacity = $<HTMLInputElement>('opacity');
+const setOpacity = (v: number) => {
+  opacity.value = String(v);
+  $('opVal').textContent = v.toFixed(2);
+  skinMat.opacity = v;
+  skinMat.transparent = v < 1;
+  skinMat.depthWrite = v >= 1;
+  skinMat.needsUpdate = true;
+  if (skin) skin.visible = v > 0;
+};
+opacity.oninput = () => setOpacity(+opacity.value);
+const setLayer = (id: 'showMuscleMesh' | 'showBone', on: boolean) => {
+  $<HTMLInputElement>(id).checked = on;
+  if (id === 'showMuscleMesh') for (const mm of muscleMeshes) mm.visible = on;
+  else if (boneMesh) boneMesh.visible = on;
+  latest ??= posAttr ? (posAttr.array as Float32Array).slice() : undefined; // refresh normals once
+};
+$<HTMLInputElement>('showMuscleMesh').onchange = (e) => setLayer('showMuscleMesh', (e.target as HTMLInputElement).checked);
+$<HTMLInputElement>('showBone').onchange = (e) => setLayer('showBone', (e.target as HTMLInputElement).checked);
+$('xray').onclick = () => { setOpacity(0.25); setLayer('showMuscleMesh', true); setLayer('showBone', true); };
+$('skinView').onclick = () => { setOpacity(1); setLayer('showMuscleMesh', false); setLayer('showBone', false); };
 $<HTMLInputElement>('rigFile').onchange = async (e) => {
   const f = (e.target as HTMLInputElement).files?.[0];
   if (!f) return;
@@ -372,11 +420,17 @@ $<HTMLInputElement>('wire').onchange = (e) => (skinMat.wireframe = (e.target as 
 // ---------------------------------------------------------------- render loop
 function frame() {
   requestAnimationFrame(frame);
-  if (skin && latest) {
-    const pos = skin.geometry.getAttribute('position') as THREE.BufferAttribute;
-    (pos.array as Float32Array).set(latest);
-    pos.needsUpdate = true;
+  if (skin && latest && posAttr) {
+    (posAttr.array as Float32Array).set(latest);
+    posAttr.needsUpdate = true;
     skin.geometry.computeVertexNormals();
+    if (boneMesh?.visible) boneMesh.geometry.computeVertexNormals();
+    muscleMeshes.forEach((mm, i) => {
+      if (!mm.visible) return;
+      mm.geometry.computeVertexNormals();
+      const a = latestAct?.[i] ?? 0;
+      (mm.material as THREE.MeshStandardMaterial).color.copy(MUSCLE_REST).lerp(MUSCLE_ACTIVE, Math.min(1, a));
+    });
     for (const [id, h] of handles) h.position.set(latest[id * 3], latest[id * 3 + 1], latest[id * 3 + 2]);
     latest = undefined;
   }

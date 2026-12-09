@@ -46,6 +46,16 @@
         </section>
 
         <section>
+          <h2>Layers</h2>
+          <label>Skin opacity <span id="opVal">1.00</span>
+            <input id="opacity" type="range" min="0" max="1" step="0.05" value="1" />
+          </label>
+          <label class="check"><input id="showMuscleMesh" type="checkbox" /> Show muscles (red = active)</label>
+          <label class="check"><input id="showBone" type="checkbox" /> Show bone attachment surface (skull and jaw)</label>
+          <div class="row"><button id="xray">X-ray view</button><button id="skinView">Skin only</button></div>
+        </section>
+
+        <section>
           <h2>Muscles (activation 0–1)</h2>
           <label class="check"><input id="sym" type="checkbox" checked /> Symmetric (move L and R together)</label>
           <div id="muscles"></div>
