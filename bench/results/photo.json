@@ -1,12 +1,12 @@
 {
- "date": "2026-12-09T02:59:55.733Z",
+ "date": "2026-12-09T03:04:45.238Z",
  "node": "v22.23.5",
  "model": "face_landmarker float16 v1",
  "image": "768x768 px, SwiftShader WebGL, perspective camera 0.5 m",
  "detectMs": {
-  "first": 249.5,
-  "median": 48.20000000006985,
-  "min": 45.40000000002328
+  "first": 249.59999999997672,
+  "median": 48.40000000002328,
+  "min": 45.09999999997672
  },
  "poses": [
   {

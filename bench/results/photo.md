@@ -1,6 +1,6 @@
 # Photo -> target pose: closed-loop evaluation
 
-2026-12-09T02:59:55.733Z, Node v22.23.5, headless Chromium (SwiftShader), MediaPipe Face Landmarker float16 v1 on CPU (WASM, XNNPACK). Method: bench/photo-eval.ts header. Rendered simulator faces, not photos of people.
+2026-12-09T03:04:45.238Z, Node v22.23.5, headless Chromium (SwiftShader), MediaPipe Face Landmarker float16 v1 on CPU (WASM, XNNPACK). Method: bench/photo-eval.ts header. Rendered simulator faces, not photos of people.
 
 ## Timing
 
