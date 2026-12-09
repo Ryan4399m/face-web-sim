@@ -1073,6 +1073,79 @@ simulation on facecap's topology would break every MediaPipe id the code uses
 allow redistribution, load it at runtime like Ideavibes does, or use the lab
 rig's skin locally.
 
+## 20. Re-tuning the poses for muscle landmarks (Dec 9)
+
+After section 19 the pose tables (visemes, lab poses, photo targets) still held
+**skin** displacements, and applying them to the muscle moved the skin only
+about 20% of the way. John chose to re-tune every pose (over a single gain or
+leaving it). Code: `tools/fit-muscle-targets.ts` (fitter),
+`src/sim/muscleTargets.ts` + generated `muscleTargets.data.ts` (runtime
+lookup), `visemePose` / `labPose` now return muscle targets, `visemeSkinPose` /
+`labSkinPose` the skin poses. Raw numbers: `bench/results/muscle-targets-fit.md`
+and `.json`, `bench/results/muscle-landmarks.md` and `.json`.
+
+### 20.1 First attempt: landmark offsets only (rejected)
+
+Fixed-point iteration m <- m + (P - s(m)) on the landmark targets alone. For
+AU 12 (smile) the skin corner reached only ~25% of the 9 mm skin offset even
+with targets capped at 3x (28 mm), and 55 mm targets at 6x with a stiffer
+landmark spring (4000 N/m) to reach 80%. Diagnosis on the left corner (9 mm
+target): muscle node moves 3.5 mm, skin 1.2 mm (K 800 N/m); with K 20000 N/m,
+muscle 8.1 mm but skin still 2.5 mm. The skin over a small pulled patch is held
+by the surrounding still skin; binding the landmark to the whole volume
+(skin included) instead of the muscle changed skin motion by < 0.1 mm.
+Activating zygomaticus major with the same landmark targets moved the skin
+corner 1.2 -> 2.9 mm (activation 0.5) -> 4.0 mm (1.0). So a smile needs its
+muscle, as in FACS (AU 12 is defined by zygomaticus major) and as in the paper,
+whose objective includes muscle work (wM JM).
+
+### 20.2 Method: landmark targets + muscle activations
+
+Per pose, unknowns = landmark targets m (3 per landmark, on the muscle node)
+and activations a in [0, 1] of the Hill muscles of the region the pose moves
+(lower face for lip poses, corrugator/frontalis/orbicularis oculi for upper
+face), R and L tied for symmetric poses. Outer iteration (3 per pose):
+finite-difference Jacobian of the skin displacement at the landmark ids with
+respect to each activation (step 0.3, one simulation each); activation step by
+box-constrained ridge least squares (ridge = mean diagonal of J'J, so muscles
+are used only where they clearly help); landmark targets take the predicted
+remainder, capped at 2x the skin's total displacement (jaw carry + offset) + 1
+mm. Each evaluation: the app's simulator (full head, rigid scalp, skull and
+teeth, collisions, all 17 muscles), 0.33 s minimum-jerk ramp + 0.67 s hold at
+60 Hz. 38 distinct poses, 866 simulations, 19.5 min (Node, one core). Poses
+not in the table (edited visemes, photo targets) use per-landmark per-axis
+gains fitted over the table (clamped to [1, 2]).
+
+### 20.3 Result
+
+Fitter (skin pose vs simulated skin at the landmark ids, mean over 38 poses):
+
+| | mean error (mm) | mean of per-pose max error (mm) | skin follow |
+|---|---|---|---|
+| muscle targets = skin offsets | 1.42 | 5.35 | 0.23 |
+| fitted targets + activations | 0.87 | 3.55 | 0.57 |
+
+Benchmark of the 25 lab poses (bench/muscle-landmarks.ts, all generic muscles):
+
+| landmarks | driven error (mm) | skin follow | ms/frame |
+|---|---|---|---|
+| on the skin (before section 19) | 0.57 | 0.46 | 17.4 |
+| on the muscle, skin offsets | 0.59 | 0.20 | 17.9 |
+| on the muscle, fitted | 1.35 | 0.55 | 20.1 |
+
+The fitted poses move the skin further than the old skin landmarks did (0.55
+vs 0.46), with the muscles doing part of the work. "Driven error" rises
+because the targets are now 2x larger and the muscles pull against them.
+Typical activations: smile (AU 12) zygomaticus major 1.0; brow raise (AU 1+2)
+frontalis; pucker and O/U/W orbicularis oris 0.3-0.4.
+
+Limits (measured): the jaw-open poses (AA, A) improve least (mean error
+2.86 -> 1.88 mm, max 6.8 mm): the lower lip skin lags the rigid jaw carry that
+the old skin poses assumed, and AA's tiny 1 mm spread makes its follow ratio
+noisy (-0.85). The fit is valid for the default landmark stiffness (800 N/m) and
+spread; changing the sliders changes the response. Activations are fitted, not
+measured; calibrating against the lab Ziva model is still open.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -1087,6 +1160,7 @@ rig's skin locally.
 - Kartynnik, Ablavatski, Grishchenko, Grundmann. Real-time Facial Surface Geometry from Monocular Video on Mobile GPUs. CVPR Workshops, 2019.
 - Li, Ferguson, Schneider, Langlois, Zorin, Panozzo, Jiang, Kaufman. Incremental Potential Contact: Intersection- and Inversion-free, Large-Deformation Dynamics. ACM TOG 39(4), 2020.
 - Alghoul, Codner. Retaining ligaments of the face: review of anatomy and clinical applications. Aesthetic Surgery Journal 33(6), 2013.
+- Ekman, Friesen, Hager. Facial Action Coding System: The Manual. Research Nexus, 2002.
 - Ericson. Real-Time Collision Detection. Morgan Kaufmann, 2005.
 - Liu, Bouaziz, Kavan. Quasi-Newton Methods for Real-Time Simulation of Hyperelastic Materials. ACM TOG 36(3), 2017.
 - Macklin, Müller, Chentanez. XPBD: Position-Based Simulation of Compliant Constrained Dynamics. MIG 2016.

@@ -11,6 +11,7 @@ import { LAB_POSES, labPose, route, transition } from '../sim/labPoses';
 import { DEFAULT_VISEMES, makeTimeline, textToVisemes, timelineKeys, timelineLength, VISEME_PARAMS, visemePose, type TimelineItem, type Viseme } from '../sim/visemes';
 import type { FromWorker, ToWorker } from './sim.worker';
 import { initPhotoPanel } from './photoPanel';
+import { applyGains } from '../sim/muscleTargets';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const view = $('view');
@@ -518,7 +519,9 @@ $<HTMLSelectElement>('headMode').onchange = () => genericObj && send({ type: 'in
 initPhotoPanel(
   {
     rig: () => (rest ? { rest, jawPivot, mouthY } : undefined),
-    apply: (pose, solve, duration) => {
+    apply: (skinPose, solve, duration) => {
+      // the photo gives skin positions; landmarks drive the muscle, so scale (section 20)
+      const pose = applyGains(skinPose);
       target.jaw = pose.jaw;
       target.landmarks = pose.landmarks;
       jaw.value = String((pose.jaw * 180) / Math.PI);
@@ -641,7 +644,7 @@ function previewViseme(v: Viseme) {
   const p = visemePose(v, sideOf);
   target.jaw = p.jaw;
   target.landmarks = p.landmarks;
-  target.muscles = {};
+  target.muscles = { ...(p.muscles ?? {}) };
   jaw.value = String(v.jaw);
   setJawLabel();
   syncMuscleSliders();
@@ -779,7 +782,7 @@ $('labGo').onclick = () => {
   lastSent = structuredClone(final);
   target.jaw = final.jaw;
   target.landmarks = structuredClone(final.landmarks);
-  target.muscles = {};
+  target.muscles = structuredClone(final.muscles ?? {});
   jaw.value = String((final.jaw * 180) / Math.PI);
   setJawLabel();
   syncMuscleSliders();

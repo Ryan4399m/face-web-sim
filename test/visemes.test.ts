@@ -43,5 +43,5 @@ describe('phonemes and timeline', () => {
     const gA = gap();
     expect(gM).toBeLessThan(g0 - 2);
     expect(gA).toBeGreaterThan(g0 + 5);
-  });
+  }, 30000); // the fitted muscle targets (decision log 20) are larger, so the static solves take longer
 });

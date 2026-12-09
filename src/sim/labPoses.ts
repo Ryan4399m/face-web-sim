@@ -7,7 +7,8 @@
 // against the lab's recordings; the transition rules are copied from Table 2.
 
 import type { Pose } from './faceSim';
-import { visemePose, LIP_LANDMARKS, type Viseme } from './visemes';
+import { muscleTargets } from './muscleTargets';
+import { visemeSkinPose, LIP_LANDMARKS, type Viseme } from './visemes';
 
 type V3 = [number, number, number];
 /** displacement in mm per landmark id; x is mirrored by side automatically */
@@ -168,13 +169,18 @@ export function route(from: string, to: string): string[] {
   return [from, 'AU0', to];
 }
 
-/** Build the target pose of a lab pose. sideOf(id) = sign of the landmark's rest x. */
+/** Target pose of a lab pose for the muscle landmarks (fitted so the skin reaches labSkinPose; section 20). */
 export function labPose(p: LabPose, table: Viseme[], sideOf: (id: number) => number): Pose {
+  return muscleTargets(labSkinPose(p, table, sideOf));
+}
+
+/** Skin pose of a lab pose (where the skin at each landmark should go). sideOf(id) = sign of the landmark's rest x. */
+export function labSkinPose(p: LabPose, table: Viseme[], sideOf: (id: number) => number): Pose {
   const lm: Pose['landmarks'] = {};
   for (const id of LAB_LANDMARKS) lm[id] = [0, 0, 0];
   if (p.phoneme) {
     const v = table.find((r) => r.name === p.phoneme);
-    const vp = v ? visemePose(v, sideOf) : { jaw: 0, landmarks: {} };
+    const vp = v ? visemeSkinPose(v, sideOf) : { jaw: 0, landmarks: {} };
     for (const [id, d] of Object.entries(vp.landmarks)) lm[Number(id)] = [...d] as V3;
     return { jaw: vp.jaw, landmarks: lm, muscles: {} };
   }
@@ -192,7 +198,7 @@ export function labPose(p: LabPose, table: Viseme[], sideOf: (id: number) => num
   }
   if (part || funnel) {
     // reuse the viseme parametrisation for the lips: parting = negative closing
-    const vp = visemePose({ name: '', jaw: 0, spread: -funnel, protrude: funnel, close: -part, tuck: 0, kind: 'v' }, sideOf);
+    const vp = visemeSkinPose({ name: '', jaw: 0, spread: -funnel, protrude: funnel, close: -part, tuck: 0, kind: 'v' }, sideOf);
     for (const [id, d] of Object.entries(vp.landmarks)) {
       const t = lm[Number(id)];
       t[0] += d[0]; t[1] += d[1]; t[2] += d[2];
