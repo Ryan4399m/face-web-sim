@@ -15,10 +15,13 @@ type Offsets = Record<number, V3>;
 
 export const BROW_INNER = { R: 107, L: 336 };
 export const BROW_MID = { R: 105, L: 334 };
-export const BROW_OUTER = { R: 70, L: 300 };
+// on the frontalis (70/300, the brow tail, lies outside every muscle of the generic anatomy)
+export const BROW_OUTER = { R: 63, L: 293 };
 export const LID_UPPER = { R: 159, L: 386 };
 export const LID_LOWER = { R: 145, L: 374 };
-export const CHEEK = { R: 205, L: 425 };
+// orbital part of orbicularis oculi below the eye (cheek raiser, AU6); was 205/425 on
+// the zygomaticus, but landmarks stay on the lip, eye and forehead muscles (section 19)
+export const CHEEK = { R: 230, L: 450 };
 export const CORNER = { R: 61, L: 291 };
 
 /** Every landmark any lab pose uses (kept constant so transitions never refactor the solver matrix). */
@@ -48,8 +51,8 @@ interface AU {
 /** Single action units (FACS names; magnitudes are assumptions). */
 const AUS: Record<string, AU> = {
   AU6: { jaw: 0, lm: both({ cheek: [0, 4, 1], lidLower: [0, 1.5, 0], corner: [0.5, 1, 0] }) }, // cheek raiser
-  AU12: { jaw: 1, lm: both({ corner: [6, 6, -3], cheek: [1, 2, 0.5] }) }, // lip corner puller (smile)
-  AU12L: { jaw: 1, lm: side('L', { corner: [6, 6, -3], cheek: [1, 2, 0.5] }, PARTS) }, // left smile
+  AU12: { jaw: 1, lm: both({ corner: [6, 6, -3] }) }, // lip corner puller (smile)
+  AU12L: { jaw: 1, lm: side('L', { corner: [6, 6, -3] }, PARTS) }, // left smile
   AU22: { jaw: 2, lm: {}, funnel: 6 }, // lip funneler ("WUU", pucker)
   AU7: { jaw: 0, lm: both({ lidLower: [0, 2.5, 0], lidUpper: [0, -1, 0] }) }, // lid tightener
   AU25: { jaw: 4, lm: {}, part: 3 }, // lips part
@@ -59,7 +62,7 @@ const AUS: Record<string, AU> = {
   AU2L: { jaw: 0, lm: side('L', { browOuter: [0, 5, 0], browMid: [0, 2.5, 0] }, PARTS) },
   AU2R: { jaw: 0, lm: side('R', { browOuter: [0, 5, 0], browMid: [0, 2.5, 0] }, PARTS) },
   AU25ii: { jaw: 7, lm: {}, part: 6 }, // lips part, stronger ("ii" intensity)
-  AU12max: { jaw: 1, lm: both({ corner: [8, 8, -4], cheek: [1.5, 3, 0.5] }) },
+  AU12max: { jaw: 1, lm: both({ corner: [8, 8, -4] }) },
 };
 
 export interface LabPose {

@@ -2,8 +2,11 @@
 
 Browser-based, physically based facial soft-tissue simulator: a lightweight web
 counterpart to the lab's Maya + Ziva FEM pipeline. You set a target pose by
-dragging facial landmarks (and the jaw), and the solver moves the tissue from the
-neutral or previous pose to that target along a minimum-jerk transition.
+dragging landmarks (and the jaw), and the solver moves the tissue from the
+neutral or previous pose to that target along a minimum-jerk transition. As in
+the lab paper, the landmarks sit on the muscles (orbicularis oris, orbicularis
+oculi, frontalis), not on the skin: the muscles move and drag the skin with them
+(decision log 19).
 
 Everything runs client-side (TypeScript + three.js, solver in a Web Worker), so the
 `dist/` folder can be served from GitHub Pages or any static web server.

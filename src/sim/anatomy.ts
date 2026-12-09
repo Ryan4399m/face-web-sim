@@ -39,7 +39,7 @@ export const GENERIC_MUSCLES: MuscleDef[] = [
   { name: 'depressor labii inf.', side: 'pair', shape: { kind: 'line', from: [-1.9, -7.6], to: [-1.0, -5.6], radius: 0.45 }, sigma: SIGMA_MAX, layers: DEEP },
   { name: 'corrugator', side: 'pair', shape: { kind: 'line', from: [-0.7, 4.8], to: [-3.0, 5.4], radius: 0.5 }, sigma: SIGMA_MAX, layers: DEEP },
   { name: 'orbicularis oris', side: 'mid', shape: { kind: 'ring', center: [0, -4.27], radii: [2.5, 1.0], inner: 0.3, outer: 1.6 }, sigma: SIGMA_MAX, layers: DEEP, lab: true },
-  { name: 'orbicularis oculi', side: 'pair', shape: { kind: 'ring', center: [-3.15, 2.62], radii: [1.3, 0.9], inner: 1.0, outer: 2.1 }, sigma: SIGMA_MAX, layers: DEEP, lab: true },
+  { name: 'orbicularis oculi', side: 'pair', shape: { kind: 'ring', center: [-3.15, 2.62], radii: [1.3, 0.9], inner: 0.35, outer: 2.1 }, sigma: SIGMA_MAX, layers: DEEP, lab: true },
   { name: 'frontalis', side: 'pair', shape: { kind: 'sheet', xRange: [-5.5, -0.4], yRange: [5.5, 7.9], dir: [0, 1] }, sigma: SIGMA_MAX, layers: DEEP, lab: true },
 ];
 

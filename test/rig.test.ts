@@ -10,7 +10,7 @@ describe('rig file', () => {
   it('round-trips the generic rig and reproduces the same equilibrium', () => {
     // the rig file carries no collision surfaces yet, so compare without collisions
     const a = new FaceSim(obj, { h: Infinity, maxIters: 500, gradTol: 1e-7, collision: false });
-    const file = JSON.parse(JSON.stringify(exportRig(a.mesh, a.model.fiber, CONTROL_LANDMARKS)));
+    const file = JSON.parse(JSON.stringify(exportRig(a.mesh, a.model.fiber, CONTROL_LANDMARKS, (id) => a.landmarkNode(id))));
     const b = new FaceSim(loadRig(file), { h: Infinity, maxIters: 500, gradTol: 1e-7 });
     expect(b.mesh.nSurf).toBe(468);
     expect(b.muscleNames).toEqual(a.muscleNames);

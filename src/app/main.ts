@@ -98,10 +98,10 @@ function buildSkullMeshes(g: SkullGeometry) {
 const setSkullJaw = (a: number) => jawGroup.rotation.set(a, 0, 0);
 
 const handleGeo = new THREE.SphereGeometry(0.0028, 16, 12);
-const handleMat = new THREE.MeshStandardMaterial({ color: 0xf08a3c, emissive: 0x552200 });
-const activeMat = new THREE.MeshStandardMaterial({ color: 0xffd04a, emissive: 0x664400 });
+const handleMat = new THREE.MeshStandardMaterial({ color: 0xf08a3c, emissive: 0x552200, depthTest: false, transparent: true, opacity: 0.9 });
+const activeMat = new THREE.MeshStandardMaterial({ color: 0xffd04a, emissive: 0x664400, depthTest: false, transparent: true, opacity: 0.95 });
 const markerGeo = new THREE.SphereGeometry(0.0018, 12, 8);
-const markerMat = new THREE.MeshBasicMaterial({ color: 0x4fc3ff });
+const markerMat = new THREE.MeshBasicMaterial({ color: 0x4fc3ff, depthTest: false, transparent: true });
 const skinMat = new THREE.MeshStandardMaterial({ color: 0xe0b49a, vertexColors: false, roughness: 0.7, metalness: 0, side: THREE.FrontSide, flatShading: false });
 // inside of the head (seen through the mouth and eye openings): dark, drawn on back faces
 const innerMat = new THREE.MeshBasicMaterial({ color: 0x2a1616, side: THREE.BackSide });
@@ -126,8 +126,13 @@ function placeEyes(r: Float32Array) {
 }
 
 /** Kinematic carrier of a landmark (mirrors FaceSim.carrier): jaw-rotated below the mouth line. */
+/** simulation node a landmark id drives (on the muscle under the skin vertex) */
+let landmarkNode: Int32Array | undefined;
+const lmNode = (id: number) => landmarkNode?.[id] ?? id;
+
 function carrier(id: number, jaw: number): THREE.Vector3 {
-  const p = new THREE.Vector3(rest![id * 3], rest![id * 3 + 1], rest![id * 3 + 2]);
+  const v = lmNode(id);
+  const p = new THREE.Vector3(rest![v * 3], rest![v * 3 + 1], rest![v * 3 + 2]);
   if (p.y >= mouthY - 0.001 || jaw === 0) return p;
   const y = p.y - jawPivot[1], z = p.z - jawPivot[2];
   const c = Math.cos(jaw), s = Math.sin(jaw);
@@ -140,6 +145,7 @@ function refreshMarkers() {
   if (!rest || !$<HTMLInputElement>('showTargets').checked) return;
   for (const [id, d] of Object.entries(target.landmarks)) {
     const m = new THREE.Mesh(markerGeo, markerMat);
+    m.renderOrder = 10;
     m.position.copy(carrier(+id, target.jaw)).add(new THREE.Vector3(...d));
     markers.set(+id, m);
     scene.add(m);
@@ -207,11 +213,15 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     boneMesh = new THREE.Mesh(layerGeo(m.boneTris), boneMat);
     boneMesh.visible = $<HTMLInputElement>('showBone').checked;
     scene.add(boneMesh);
+    landmarkNode = m.landmarkNode;
     for (const l of m.controls) {
       const h = new THREE.Mesh(handleGeo, handleMat);
       h.userData.id = l.id;
       h.userData.name = l.name;
-      h.position.set(rest[l.id * 3], rest[l.id * 3 + 1], rest[l.id * 3 + 2]);
+      // handles sit on the muscle, under the skin: drawn on top so they stay visible
+      h.renderOrder = 10;
+      const v = lmNode(l.id);
+      h.position.set(rest[v * 3], rest[v * 3 + 1], rest[v * 3 + 2]);
       handles.set(l.id, h);
       scene.add(h);
     }
@@ -352,7 +362,7 @@ const PRESETS: Record<string, () => Pose> = {
   close: () => ({ jaw: 0, landmarks: {}, muscles: both('orbicularis oculi', 1) }),
   smile: () => ({
     jaw: (2 * Math.PI) / 180,
-    landmarks: Object.fromEntries([61, 291].map((id) => [id, [side(id) * 0.008, 0.007, -0.004]]).concat([205, 425].map((id) => [id, [side(id) * 0.002, 0.003, 0.001]]))),
+    landmarks: Object.fromEntries([61, 291].map((id) => [id, [side(id) * 0.008, 0.007, -0.004]])),
     muscles: {},
   }),
 };
@@ -550,7 +560,10 @@ function frame() {
       e.mesh.geometry.computeVertexNormals();
     }
     deformMs = performance.now() - td;
-    for (const [id, h] of handles) h.position.set(latest[id * 3], latest[id * 3 + 1], latest[id * 3 + 2]);
+    for (const [id, h] of handles) {
+      const v = lmNode(id);
+      h.position.set(latest[v * 3], latest[v * 3 + 1], latest[v * 3 + 2]);
+    }
     lastX = latest;
     latest = undefined;
   }
