@@ -850,7 +850,7 @@ on the BodyParts3D skull with the back fixed, and the condyle hinge.
 - The hinge is a pure rotation about the condyles. The real TMJ also slides
   forward on wide opening, which is not modelled.
 - No collision yet: lips can pass through the teeth when they move. Teeth-lip
-  contact is roadmap step 3 (collision).
+  contact is roadmap step 3 (collision). (Added in section 18.)
 - Scalp thickness is a uniform 6 mm; the temporalis muscle (thicker at the
   temples) is not modelled. There is no neck or ears.
 
@@ -860,6 +860,126 @@ on the BodyParts3D skull with the back fixed, and the condyle hinge.
    or barrier in the incremental potential).
 2. Swap in the lab's `skull`, `Jaw`, `TeethUp` and `TeethDown` shapes through
    the local rig file when the exporter is written (same four parts).
+
+## 18. Collisions: lips against lips, lip tissue against teeth and bone (Dec 9)
+
+John asked for collisions (Richard's roadmap step 3). Two contacts matter for
+speech: the upper and lower lip pressing together (M, B, P, W, pucker) and lip
+tissue against the teeth and alveolar bone (F/V tuck, jaw opening). Code:
+`src/sim/contact.ts`; solver changes in `src/sim/solvers.ts`; tests
+`test/contact.test.ts`; benchmark `npx tsx bench/collision.ts` (raw numbers in
+`bench/results/collision.md` and `.json`).
+
+### 18.1 Model (measured choices, see 18.3 for what failed)
+
+- **Penalty on the unsigned point-triangle distance.** For each contact node i
+  and every triangle j of the other surface within its threshold t:
+  E = Σ ½ k (t − dᵢⱼ)², dᵢⱼ = |xᵢ − cᵢⱼ| (c = closest point; Ericson,
+  Real-Time Collision Detection, 5.1.5). The gradient is exact by the envelope
+  theorem (∂d/∂xᵢ = u, ∂d/∂v = −b u, b = barycentrics); a finite-difference
+  test checks it. Each term is C¹, so the sum is C¹.
+  k = 2·10⁴ N/m per pair, t = 0.5 mm. **Assumption**: k and t are tuning values,
+  not measured tissue properties; with these the lips stop 0.37–0.5 mm apart.
+- **Thresholds below the rest distance.** t = min(0.5 mm, 0.8 × rest distance),
+  so the canonical neutral (lips parted ~5.5 mm at the midline, closer at the
+  corners) carries zero contact force (tested). Nodes within 2 mm of the mouth
+  corners are left out: the corner column belongs to both lips.
+- **Surfaces.** Each lip: the cut wall of the mouth slit through all layers, plus
+  vermilion skin and free deep-layer triangles within 10 mm of that lip's rim.
+  Upper-lip nodes are tested against the lower-lip surface and vice versa.
+  Bones: the BodyParts3D cranium + upper teeth (skull frame) and mandible +
+  lower teeth (jaw frame, rotated with the hinge), cut to a box around the
+  mouth; tested against every free tissue node near the mouth (576) that is
+  outside the bone at rest. 95 of them start inside (or on) the warped
+  cranium/upper teeth and 6 inside the mandible (the registration of section 17
+  is approximate, or the node touches the bone, d < 0.1 mm); an unsigned
+  penalty would hold an inside node inside, so they are excluded (a face-normal
+  and a ray-parity test must both call a node inside).
+- **Broad phase.** Uniform grids of triangles (2 mm cells), per-node distance
+  snapshots and a conservative bound (distance − own motion − surface motion,
+  jaw motion bounded by angle × lever arm) skip every node that cannot be within
+  t. Skipping is exact, not approximate.
+
+### 18.2 Solver integration
+
+- **Initial Hessian.** L-BFGS's H0 is the Laplacian factor of section 4. Contact
+  adds stiffness k on a few nodes; without it in H0, L-BFGS needs ~27 line-search
+  evaluations per frame (table below, 95 ms/frame). Adding k on the nodes in or
+  within 1 mm of contact by refactorising the Laplacian worked but cost a 12–25 ms
+  factorisation whenever the contact set changed (17 factorisations in 40 frames,
+  ~30 ms/frame on the face mask, development measurement). Final method: a
+  **Sherman–Morrison–Woodbury low-rank update** of the cached factor,
+  (A + k UUᵀ)⁻¹ = A⁻¹ − Z (I/k + UᵀZ)⁻¹ Zᵀ, Z = A⁻¹U, with columns of Z cached
+  per node (computed three per solve) and truncated below 10⁻³ of their peak.
+  A test checks it equals the refactorised matrix to 10⁻⁹ without truncation.
+  No refactorisation is ever needed for contact.
+- **Quasi-static solves** (Solve to target in static mode). The first steps of a
+  static solve are large enough to carry the lips straight through each other
+  (measured: gap −4.4 mm, after which the penalty holds them crossed). Two
+  additions: (1) a **step filter** (conservative advancement: scale the step so
+  no node can travel its current distance to any nearby triangle, the role CCD
+  plays in IPC, Li et al. 2020); (2) for L-BFGS, a **proximal-point
+  continuation**: implicit steps of pseudo-time 1/30 s at zero velocity until
+  a step moves < 0.05 mm, then a plain static polish. The proximal map's fixed
+  points are exactly the equilibria, so the answer is unchanged. In the app's
+  static mode (20 iterations per frame) every frame is one such step. Newton
+  needs only the filter.
+
+### 18.3 What was tried and failed (development measurements)
+
+| attempt | result |
+|---|---|
+| Point-pair springs between matching upper/lower rim nodes | lips slid past each other sideways: gap 13–14 −1.4 mm while every pair stayed apart |
+| Signed distance to the nearest triangle (normal side test) | energy jumps where the nearest triangle switches or at patch borders; finite-difference gradient grew as 1/h; line search failed and the solve stalled (0 accepted iterations) |
+| Unsigned distance to the **nearest** triangle only (min over triangles) | continuous energy, but gradient jumps at creases (equidistant triangles); quasi-static pucker stalled at max gradient 10⁻² N after 1,500 iterations; summing over all triangles within t brought it to 9·10⁻⁶ N in the same budget and convergence to 10⁻⁷ N |
+| Constant contact stiffness in H0 for every candidate node | no-contact solves slowed 55 → 740 iterations |
+| H0 stiffness on nodes within 1 mm of contact in quasi-static solves | gravity-only static solve 55 → 467 iterations (stiff entries on free nodes); static solves now use active contacts only |
+
+### 18.4 Measured (`npx tsx bench/collision.ts`)
+
+Dynamic, h = 1/60 s, 6 L-BFGS iterations per frame, 40 frames, neutral to pose
+over 0.4 s (minimum jerk). lipMin/boneMin = closest approach over the run;
+gap = inner-lip midpoints 13–14 (negative = crossed).
+
+| model, pose | ms/frame off → on | lipMin on (mm) | boneMin off → on (mm) | gap off → on (mm) |
+|---|---|---|---|---|
+| full head + teeth, pucker | 9.8 → 27.6 | 0.44 | 0.00 → 0.08 | **−5.50 → +0.49** |
+| full head + teeth, M | 8.5 → 19.3 | 0.70 | 0.00 → 0.09 | 1.34 → 1.37 |
+| full head + teeth, W | 9.7 → 18.6 | 0.67 | 0.00 → 0.09 | 2.06 → 2.08 |
+| full head + teeth, F (= V) | 8.8 → 20.5 | 0.69 | 0.00 → 0.09 | 5.48 → 5.48 |
+| full head + teeth, O | 9.9 → 18.7 | 0.65 | 0.01 → 0.02 | 5.48 → 5.48 |
+| full head + teeth, AA (jaw 12°) | 11.1 → 30.3 | 0.50 | 0.00 → 0.08 | 5.49 → 5.49 |
+| face mask, pucker | 12.2 → 19.6 | 0.37 | – | −5.51 → +0.18 |
+
+- With collisions off, 2–14 tissue nodes reach the teeth/bone surface (distance
+  < 0.05 mm) in every pose, and the pucker crosses the lips by 5.5 mm. With
+  collisions on, no node comes closer than 0.08 mm to bone except one node in O
+  (0.02 mm; its threshold is small because it starts 0.3 mm from the bone).
+- **Cost: 1.6–2.7× per frame** on the full head (1.6–1.9× on the face mask),
+  18–30 ms mean; worst frames 37–83 ms when many new nodes enter contact (Z
+  columns computed). Still within one 60 Hz frame budget on average for M, W,
+  F, O; pucker and AA run at ~35 fps in a single thread.
+- Initial-Hessian ablation (full head, pucker): contact in H0 off 94.8 ms/frame
+  with 27 line-search evaluations per frame; on 28.6 ms/frame, 0.1.
+- Quasi-static (face mask, gradient tolerance 10⁻⁷ N): gravity-only 55 → 109
+  iterations (continuation overhead); pucker off 89 iterations / 0.2 s with the
+  lips crossed by 5.3 mm; pucker on: L-BFGS 2,066 iterations / 11.8 s, Newton
+  131 iterations / 12.3 s, both with the lips 0.2 mm apart. Static solves with
+  lips in contact are 50× slower than without; the app's static mode spreads this
+  over frames (20 iterations each).
+- In F/V (tuck 4 mm), M, W and O the midline gap is unchanged: collisions act on
+  the few nodes (2–5) that would otherwise reach the teeth or bone, and on the
+  lips in the pucker. Larger tucks and wider jaw opening press more tissue onto
+  the teeth (AA: 3.8 line-search evaluations per frame).
+
+### 18.5 Limitations
+
+- Penalty contact, not a barrier: surfaces stop ~t apart and could still cross
+  with a step larger than the margin through a thin region (not seen in any run;
+  static solves use the step filter, dynamic frames rely on small steps).
+- No friction; no lip-tongue contact (no tongue); no self-contact inside one lip.
+- The mouth corners (2 mm) are excluded from lip-lip contact.
+- k and t are not calibrated against the lab's Ziva collision settings.
 
 ## References
 
@@ -873,6 +993,8 @@ on the BodyParts3D skull with the back fixed, and the condyle hinge.
 - Gast, Schroeder, Stomakhin, Jiang, Teran. Optimization Integrator for Large Time Steps. IEEE TVCG 21(10), 2015.
 - Kane, Marsden, Ortiz, West. Variational integrators and the Newmark algorithm for conservative and dissipative mechanical systems. IJNME 49, 2000.
 - Kartynnik, Ablavatski, Grishchenko, Grundmann. Real-time Facial Surface Geometry from Monocular Video on Mobile GPUs. CVPR Workshops, 2019.
+- Li, Ferguson, Schneider, Langlois, Zorin, Panozzo, Jiang, Kaufman. Incremental Potential Contact: Intersection- and Inversion-free, Large-Deformation Dynamics. ACM TOG 39(4), 2020.
+- Ericson. Real-Time Collision Detection. Morgan Kaufmann, 2005.
 - Liu, Bouaziz, Kavan. Quasi-Newton Methods for Real-Time Simulation of Hyperelastic Materials. ACM TOG 36(3), 2017.
 - Macklin, Müller, Chentanez. XPBD: Position-Based Simulation of Compliant Constrained Dynamics. MIG 2016.
 - Nocedal, Wright. Numerical Optimization, 2nd ed. Springer, 2006.

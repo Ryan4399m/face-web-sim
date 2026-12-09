@@ -1,6 +1,7 @@
 // High-level face simulator: tet mesh + bone/landmark attachments + time stepping.
 // Coordinates: metres, +y up, +z out of the face (MediaPipe canonical frame).
 
+import { buildContact, contactPreconditioner, DEFAULT_CONTACT, type Contact, type ContactOptions } from './contact';
 import { BONE_FREE, BONE_JAW, buildFaceMesh, DEFAULT_FACE_OPTIONS, type FaceMesh, type FaceMeshOptions } from './faceMesh';
 import { buildTetModel, DEFAULT_MATERIAL, snhParams, type Attachments, type Material, type StepState, type TetModel } from './model';
 import { buildFibers, LAB_MUSCLES, type MuscleDef } from './anatomy';
@@ -35,7 +36,20 @@ export interface FaceSimOptions {
   solver: 'newton' | 'lbfgs';
   maxIters: number;
   gradTol: number; // N
+  /**
+   * Lip collisions (contact.ts): lips against lips and against the teeth and
+   * alveolar bone (needs mesh.skull). false disables. Generic anatomy only.
+   */
+  collision: ContactOptions | false;
+  /**
+   * active contacts folded into the L-BFGS initial Hessian, as a multiple of
+   * collision.k (0 = none), by a low-rank (Woodbury) update of the cached factor
+   */
+  contactH0: number;
 }
+
+/** pseudo time step of the quasi-static proximal continuation with contact (s) */
+const PROX_H = 1 / 30;
 
 export const DEFAULT_SIM_OPTIONS: FaceSimOptions = {
   material: DEFAULT_MATERIAL,
@@ -54,6 +68,8 @@ export const DEFAULT_SIM_OPTIONS: FaceSimOptions = {
   solver: 'lbfgs',
   maxIters: 6,
   gradTol: 1e-5,
+  collision: DEFAULT_CONTACT,
+  contactH0: 1,
 };
 
 export interface Pose {
@@ -122,8 +138,16 @@ export class FaceSim {
     this.boneNodes = [];
     for (let i = 0; i < this.mesh.nNodes; i++) if (this.mesh.bone[i] !== BONE_FREE) this.boneNodes.push(i);
     this.markActiveTets();
+    if (this.opts.collision && typeof source === 'string') {
+      this.contact = buildContact(this.mesh, this.opts.mesh.skull, this.opts.collision);
+    }
     this.setPose(NEUTRAL);
   }
+
+  /** lip collision state (undefined when disabled) */
+  contact?: Contact;
+  /** switch collisions off at run time (the contact set stays built) */
+  collisionsEnabled = true;
 
   private skinAdj: { ptr: Uint32Array; idx: Uint32Array; len: Float64Array };
   private spreadCache = new Map<number, { node: number[]; w: number[] }>();
@@ -276,6 +300,7 @@ export class FaceSim {
         for (let c = 0; c < 3; c++) this.att.target[o + c] += slot.w[q] * d[c];
       });
     });
+    if (this.contact) this.contact.jaw = p.jaw;
     const fb = this.model.fiber;
     if (fb) {
       fb.act.fill(0);
@@ -310,7 +335,19 @@ export class FaceSim {
     const h = this.opts.h;
     const xt = new Float64Array(this.x.length);
     if (Number.isFinite(h)) for (let i = 0; i < xt.length; i++) xt[i] = this.x[i] + h * this.v[i];
-    return { h, xt, gravity: this.opts.gravity, att: this.att, fixed: this.opts.boneMode === 'hard' ? this.fixed : undefined };
+    const c = this.collisionsEnabled ? this.contact : undefined;
+    // dynamic frames: nodes within 1 mm of contact too (the set moves during the frame);
+    // quasi-static solves: only active contacts (refreshed every 10 iterations), since a
+    // stiff H0 entry on a free node slows its convergence (gravity sag: 55 -> 467 iterations)
+    const band = Number.isFinite(h) ? 0.001 : 0;
+    const pre = c && this.opts.contactH0 ? contactPreconditioner(c, this.x, this.opts.contactH0, band) : undefined;
+    return {
+      h, xt, gravity: this.opts.gravity, att: this.att, fixed: this.opts.boneMode === 'hard' ? this.fixed : undefined,
+      contact: c, contactPre: pre,
+      // long (quasi-static) solves refresh it every 10 iterations
+      contactStepFilter: !!c && !Number.isFinite(h),
+      contactPreAt: pre && !Number.isFinite(h) ? (x) => contactPreconditioner(c!, x, this.opts.contactH0, band) : undefined,
+    };
   }
 
   /** Advance one frame (backward Euler) or solve the quasi-static equilibrium. */
@@ -318,15 +355,45 @@ export class FaceSim {
     const st = this.stepState();
     const xPrev = this.x.slice();
     const o = { maxIters: this.opts.maxIters, gradTol: this.opts.gradTol };
-    const res =
+    const solve = (s: StepState, oo: typeof o) =>
       this.opts.solver === 'newton'
-        ? solveNewton(this.model, st, this.x, { ...o, project: false, precond: 'laplacian' }, this.cache)
-        : solveLbfgs(this.model, st, this.x, { ...o, history: 8, h0: 'mu2lam' }, this.cache);
+        ? solveNewton(this.model, s, this.x, { ...oo, project: false, precond: 'laplacian' }, this.cache)
+        : solveLbfgs(this.model, s, this.x, { ...oo, history: 8, h0: 'mu2lam' }, this.cache);
+    // (Newton needs no continuation: its steps are short enough once filtered)
+    const res = st.contact && !Number.isFinite(st.h) && this.opts.solver === 'lbfgs' ? this.quasiStaticWithContact(st, o, solve) : solve(st, o);
     if (Number.isFinite(this.opts.h)) for (let i = 0; i < this.x.length; i++) this.v[i] = (this.x[i] - xPrev[i]) / this.opts.h;
     else this.v.fill(0);
     this.time += Number.isFinite(this.opts.h) ? this.opts.h : 0;
     this.last = res;
     return res;
+  }
+
+  /**
+   * Quasi-static solve with contact, by proximal-point continuation: implicit steps of
+   * pseudo time PROX_H with zero velocity, each minimising E(x) + |x - x_k|^2_M / (2 h^2),
+   * until a step moves no node more than 0.05 mm; then a plain quasi-static solve from
+   * there (with the contact step filter) polishes to gradTol. The fixed points of the
+   * proximal map are exactly the equilibria, so the answer is unchanged; the mass term
+   * and the contact step filter keep lips from passing through each other in the large
+   * early steps. L-BFGS polishes slowly with contacts active (see decision log section
+   * 18); solver 'newton' (with the step filter, no continuation) converges in ~100 iterations. In the app's static mode
+   * (20 iterations per frame) every frame is one proximal step.
+   */
+  private quasiStaticWithContact(st: StepState, o: { maxIters: number; gradTol: number }, solve: (s: StepState, o: { maxIters: number; gradTol: number }) => SolveResult): SolveResult {
+    const t0 = performance.now();
+    let iters = 0;
+    for (let k = 0; k < 200 && iters < o.maxIters; k++) {
+      const xk = this.x.slice();
+      const c = this.contact!;
+      const sp: StepState = { ...st, h: PROX_H, xt: xk, contactPre: this.opts.contactH0 ? contactPreconditioner(c, xk, this.opts.contactH0, 0.001) : undefined, contactPreAt: undefined, contactStepFilter: true };
+      const r = solve(sp, { maxIters: Math.min(20, o.maxIters - iters), gradTol: o.gradTol });
+      iters += r.iters;
+      let mv = 0;
+      for (let i = 0; i < xk.length; i++) mv = Math.max(mv, Math.abs(this.x[i] - xk[i]));
+      if (mv < 5e-5) break;
+    }
+    const r = solve(st, { maxIters: Math.max(1, o.maxIters - iters), gradTol: o.gradTol });
+    return { ...r, iters: iters + r.iters, computeMs: performance.now() - t0 };
   }
 
   reset(): void {

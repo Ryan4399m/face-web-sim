@@ -9,6 +9,7 @@
 //            PD minimises its own quadratic-projective energy, NOT neo-Hookean; it is
 //            included because it is the most common fast alternative.
 
+import { contactStepBound } from './contact';
 import { addExternalGradient, defGrad, energy, externalDiag, externalEnergy, gradient, snhDPdF, snhPsi, type Pairs, type StepState, type TetModel } from './model';
 import { allElementHessians, diagBlocks, hessVec } from './hessian';
 import { EnvelopeLDL, nodeGraph, weightedLaplacian, type NodeGraph } from './linalg';
@@ -99,11 +100,19 @@ export class SolverCache {
     this.graph = nodeGraph(m, pairs);
   }
   /** Factor of  sum_e w_e V_e d_a.d_b + ext (+ pair springs)  (ext = M/h^2 + attachment k). */
+  /** number of factorisations done (for benchmarks) */
+  factorizations = 0;
   laplacian(key: string, w: Float64Array, ext: Float64Array, fixed?: Uint8Array): Factor {
     let f = this.factors.get(key);
     if (!f) {
       const val = weightedLaplacian(this.m, this.graph, w, ext, this.pairs);
       f = fixed && fixed.some((v) => v) ? new ReducedFactor(this.graph, val, fixed) : new EnvelopeLDL(this.graph, val);
+      this.factorizations++;
+      this.factors.set(key, f);
+      // contact active sets can create many keys: keep the 12 most recent factors
+      if (this.factors.size > 12) this.factors.delete(this.factors.keys().next().value!);
+    } else {
+      this.factors.delete(key); // move to most recent
       this.factors.set(key, f);
     }
     return f;
@@ -122,17 +131,124 @@ function extKey(st: StepState): string {
   return `${st.h}|${st.att.node.length}|${h}|f${nf}`;
 }
 
+// ------------------------------------------------- contact term of the initial Hessian
+/** Sparse column of A^{-1} (truncated, see WoodburyFactor). */
+interface Col { idx: Uint32Array; val: Float64Array }
+/** Columns A^{-1} e_i, cached per factor and node. */
+const contactColumns = new WeakMap<Factor, Map<number, Col>>();
+/** entries of a column below this fraction of its largest entry are dropped */
+export const WOODBURY_DROP = { tol: 1e-3 };
+
+/**
+ * Initial Hessian with the contact term: (A + k U U^T)^{-1} by the Sherman-Morrison-
+ * Woodbury identity, where A is the scalar Laplacian factor and U selects the nodes in
+ * or near contact (same k on x, y, z):
+ *   (A + k U U^T)^{-1} b = y - Z C^{-1} U^T y,  y = A^{-1} b,  Z = A^{-1} U,  C = I/k + U^T Z.
+ * Z columns are cached per node, so a changing contact set costs one solve per NEW node
+ * and an m x m Cholesky instead of a refactorisation of A. A^{-1} e_i decays fast away
+ * from node i (mass and attachment terms), so columns are truncated to entries above
+ * WOODBURY_DROP.tol of their peak; this is a preconditioner, so the truncation only
+ * changes the step, never the converged answer (decision log section 18).
+ */
+export class WoodburyFactor implements Factor {
+  private Z: Col[];
+  private L: Float64Array; // Cholesky of C (row-major m x m, lower)
+  private r: Float64Array;
+  constructor(readonly base: Factor, readonly nodes: Uint32Array, k: number, n: number) {
+    let cols = contactColumns.get(base);
+    if (!cols) contactColumns.set(base, (cols = new Map()));
+    const m = nodes.length;
+    // missing columns, three per solve (one unit vector in each of the x, y, z slots)
+    const missing = [...nodes].filter((i) => !cols!.has(i));
+    if (cols.size + missing.length > 4000) cols.clear(), missing.splice(0, missing.length, ...nodes);
+    const e = new Float64Array(n * 3), y = new Float64Array(n * 3);
+    for (let s0 = 0; s0 < missing.length; s0 += 3) {
+      e.fill(0);
+      const batch = missing.slice(s0, s0 + 3);
+      batch.forEach((i, q) => (e[i * 3 + q] = 1));
+      base.solve3(e, y);
+      batch.forEach((i, q) => {
+        let mx = 0;
+        for (let j = 0; j < n; j++) mx = Math.max(mx, Math.abs(y[j * 3 + q]));
+        const idx: number[] = [], val: number[] = [];
+        for (let j = 0; j < n; j++) if (Math.abs(y[j * 3 + q]) > WOODBURY_DROP.tol * mx) { idx.push(j); val.push(y[j * 3 + q]); }
+        cols!.set(i, { idx: Uint32Array.from(idx), val: Float64Array.from(val) });
+      });
+    }
+    this.Z = Array.from(nodes, (i) => cols!.get(i)!);
+    // C = I/k + U^T Z (symmetrised: the truncated columns are not exactly symmetric)
+    const L = new Float64Array(m * m), pos = new Map<number, number>();
+    nodes.forEach((v, a) => pos.set(v, a));
+    for (let b = 0; b < m; b++) {
+      const z = this.Z[b];
+      for (let q = 0; q < z.idx.length; q++) {
+        const a = pos.get(z.idx[q]);
+        if (a !== undefined) L[a * m + b] += 0.5 * z.val[q], L[b * m + a] += 0.5 * z.val[q];
+      }
+    }
+    for (let a = 0; a < m; a++) L[a * m + a] += 1 / k;
+    for (let j = 0; j < m; j++) {
+      let d = L[j * m + j];
+      for (let p = 0; p < j; p++) d -= L[j * m + p] ** 2;
+      d = Math.sqrt(Math.max(d, 1e-300));
+      L[j * m + j] = d;
+      for (let i = j + 1; i < m; i++) {
+        let v = L[i * m + j];
+        for (let p = 0; p < j; p++) v -= L[i * m + p] * L[j * m + p];
+        L[i * m + j] = v / d;
+      }
+    }
+    this.L = L;
+    this.r = new Float64Array(3 * m);
+  }
+  /** stored nonzeros of Z (benchmarks) */
+  get nnz(): number {
+    return this.Z.reduce((s, z) => s + z.idx.length, 0);
+  }
+  solve3(b: Float64Array, x: Float64Array): void {
+    this.base.solve3(b, x);
+    const m = this.nodes.length, L = this.L, r = this.r, Z = this.Z;
+    for (let c = 0; c < 3; c++) {
+      const o = c * m;
+      for (let a = 0; a < m; a++) r[o + a] = x[this.nodes[a] * 3 + c];
+      for (let a = 0; a < m; a++) { let v = r[o + a]; for (let p = 0; p < a; p++) v -= L[a * m + p] * r[o + p]; r[o + a] = v / L[a * m + a]; }
+      for (let a = m - 1; a >= 0; a--) { let v = r[o + a]; for (let p = a + 1; p < m; p++) v -= L[p * m + a] * r[o + p]; r[o + a] = v / L[a * m + a]; }
+    }
+    for (let a = 0; a < m; a++) {
+      const { idx, val } = Z[a], s0 = r[a], s1 = r[m + a], s2 = r[2 * m + a];
+      for (let q = 0; q < idx.length; q++) {
+        const p = idx[q] * 3, zj = val[q];
+        x[p] -= zj * s0; x[p + 1] -= zj * s1; x[p + 2] -= zj * s2;
+      }
+    }
+  }
+  get envelopeSize(): number {
+    return this.base.envelopeSize;
+  }
+}
+
+function withContact(base: Factor, st: StepState, n: number): Factor {
+  const pre = st.contactPre;
+  if (!pre || !pre.nodes.length) return base;
+  return new WoodburyFactor(base, pre.nodes, pre.k, n);
+}
+
 // ---------------------------------------------------------------- line search
+/** line-search counters (benchmarks only) */
+export const lineSearchStats = { calls: 0, evals: 0, fails: 0 };
 function armijo(m: TetModel, st: StepState, x: Float64Array, p: Float64Array, g: Float64Array, E0: number, xNew: Float64Array, alpha0 = 1): { alpha: number; E: number } {
   const slope = dot(g, p);
   let alpha = alpha0;
+  lineSearchStats.calls++;
   for (let k = 0; k < 30; k++) {
     for (let i = 0; i < x.length; i++) xNew[i] = x[i] + alpha * p[i];
     const E = energy(m, st, xNew);
+    lineSearchStats.evals++;
     if (E <= E0 + 1e-4 * alpha * slope || Math.abs(E - E0) < 1e-14 * Math.abs(E0)) return { alpha, E };
     alpha *= 0.5;
   }
   xNew.set(x);
+  lineSearchStats.fails++;
   return { alpha: 0, E: E0 };
 }
 
@@ -157,7 +273,7 @@ export function solveNewton(m: TetModel, st: StepState, x: Float64Array, o: Newt
     cache ??= new SolverCache(m);
     const w = new Float64Array(m.nt);
     for (let e = 0; e < m.nt; e++) w[e] = 2 * m.mu[e];
-    ldl = cache.laplacian('newton-pre|' + extKey(st), w, ext, st.fixed);
+    ldl = withContact(cache.laplacian('newton-pre|' + extKey(st), w, ext, st.fixed), st, m.n);
   }
   let E = gradient(m, st, x, g);
   let iters = 0, innerTotal = 0;
@@ -191,7 +307,7 @@ export function solveNewton(m: TetModel, st: StepState, x: Float64Array, o: Newt
     const stop = eta * gnorm;
     let k = 0;
     for (; k < (o.maxCG ?? 300); k++) {
-      hessVec(m, K, ext, q, Ap, st);
+      hessVec(m, K, ext, q, Ap, st, x);
       const qAq = dot(q, Ap);
       if (qAq <= 0) {
         if (k === 0) p.set(z); // steepest-descent (preconditioned) direction
@@ -208,6 +324,10 @@ export function solveNewton(m: TetModel, st: StepState, x: Float64Array, o: Newt
     }
     innerTotal += k;
     if (st.fixed) for (let i = 0; i < m.n; i++) if (st.fixed[i]) p[i * 3] = p[i * 3 + 1] = p[i * 3 + 2] = 0;
+    if (st.contact && st.contactStepFilter) {
+      const a = contactStepBound(st.contact, x, p);
+      if (a < 1) for (let i = 0; i < n3; i++) p[i] *= a;
+    }
     const ls = armijo(m, st, x, p, g, E, xNew);
     x.set(xNew);
     E = gradient(m, st, x, g);
@@ -236,7 +356,8 @@ export function solveLbfgs(m: TetModel, st: StepState, x: Float64Array, o: Lbfgs
   const ext = externalDiag(m, st);
   const w = new Float64Array(m.nt);
   for (let e = 0; e < m.nt; e++) w[e] = o.h0 === 'mu2' ? 2 * m.mu[e] : 2 * m.mu[e] + (m.lambda[e] - m.mu[e]);
-  const ldl = cache.laplacian(`lbfgs-${o.h0}|` + extKey(st), w, ext, st.fixed);
+  const base = cache.laplacian(`lbfgs-${o.h0}|` + extKey(st), w, ext, st.fixed);
+  let ldl = withContact(base, st, m.n);
   const S: Float64Array[] = [], Y: Float64Array[] = [], rho: number[] = [];
   const g = new Float64Array(n3), gNew = new Float64Array(n3), d = new Float64Array(n3), xNew = new Float64Array(n3);
   const alphaK = new Float64Array(o.history);
@@ -247,6 +368,16 @@ export function solveLbfgs(m: TetModel, st: StepState, x: Float64Array, o: Lbfgs
   t += now() - t0;
   while (!converged && iters < o.maxIters && !(o.timeBudgetMs && t > o.timeBudgetMs)) {
     t0 = now();
+    if (st.contactPreAt && iters > 0 && iters % 10 === 0) {
+      // long solves (quasi-static): every 10 iterations re-pick the contact set of H0
+      // (a cheap low-rank update of the same factor) and restart the history if it changed
+      const pre = st.contactPreAt(x);
+      if (pre.key !== st.contactPre?.key) {
+        st.contactPre = pre;
+        ldl = withContact(base, st, m.n);
+        S.length = 0; Y.length = 0; rho.length = 0;
+      }
+    }
     // two-loop recursion
     for (let i = 0; i < n3; i++) d[i] = -g[i];
     for (let k = S.length - 1; k >= 0; k--) {
@@ -267,6 +398,10 @@ export function solveLbfgs(m: TetModel, st: StepState, x: Float64Array, o: Lbfgs
       ldl.solve3(d, d);
     }
     if (st.fixed) for (let i = 0; i < m.n; i++) if (st.fixed[i]) d[i * 3] = d[i * 3 + 1] = d[i * 3 + 2] = 0;
+    if (st.contact && st.contactStepFilter) {
+      const a = contactStepBound(st.contact, x, d);
+      if (a < 1) for (let i = 0; i < n3; i++) d[i] *= a;
+    }
     // Full step first, evaluating energy and gradient together (L-BFGS with this H0
     // accepts alpha = 1 almost always, so the separate energy-only trial is skipped);
     // fall back to backtracking only if the full step fails the Armijo test.

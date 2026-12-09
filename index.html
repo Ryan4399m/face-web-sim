@@ -11,7 +11,7 @@
     <div id="app">
       <aside id="panel">
         <h1>Face FEM simulator</h1>
-        <p class="sub">Stable neo-Hookean tissue and skin, Hill-type muscles, gravity, skull and jaw. Set a target with muscle activations, jaw angle or by dragging the orange landmarks, then press <b>Solve to target</b>.</p>
+        <p class="sub">Stable neo-Hookean tissue and skin, Hill-type muscles, gravity, skull and jaw, lip and teeth collisions. Set a target with muscle activations, jaw angle or by dragging the orange landmarks, then press <b>Solve to target</b>.</p>
 
         <section>
           <h2>Target pose</h2>
@@ -136,6 +136,7 @@
             <input id="spread" type="range" min="0" max="10" step="0.5" value="4" />
           </label>
           <label class="check"><input id="gravity" type="checkbox" checked /> Gravity (9.81 m/s², −y)</label>
+          <label class="check" title="Lips against lips, and lip tissue against the teeth and bone (penalty contact, 0.5 mm margin). Costs about 1.5-2.5x per frame while lips touch."><input id="collisions" type="checkbox" checked /> Lip and teeth collisions</label>
           <label class="check"><input id="showTargets" type="checkbox" checked /> Show target markers</label>
           <label class="check"><input id="wire" type="checkbox" /> Wireframe</label>
         </section>

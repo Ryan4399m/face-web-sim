@@ -1,3 +1,4 @@
+import { contactHessVec } from './contact';
 import { addFiberDPdF, defGrad, snhDPdF, tetAt, tetCount, type Pairs, type StepState, type TetModel } from './model';
 import { projectPSD } from './math3';
 
@@ -49,17 +50,19 @@ export function allElementHessians(m: TetModel, x: ArrayLike<number>, K: Float64
  * With st.fixed, the rows and columns of fixed nodes are replaced by the identity
  * (the Hessian of the problem with those nodes eliminated).
  */
-export function hessVec(m: TetModel, K: Float64Array, ext: Float64Array, v: Float64Array, y: Float64Array, st?: Pick<StepState, 'fixed' | 'pairs'>): void {
+export function hessVec(m: TetModel, K: Float64Array, ext: Float64Array, v: Float64Array, y: Float64Array, st?: Pick<StepState, 'fixed' | 'pairs' | 'contact'>, x?: ArrayLike<number>): void {
   const fx = st?.fixed;
   if (fx) {
     const vin = v;
     v = vin.slice();
     for (let i = 0; i < m.n; i++) if (fx[i]) v[i * 3] = v[i * 3 + 1] = v[i * 3 + 2] = 0;
     hessVecCore(m, K, ext, v, y, st?.pairs);
+    if (st?.contact && x) contactHessVec(st.contact, x, v, y);
     for (let i = 0; i < m.n; i++) if (fx[i]) { y[i * 3] = vin[i * 3]; y[i * 3 + 1] = vin[i * 3 + 1]; y[i * 3 + 2] = vin[i * 3 + 2]; }
     return;
   }
   hessVecCore(m, K, ext, v, y, st?.pairs);
+  if (st?.contact && x) contactHessVec(st.contact, x, v, y);
 }
 
 function hessVecCore(m: TetModel, K: Float64Array, ext: Float64Array, v: Float64Array, y: Float64Array, pairs?: Pairs): void {

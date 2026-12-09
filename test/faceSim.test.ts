@@ -14,8 +14,9 @@ describe('FaceSim', () => {
 
   it('L-BFGS and Newton reach the same quasi-static equilibrium for a target pose', () => {
     const pose = { jaw: 0.15, landmarks: { 61: [-0.006, 0.006, -0.003], 291: [0.006, 0.006, -0.003] } as Record<number, [number, number, number]> };
-    const a = new FaceSim(obj, { h: Infinity, solver: 'lbfgs', maxIters: 400, gradTol: 1e-7 });
-    const b = new FaceSim(obj, { h: Infinity, solver: 'newton', maxIters: 60, gradTol: 1e-7 });
+    // solver agreement without contact (with contact: test/contact.test.ts)
+    const a = new FaceSim(obj, { h: Infinity, solver: 'lbfgs', maxIters: 400, gradTol: 1e-7, collision: false });
+    const b = new FaceSim(obj, { h: Infinity, solver: 'newton', maxIters: 60, gradTol: 1e-7, collision: false });
     a.setPose(pose); b.setPose(pose);
     expect(a.step().converged).toBe(true);
     expect(b.step().converged).toBe(true);
@@ -42,10 +43,11 @@ describe('FaceSim', () => {
 describe('bones as hard constraints (default)', () => {
   it('keeps bone nodes exactly on the (rotated) bone and matches stiff penalty springs', () => {
     const pose = { jaw: 0.12, landmarks: {}, muscles: { 'orbicularis oris': 0.8, 'frontalis R': 0.7, 'frontalis L': 0.7 } };
-    const hard = new FaceSim(obj, { h: Infinity, maxIters: 2000, gradTol: 1e-8 });
+    // bone handling only: collisions off (the lips press together under orbicularis oris)
+    const hard = new FaceSim(obj, { h: Infinity, maxIters: 2000, gradTol: 1e-8, collision: false });
     hard.setPose(pose);
     expect(hard.step().converged).toBe(true);
-    const stiff = new FaceSim(obj, { h: Infinity, maxIters: 4000, gradTol: 1e-8, boneMode: 'penalty', boneK: 2e6 });
+    const stiff = new FaceSim(obj, { h: Infinity, maxIters: 4000, gradTol: 1e-8, boneMode: 'penalty', boneK: 2e6, collision: false });
     stiff.setPose(pose);
     stiff.step();
     const tmp = new Float64Array(3);

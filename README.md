@@ -14,7 +14,7 @@ Everything runs client-side (TypeScript + three.js, solver in a Web Worker), so 
 |---|---|
 | 1. Gravity | done: body force ρg on a lumped-mass FEM mesh |
 | 2. Strain energy from a material model | done: stable neo-Hookean (Smith et al. 2018) on 7,668 linear tets |
-| 3. Collision | not yet (lips can interpenetrate) |
+| 3. Collision | lips against lips and lip tissue against the teeth and bone (penalty contact, 0.5 mm margin; 1.6-2.7x per-frame cost while lips touch; toggle in Physics). Decision log section 18 |
 | 4. Muscles and bones | full head (generated cranium around the face) on a skull with the jaw hinge (TMJ) as the only moving bone, as hard constraints; Hill-type muscles: the full generic set is simulated (the lab rig also has every muscle and separate bones); controls are shown by default for the muscles the lab drives with landmarks (frontalis, orbicularis oculi, orbicularis oris), the other 12 on request; separate skin layer; smooth skin and muscle meshes embedded in the simulation for rendering |
 
 Each frame minimises the backward-Euler incremental potential (inertia + elastic
