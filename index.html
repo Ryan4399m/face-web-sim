@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Face soft-tissue simulator (FEM)</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="./src/app/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <aside id="panel">
+        <h1>Face FEM simulator</h1>
+        <p class="sub">Stable neo-Hookean tissue, gravity, bone attachments. Drag the orange landmarks to set a target pose, then press <b>Solve to target</b>.</p>
+
+        <section>
+          <h2>Target pose</h2>
+          <label>Jaw opening <span id="jawVal">0.0°</span>
+            <input id="jaw" type="range" min="0" max="20" step="0.5" value="0" />
+          </label>
+          <label>Preset
+            <select id="preset">
+              <option value="">(custom)</option>
+              <option value="neutral">Neutral</option>
+              <option value="smile">Smile</option>
+              <option value="open">Open mouth</option>
+              <option value="pucker">Pucker</option>
+              <option value="browraise">Brow raise</option>
+            </select>
+          </label>
+          <label>Transition time <span id="durVal">0.40 s</span>
+            <input id="dur" type="range" min="0" max="1.5" step="0.05" value="0.4" />
+          </label>
+          <div class="row">
+            <button id="go" class="primary">Solve to target</button>
+            <button id="clear">Clear targets</button>
+          </div>
+          <div class="row">
+            <button id="reset">Reset to neutral</button>
+            <button id="pause">Pause</button>
+          </div>
+          <p class="hint">Drag an orange landmark to move its target in the screen plane (blue = target). Drag empty space to orbit, scroll to zoom. Right-click a landmark to release it.</p>
+        </section>
+
+        <section>
+          <h2>Physics</h2>
+          <label>Mode
+            <select id="mode">
+              <option value="dynamic">Dynamic (backward Euler, 60 Hz)</option>
+              <option value="static">Quasi-static per frame (Ziva-like)</option>
+            </select>
+          </label>
+          <label>Young's modulus <span id="EVal">15 kPa</span>
+            <input id="E" type="range" min="3" max="60" step="1" value="15" />
+          </label>
+          <label>Poisson ratio <span id="nuVal">0.45</span>
+            <input id="nu" type="range" min="0.30" max="0.49" step="0.01" value="0.45" />
+          </label>
+          <label>Landmark stiffness <span id="kVal">800 N/m</span>
+            <input id="k" type="range" min="50" max="3000" step="50" value="800" />
+          </label>
+          <label class="check"><input id="gravity" type="checkbox" checked /> Gravity (9.81 m/s², −y)</label>
+          <label class="check"><input id="showTargets" type="checkbox" checked /> Show target markers</label>
+          <label class="check"><input id="wire" type="checkbox" /> Wireframe</label>
+        </section>
+
+        <section>
+          <h2>Solver</h2>
+          <pre id="stats">loading…</pre>
+        </section>
+        <footer>Mesh topology: MediaPipe canonical face (Apache-2.0). See README for methods and limits.</footer>
+      </aside>
+      <main id="view"></main>
+    </div>
+    <script type="module" src="./src/app/main.ts"></script>
+  </body>
+</html>

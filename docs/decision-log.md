@@ -1,0 +1,205 @@
+# Decision log: solver choice for the browser face simulator
+
+Record of every comparison made while choosing the approach, with setup and raw
+numbers, for the project report. Raw data: `bench/results/latest.json`;
+reproduce with `npm run bench` (about 10 minutes).
+
+Status labels: **measured** = produced by code in this repo; **assumption** = a
+modelling choice not yet calibrated; **not verified** = taken from a secondary
+source and not checked.
+
+## 1. Problem being solved
+
+The lab pipeline (Maya + Ziva, paper "Beneath the Skin") drives a soft-tissue FEM
+model by moving sparse landmarks and a rotational jaw joint toward an
+artist-defined target pose; Ziva then solves the tissue. The web version must:
+
+- go from the neutral or previous pose to a user-set target (landmarks + jaw),
+- be physically based in Richard's roadmap order: gravity, strain energy from a
+  material model (not ad-hoc constraints), collision, then muscles and bones,
+- run interactively in a browser and be hostable as static files.
+
+## 2. Formulation (common to every candidate)
+
+Every solver minimises the same **incremental potential** (one backward-Euler
+step written as an optimisation problem; Kane et al. 2000, Gast et al. 2015):
+
+E(x) = Σᵢ mᵢ/(2h²)‖xᵢ − x̃ᵢ‖² + Σₑ Vₑ Ψ(Fₑ) − Σᵢ mᵢ g·xᵢ + Σₐ kₐ/2 ‖xₐ − tₐ‖²
+
+- Ψ: **stable neo-Hookean** (Smith, de Goes & Kim 2018), with Lamé parameters
+  remapped so small-strain behaviour matches linear elasticity (their Sec. 3.4).
+  Chosen over classic neo-Hookean because it has no log(J) term, so it stays
+  finite under element inversion, which matters for interactive dragging.
+- Inertia: lumped mass, ρ = 1050 kg/m³ (**assumption**), h = 1/60 s.
+  With h → ∞ the minimiser is the quasi-static equilibrium, which is what a
+  per-frame Ziva static solve computes.
+- Gravity: 9.81 m/s² along −y (upright head).
+- Bone and landmark targets: soft zero-length springs (like Ziva attachments).
+  Bone k = 2000 N/m per node, landmark k = 800 N/m (**assumption**, user adjustable).
+- Material: E = 15 kPa, ν = 0.45 (**assumption**, placeholder until calibrated
+  against the lab's Ziva material settings).
+
+Mesh (**measured**): MediaPipe canonical face surface (468 vertices, Apache-2.0;
+Kartynnik et al. 2019), mouth slit and eye openings cut, extruded 12 mm inward
+(5 mm on the nasal dorsum, tapered to 6 mm at the inner lip rim) in 3 prism
+layers, each prism split into 3 tets with a conforming diagonal rule:
+**1,872 nodes, 7,668 tets**. Skin node ids equal MediaPipe landmark ids, so sim
+output is directly comparable to facemotion measurements. Deep layer attached to
+skull, or to the mandible (rigid rotation about an assumed TMJ axis) below the
+mouth line; lips and peri-oral region free.
+
+## 3. Verification of the shared model (measured, `npm test`)
+
+| test | result |
+|---|---|
+| Ψ(I)=0, P(I)=0 | pass |
+| Ψ(RF)=Ψ(F) (frame indifference) | pass |
+| P and ∂P/∂F vs central finite differences | rel. err < 1e-6 / 1e-5 |
+| Small-strain E and ν recovered from Ψ (3 materials) | E within 0.1 %, ν within 0.002 |
+| Global gradient and Hessian-vector product vs finite differences on the face mesh | rel. err < 1e-5 |
+| Envelope LDLᵀ solve | max error < 1e-8 |
+| Hanging column, 0.1 m, E = 150 kPa, ν = 0: tip displacement vs ρgL²/(2E) = 0.34335 mm | 0.343353 mm, error 0.001 % (test threshold 0.5 %) |
+| Face mesh: 4 boundary loops (rim 36, mouth 20, eyes 16+16), all tets positive, adult dimensions | pass |
+
+## 4. Candidates
+
+| id | method | energy minimised | why considered |
+|---|---|---|---|
+| newton-lap | Newton, truncated PCG, Laplacian-Cholesky preconditioner, Armijo line search (Nocedal & Wright 2006) | stable NH | gold standard, quadratic convergence |
+| newton-jacobi | same, 3×3 block-Jacobi preconditioner | stable NH | GPU-friendly preconditioner |
+| newton-proj-lap | same, per-element 9×9 eigenvalue projection of ∂P/∂F (Teran et al. 2005) | stable NH | robustness to indefiniteness |
+| lbfgs-8-mu2lam | L-BFGS (history 8), initial Hessian = constant Laplacian weighted by (2μ+λ), prefactored once (Liu, Bouaziz & Kavan 2017) | stable NH | designed for real-time hyperelasticity |
+| lbfgs-8-mu2 | same, weight 2μ | stable NH | sensitivity of the initial Hessian |
+| vbd | Vertex Block Descent: Gauss–Seidel 3×3 Newton per vertex (Chen et al. 2024) | stable NH | recent SOTA, GPU-parallel |
+| pd | Projective Dynamics, ARAP + volume constraints, prefactored global solve (Bouaziz et al. 2014) | its own quadratic-projective energy (not NH) | common fast alternative |
+
+XPBD (Macklin, Müller & Chentanez 2016) was **not** benchmarked: it was used in
+the previous Ideavibes demo, it does not minimise a material-model strain energy
+(Richard's step 2), and it is reported to be covered by an NVIDIA patent
+(**not verified**: no patent number checked).
+
+## 5. Benchmark setup (measured)
+
+- Node v22.23.5 on a 4-core cloud container, single thread, Float64. Times are
+  solver compute only; error evaluation is excluded. The constant matrix
+  factorisation is warmed first and reported separately (one-off, ~56 ms).
+- **S1 quasi-static**: 5 random target poses (seeds 11, 23, 37, 51, 89; each
+  picks ~35 % of the 20 control landmarks, offsets uniform in ±8 mm (x, y) and
+  ±4 mm (z), jaw 0–0.25 rad), solved from rest with h = ∞. Reference: projected
+  Newton to ‖∇E‖∞ < 1e-9 N. Metric: compute time until the RMS skin-vertex
+  error vs the reference drops below 0.1 mm and 0.01 mm (4 s budget).
+- **S2 dynamic**: jaw 0.2 rad + smile/lip targets over a 0.3 s min-jerk
+  transition (Flash & Hogan 1985), 24 frames at 60 Hz, fixed iteration budget per
+  frame. Reference: converged Newton each frame. Metric: ms/frame vs RMS and max
+  skin error over the trajectory.
+
+## 6. Results (measured)
+
+2026-12-09T00:31:05.930Z, Node v22.23.5, 1872 nodes / 7668 tets, one-off envelope Cholesky factor 56 ms.
+
+## S1 quasi-static, 5 random target poses (median compute ms to reach skin RMS error)
+
+| method | < 0.1 mm | < 0.01 mm | worst final RMS (mm) |
+|---|---|---|---|
+| newton-lap | 209 | 296 | 0.0000 |
+| newton-jacobi | 558 | 796 | 0.0000 |
+| newton-proj-lap | not reached | not reached | 0.3266 |
+| lbfgs-8-mu2lam | 70 | 113 | 0.0000 |
+| lbfgs-8-mu2 | 93 | 192 | 0.0000 |
+| vbd | not reached | not reached | 0.6523 |
+| pd (not NH) | not reached | not reached | 1.2289 |
+
+## S2 dynamic 60 Hz, 0.3 s min-jerk transition (24 frames)
+
+| method | iters/frame | ms/frame | RMS err (mm) | max err (mm) |
+|---|---|---|---|---|
+| newton-lap | 1 | 34.5 | 0.7950 | 12.3486 |
+| newton-lap | 2 | 79.1 | 0.1384 | 1.2842 |
+| newton-lap | 3 | 135.4 | 0.0838 | 0.7246 |
+| newton-lap | 5 | 190.0 | 0.0076 | 0.0957 |
+| newton-jacobi | 1 | 25.6 | 2.2974 | 16.0254 |
+| newton-jacobi | 2 | 126.7 | 1.2611 | 11.3532 |
+| newton-jacobi | 3 | 145.6 | 0.7775 | 7.5746 |
+| newton-jacobi | 5 | 203.6 | 0.1441 | 1.7483 |
+| newton-proj-lap | 1 | 181.8 | 0.3197 | 3.6100 |
+| newton-proj-lap | 2 | 316.1 | 0.1405 | 1.3244 |
+| newton-proj-lap | 3 | 527.8 | 0.0812 | 0.6462 |
+| lbfgs-8-mu2lam | 3 | 12.7 | 0.1846 | 1.3386 |
+| lbfgs-8-mu2lam | 5 | 21.5 | 0.0834 | 0.7741 |
+| lbfgs-8-mu2lam | 10 | 43.9 | 0.0152 | 0.1354 |
+| lbfgs-8-mu2lam | 20 | 84.6 | 0.0015 | 0.0162 |
+| lbfgs-8-mu2 | 3 | 15.3 | 0.4218 | 7.3397 |
+| lbfgs-8-mu2 | 5 | 24.6 | 0.0729 | 1.4741 |
+| lbfgs-8-mu2 | 10 | 66.2 | 0.0104 | 0.0946 |
+| lbfgs-8-mu2 | 20 | 122.4 | 0.0023 | 0.0290 |
+| vbd | 5 | 82.4 | 2.0647 | 12.4788 |
+| vbd | 10 | 158.7 | 1.4168 | 9.0750 |
+| vbd | 20 | 350.0 | 0.8705 | 6.0226 |
+| vbd | 40 | 725.8 | 0.4717 | 3.4572 |
+| pd (not NH) | 5 | 61.7 | 0.5149 | 4.9411 |
+| pd (not NH) | 10 | 130.2 | 0.5255 | 5.6916 |
+| pd (not NH) | 20 | 258.9 | 0.5907 | 10.1080 |
+| pd (not NH) | 40 | 484.0 | 0.7267 | 17.9490 |
+
+
+## 7. Decision
+
+**L-BFGS with the (2μ+λ)-weighted Laplacian initial Hessian** (Liu et al. 2017).
+
+- S1: fastest to both accuracy levels (median 70 ms to 0.1 mm, 113 ms to
+  0.01 mm), 3× faster than the best Newton variant and converges to the same
+  neo-Hookean solution (final RMS 0.0000 mm).
+- S2: best accuracy per millisecond at every budget. 5 iterations/frame gives
+  0.08 mm RMS (0.77 mm max) at 21.5 ms/frame; Newton needs 135 ms/frame for the
+  same accuracy.
+- It minimises the actual material energy (Richard's step 2), unlike PD.
+- Only one sparse factorisation (refactored only when the attachment set
+  changes, ~56 ms), and all per-iteration work is element-local, so it moves to
+  WebAssembly or WebGPU later without changing the method.
+- (2μ+λ) beat 2μ at small budgets (0.18 vs 0.42 mm RMS at 3 iterations).
+
+Why not the others:
+
+- **Newton** variants: accurate but 3–10× slower per unit of accuracy here; kept
+  in the code as the reference solver.
+- **Projected Newton**: the 9×9 eigen-projection per element made each iteration
+  ~5× slower; it did not reach 0.1 mm within the 4 s budget in S1.
+- **VBD**: slowest in this serial CPU setting (0.47 mm RMS at 726 ms/frame).
+  Caveat: VBD is designed for massively parallel GPU execution with graph
+  colouring and acceleration, neither of which is used here, so this result does
+  not transfer to a WebGPU implementation.
+- **PD**: fast per iteration, but it converges to a different (ARAP + volume)
+  energy: error vs neo-Hookean plateaus at 0.5–1.2 mm RMS and grows with more
+  iterations (up to 18 mm max error at the lips), so it fails the "strain energy
+  from a material model" requirement.
+
+In the browser (Chrome, same container, software WebGL), the app runs the
+chosen solver at 6 iterations/frame in a Web Worker: median 23–27 ms per 60 Hz
+frame across the four presets, i.e. ~40 simulated frames per second on this
+CPU (**measured**, Playwright).
+
+## 8. Known limitations and threats to validity
+
+- One machine, one mesh resolution, CPU only. Rankings could change with a GPU
+  (VBD, Jacobi-PCG) or a much finer mesh (factorisation cost grows).
+- Material constants, tissue thickness, bone masks and TMJ pivot are
+  assumptions, not calibrated to the lab model or to measurements.
+- The canonical MediaPipe neutral has lips ~5.8 mm apart; no collision yet, so
+  lips can interpenetrate (roadmap step 3).
+- A few sliver tets at the mouth corners (min quality 0.003); a proper
+  tetrahedral mesher would remove them.
+- No muscles yet (roadmap step 4): targets are reached by landmark springs only.
+
+## References
+
+- Bouaziz, Martin, Liu, Kavan, Pauly. Projective Dynamics: Fusing Constraint Projections for Fast Simulation. ACM TOG 33(4), 2014.
+- Chen, Liu, Yang, Yuksel. Vertex Block Descent. ACM TOG 43(4), 2024.
+- Flash, Hogan. The coordination of arm movements: an experimentally confirmed mathematical model. J. Neuroscience 5(7), 1985.
+- Gast, Schroeder, Stomakhin, Jiang, Teran. Optimization Integrator for Large Time Steps. IEEE TVCG 21(10), 2015.
+- Kane, Marsden, Ortiz, West. Variational integrators and the Newmark algorithm for conservative and dissipative mechanical systems. IJNME 49, 2000.
+- Kartynnik, Ablavatski, Grishchenko, Grundmann. Real-time Facial Surface Geometry from Monocular Video on Mobile GPUs. CVPR Workshops, 2019.
+- Liu, Bouaziz, Kavan. Quasi-Newton Methods for Real-Time Simulation of Hyperelastic Materials. ACM TOG 36(3), 2017.
+- Macklin, Müller, Chentanez. XPBD: Position-Based Simulation of Compliant Constrained Dynamics. MIG 2016.
+- Nocedal, Wright. Numerical Optimization, 2nd ed. Springer, 2006.
+- Smith, de Goes, Kim. Stable Neo-Hookean Flesh Simulation. ACM TOG 37(2), 2018.
+- Teran, Sifakis, Irving, Fedkiw. Robust Quasistatic Finite Elements and Flesh Simulation. SCA 2005.

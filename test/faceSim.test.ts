@@ -1,0 +1,40 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { FaceSim, minJerk } from '../src/sim/faceSim';
+
+const obj = readFileSync(new URL('../public/data/canonical_face_model.obj', import.meta.url), 'utf8');
+
+describe('FaceSim', () => {
+  it('minimum-jerk profile has the textbook values', () => {
+    expect(minJerk(0)).toBe(0);
+    expect(minJerk(1)).toBe(1);
+    expect(minJerk(0.5)).toBeCloseTo(0.5, 12);
+    expect(minJerk(0.25)).toBeCloseTo(0.103515625, 12); // 10u^3 - 15u^4 + 6u^5
+  });
+
+  it('L-BFGS and Newton reach the same quasi-static equilibrium for a target pose', () => {
+    const pose = { jaw: 0.15, landmarks: { 61: [-0.006, 0.006, -0.003], 291: [0.006, 0.006, -0.003] } as Record<number, [number, number, number]> };
+    const a = new FaceSim(obj, { h: Infinity, solver: 'lbfgs', maxIters: 400, gradTol: 1e-7 });
+    const b = new FaceSim(obj, { h: Infinity, solver: 'newton', maxIters: 60, gradTol: 1e-7 });
+    a.setPose(pose); b.setPose(pose);
+    expect(a.step().converged).toBe(true);
+    expect(b.step().converged).toBe(true);
+    let maxDiff = 0;
+    for (let i = 0; i < a.x.length; i++) maxDiff = Math.max(maxDiff, Math.abs(a.x[i] - b.x[i]));
+    expect(maxDiff).toBeLessThan(1e-5); // 0.01 mm
+    // jaw opened: chin (152) moved down by several mm
+    expect(a.mesh.rest[152 * 3 + 1] - a.x[152 * 3 + 1]).toBeGreaterThan(0.005);
+  });
+
+  it('gravity-only sag of the face is small and downward (sub-millimetre at E = 15 kPa)', () => {
+    const s = new FaceSim(obj, { h: Infinity, maxIters: 400, gradTol: 1e-7 });
+    expect(s.step().converged).toBe(true);
+    let maxSag = 0, meanDy = 0;
+    for (let i = 0; i < s.mesh.nSurf; i++) {
+      maxSag = Math.max(maxSag, Math.hypot(s.x[i * 3] - s.mesh.rest[i * 3], s.x[i * 3 + 1] - s.mesh.rest[i * 3 + 1], s.x[i * 3 + 2] - s.mesh.rest[i * 3 + 2]));
+      meanDy += (s.x[i * 3 + 1] - s.mesh.rest[i * 3 + 1]) / s.mesh.nSurf;
+    }
+    expect(meanDy).toBeLessThan(0);
+    expect(maxSag).toBeLessThan(0.002);
+  });
+});
