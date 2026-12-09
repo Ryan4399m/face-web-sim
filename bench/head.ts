@@ -8,7 +8,7 @@ import { SolverCache } from '../src/sim/solvers';
 const obj = readFileSync(new URL('../public/data/canonical_face_model.obj', import.meta.url), 'utf8');
 const target: Pose = { jaw: 0.2, landmarks: {}, muscles: { 'frontalis R': 0.8, 'frontalis L': 0.8, 'orbicularis oris': 0.6, 'orbicularis oculi R': 0.4, 'orbicularis oculi L': 0.4 } };
 const configs: [string, FaceMeshOptions][] = [
-  ['face mask only (before)', DEFAULT_FACE_OPTIONS],
+  ['face mask only', DEFAULT_FACE_OPTIONS],
   ['full head, back of head rigid on the skull', { ...DEFAULT_FACE_OPTIONS, head: { ...DEFAULT_HEAD, scalp: 'rigid' } }],
   ['full head, scalp simulated', { ...DEFAULT_FACE_OPTIONS, head: { ...DEFAULT_HEAD, scalp: 'simulate' } }],
 ];
