@@ -15,7 +15,7 @@ Everything runs client-side (TypeScript + three.js, solver in a Web Worker), so 
 | 1. Gravity | done: body force ρg on a lumped-mass FEM mesh |
 | 2. Strain energy from a material model | done: stable neo-Hookean (Smith et al. 2018) on 7,668 linear tets |
 | 3. Collision | not yet (lips can interpenetrate) |
-| 4. Muscles and bones | bones as rigid attachments (skull, jaw rotating about a TMJ axis); muscles not yet |
+| 4. Muscles and bones | skull and jaw (rotating about a TMJ axis) as rigid attachments; 17 Hill-type muscles (frontalis, corrugator, orbicularis oculi/oris, zygomaticus, levator labii, risorius, depressors) with activation sliders; separate skin layer |
 
 Each frame minimises the backward-Euler incremental potential (inertia + elastic
 energy + gravity + bone/landmark attachment springs) with L-BFGS and a prefactored
@@ -25,6 +25,12 @@ solves the static equilibrium per frame, like a Ziva static solve.
 Why this solver: see [docs/decision-log.md](docs/decision-log.md), which records the
 benchmark of 7 solver variants (Newton, projected Newton, L-BFGS, vertex block
 descent, projective dynamics) with setup, raw numbers and references.
+
+## Lab rig
+
+The generic anatomy can be replaced by your own rig (for example the lab's Ziva
+model) via **Load rig**. The file stays in the browser; see
+[docs/rig-format.md](docs/rig-format.md).
 
 ## Units and conventions
 
@@ -59,6 +65,8 @@ npm run bench     # solver benchmark, writes bench/results/latest.{json,md} (~10
 | `src/sim/hessian.ts` | element Hessians, matrix-free Hessian-vector product |
 | `src/sim/linalg.ts` | RCM ordering, envelope LDLᵀ |
 | `src/sim/solvers.ts` | Newton-PCG, L-BFGS, VBD, projective dynamics |
+| `src/sim/anatomy.ts` | generic muscle map, fibre directions |
+| `src/sim/rig.ts` | rig file export / load / validation |
 | `src/sim/faceSim.ts` | poses, jaw kinematics, min-jerk transitions, time stepping |
 | `src/app/` | three.js UI and Web Worker |
 | `test/` | acceptance tests (finite differences, E/ν recovery, hanging column vs ρgL²/2E) |

@@ -1,4 +1,4 @@
-import { defGrad, snhDPdF, type TetModel } from './model';
+import { addFiberDPdF, defGrad, snhDPdF, type TetModel } from './model';
 import { projectPSD } from './math3';
 
 const F = new Float64Array(9);
@@ -14,6 +14,7 @@ const T = new Float64Array(108);
 export function elementHessian(m: TetModel, x: ArrayLike<number>, e: number, K: Float64Array, off: number, project: boolean): void {
   defGrad(m, x, e, F);
   snhDPdF(F, m.mu[e], m.lambda[e], A);
+  addFiberDPdF(m, e, F, A);
   if (project) projectPSD(A, 9);
   const d = m.grad;
   const o = e * 12;

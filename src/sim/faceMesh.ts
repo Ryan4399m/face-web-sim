@@ -37,6 +37,8 @@ export interface FaceMesh {
   tets: Uint32Array; // 4 * nTets
   skinTris: Uint32Array; // surface triangles (holes for mouth/eyes cut), CCW outward
   bone: Uint8Array; // per node: BONE_FREE / BONE_SKULL / BONE_JAW
+  tetTri: Uint32Array; // per tet: index of the skin triangle (in skinTris) it lies under
+  tetLayer: Uint8Array; // per tet: layer, 0 = outermost (skin)
   /** Mouth centre (m) and jaw (TMJ) pivot (m) in mesh coordinates. */
   mouthCenter: [number, number, number];
   jawPivot: [number, number, number];
@@ -170,6 +172,8 @@ export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_F
   // --- tets: each skin triangle x layer is a prism split into 3 tets with a
   // globally consistent diagonal rule (sorted vertex ids) => conforming mesh.
   const tets: number[] = [];
+  const tetTri: number[] = [];
+  const tetLayer: number[] = [];
   for (let f = 0; f < skin.length; f += 3) {
     const [v0, v1, v2] = [skin[f], skin[f + 1], skin[f + 2]].sort((a, b) => a - b);
     for (let k = 0; k < L; k++) {
@@ -182,6 +186,8 @@ export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_F
       for (const t of cand) {
         if (signedVolume(rest, t) < 0) [t[2], t[3]] = [t[3], t[2]];
         tets.push(...t);
+        tetTri.push(f / 3);
+        tetLayer.push(k);
       }
     }
   }
@@ -214,6 +220,8 @@ export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_F
     tets: Uint32Array.from(tets),
     skinTris: Uint32Array.from(skin),
     bone,
+    tetTri: Uint32Array.from(tetTri),
+    tetLayer: Uint8Array.from(tetLayer),
     mouthCenter,
     jawPivot,
   };

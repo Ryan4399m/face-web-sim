@@ -2,11 +2,21 @@
 // Coordinates: metres, +y up, +z out of the face (MediaPipe canonical frame).
 
 import { BONE_FREE, BONE_JAW, buildFaceMesh, DEFAULT_FACE_OPTIONS, type FaceMesh, type FaceMeshOptions } from './faceMesh';
-import { buildTetModel, DEFAULT_MATERIAL, type Attachments, type Material, type StepState, type TetModel } from './model';
+import { buildTetModel, DEFAULT_MATERIAL, snhParams, type Attachments, type Material, type StepState, type TetModel } from './model';
+import { buildFibers, GENERIC_MUSCLES, type MuscleDef } from './anatomy';
+import type { LoadedRig } from './rig';
+import type { Fibers } from './model';
 import { SolverCache, solveNewton, solveLbfgs, type SolveResult } from './solvers';
 
 export interface FaceSimOptions {
+  /** subcutaneous tissue / muscle passive material */
   material: Material;
+  /** outermost layer (skin); null => same as material */
+  skinMaterial: Material | null;
+  /** muscle definitions; [] disables muscles */
+  muscles: MuscleDef[];
+  /** geodesic Gaussian width (m) over which each landmark pull is spread; 0 => single node */
+  landmarkSpread: number;
   mesh: FaceMeshOptions;
   /** bone attachment stiffness per node (N/m) */
   boneK: number;
@@ -23,6 +33,10 @@ export interface FaceSimOptions {
 
 export const DEFAULT_SIM_OPTIONS: FaceSimOptions = {
   material: DEFAULT_MATERIAL,
+  // ASSUMPTION: skin stiffer than subcutaneous tissue; layer is 4 mm (thicker than real skin)
+  skinMaterial: { youngs: 50e3, poisson: 0.45, density: 1100 },
+  muscles: GENERIC_MUSCLES,
+  landmarkSpread: 0.004,
   mesh: DEFAULT_FACE_OPTIONS,
   boneK: 2000,
   landmarkK: 800,
@@ -40,6 +54,8 @@ export interface Pose {
   jaw: number;
   /** landmark id -> displacement from its rest position (m) */
   landmarks: Record<number, [number, number, number]>;
+  /** muscle instance name -> activation in [0, 1] */
+  muscles?: Record<string, number>;
 }
 
 export const NEUTRAL: Pose = { jaw: 0, landmarks: {} };
@@ -57,7 +73,13 @@ export function lerpPose(a: Pose, b: Pose, s: number): Pose {
     const pa = a.landmarks[id] ?? [0, 0, 0], pb = b.landmarks[id] ?? [0, 0, 0];
     lm[id] = [pa[0] + s * (pb[0] - pa[0]), pa[1] + s * (pb[1] - pa[1]), pa[2] + s * (pb[2] - pa[2])];
   }
-  return { jaw: a.jaw + s * (b.jaw - a.jaw), landmarks: lm };
+  const names = new Set([...Object.keys(a.muscles ?? {}), ...Object.keys(b.muscles ?? {})]);
+  const mus: Record<string, number> = {};
+  for (const n of names) {
+    const va = a.muscles?.[n] ?? 0, vb = b.muscles?.[n] ?? 0;
+    mus[n] = va + s * (vb - va);
+  }
+  return { jaw: a.jaw + s * (b.jaw - a.jaw), landmarks: lm, muscles: mus };
 }
 
 export class FaceSim {
@@ -70,14 +92,23 @@ export class FaceSim {
   private boneNodes: number[];
   private att!: Attachments;
   private attIds: number[] = [];
+  private attSlots: { start: number; nodes: number[]; w: number[] }[] = [];
   time = 0;
   last?: SolveResult;
 
-  constructor(objText: string, opts: Partial<FaceSimOptions> = {}) {
+  private rigFibers?: Fibers;
+
+  /** source: MediaPipe-topology OBJ text (generic anatomy) or a loaded rig file. */
+  constructor(source: string | LoadedRig, opts: Partial<FaceSimOptions> = {}) {
     this.opts = { ...DEFAULT_SIM_OPTIONS, ...opts };
-    this.mesh = buildFaceMesh(objText, this.opts.mesh);
-    this.model = buildTetModel(this.mesh.rest, this.mesh.tets, this.opts.material);
+    if (typeof source === 'string') this.mesh = buildFaceMesh(source, this.opts.mesh);
+    else {
+      this.mesh = source.mesh;
+      this.rigFibers = source.fibers;
+    }
+    this.model = this.makeModel();
     this.cache = new SolverCache(this.model);
+    this.skinAdj = skinAdjacency(this.mesh);
     this.x = new Float64Array(this.mesh.rest);
     this.v = new Float64Array(this.x.length);
     this.boneNodes = [];
@@ -85,10 +116,86 @@ export class FaceSim {
     this.setPose(NEUTRAL);
   }
 
-  setMaterial(mat: Material): void {
+  private skinAdj: { ptr: Uint32Array; idx: Uint32Array; len: Float64Array };
+  private spreadCache = new Map<number, { node: number[]; w: number[] }>();
+
+  private makeModel(): TetModel {
+    const m = buildTetModel(this.mesh.rest, this.mesh.tets, this.opts.material);
+    if (this.opts.skinMaterial) {
+      const sp = snhParams(this.opts.skinMaterial);
+      // re-lump mass with the skin density, set skin Lame parameters on layer-0 tets
+      m.mass.fill(0);
+      for (let e = 0; e < m.nt; e++) {
+        const skin = this.mesh.tetLayer[e] === 0;
+        if (skin) { m.mu[e] = sp.mu; m.lambda[e] = sp.lambda; }
+        const rho = skin ? this.opts.skinMaterial.density : this.opts.material.density;
+        for (let q = 0; q < 4; q++) m.mass[m.tets[e * 4 + q]] += (rho * m.vol[e]) / 4;
+      }
+    }
+    const fib = this.rigFibers
+      ? { ...this.rigFibers, act: new Float64Array(this.rigFibers.act.length) }
+      : this.opts.muscles.length
+        ? buildFibers(this.mesh, this.opts.muscles)
+        : undefined;
+    if (fib) {
+      const act = this.model?.fiber?.act;
+      m.fiber = fib;
+      if (act && act.length === m.fiber.act.length) m.fiber.act.set(act);
+    }
+    return m;
+  }
+
+  clearSpreadCache(): void {
+    this.spreadCache.clear();
+  }
+
+  get muscleNames(): string[] {
+    return this.model.fiber?.names ?? [];
+  }
+
+  setMaterial(mat: Material, skin: Material | null = this.opts.skinMaterial): void {
     this.opts.material = mat;
-    this.model = buildTetModel(this.mesh.rest, this.mesh.tets, mat);
+    this.opts.skinMaterial = skin;
+    this.model = this.makeModel();
     this.cache = new SolverCache(this.model);
+  }
+
+  /**
+   * Skin nodes within ~2.5 sigma geodesic distance of landmark `id` (Dijkstra on
+   * skin edges, so the pull never crosses the mouth slit or eye openings), with
+   * Gaussian weights normalised to 1 at the landmark. This plays the role of the
+   * lab rig's per-landmark influence weights.
+   */
+  spread(id: number): { node: number[]; w: number[] } {
+    const sig = this.opts.landmarkSpread;
+    if (!(sig > 0)) return { node: [id], w: [1] };
+    let c = this.spreadCache.get(id);
+    if (c) return c;
+    const R = 2.5 * sig;
+    const dist = new Map<number, number>([[id, 0]]);
+    const done = new Set<number>();
+    const heap: [number, number][] = [[0, id]];
+    while (heap.length) {
+      heap.sort((a, b) => b[0] - a[0]);
+      const [d, u] = heap.pop()!;
+      if (done.has(u)) continue;
+      done.add(u);
+      const { ptr, idx, len } = this.skinAdj;
+      for (let q = ptr[u]; q < ptr[u + 1]; q++) {
+        const v = idx[q], nd = d + len[q];
+        if (nd <= R && nd < (dist.get(v) ?? Infinity)) {
+          dist.set(v, nd);
+          heap.push([nd, v]);
+        }
+      }
+    }
+    c = { node: [], w: [] };
+    for (const [v, d] of dist) {
+      c.node.push(v);
+      c.w.push(Math.exp((-d * d) / (2 * sig * sig)));
+    }
+    this.spreadCache.set(id, c);
+    return c;
   }
 
   /** Rest position of node i after rigid jaw rotation (if jaw-attached). */
@@ -110,25 +217,45 @@ export class FaceSim {
   setPose(p: Pose): void {
     const ids = Object.keys(p.landmarks).map(Number).sort((a, b) => a - b);
     const sameSet = (this.att as Attachments | undefined) !== undefined && ids.length === this.attIds.length && ids.every((v, i) => v === this.attIds[i]);
+    const nb = this.boneNodes.length;
     if (!sameSet) {
-      const nb = this.boneNodes.length, nl = ids.length;
-      this.att = {
-        node: Uint32Array.from([...this.boneNodes, ...ids]),
-        k: Float64Array.from([...this.boneNodes.map(() => this.opts.boneK), ...ids.map(() => this.opts.landmarkK)]),
-        target: new Float64Array((nb + nl) * 3),
-      };
+      const node = [...this.boneNodes], k = this.boneNodes.map(() => this.opts.boneK);
+      this.attSlots = [];
+      for (const id of ids) {
+        const sp = this.spread(id);
+        const wsum = sp.w.reduce((a, b) => a + b, 0);
+        const slot = { start: node.length, nodes: sp.node, w: sp.w };
+        sp.node.forEach((v, j) => {
+          node.push(v);
+          // total stiffness per landmark equals landmarkK
+          k.push((this.opts.landmarkK * sp.w[j]) / wsum);
+        });
+        this.attSlots.push(slot);
+      }
+      this.att = { node: Uint32Array.from(node), k: Float64Array.from(k), target: new Float64Array(node.length * 3) };
       this.attIds = ids;
     }
-    const nb = this.boneNodes.length;
     for (let a = 0; a < nb; a++) this.boneTarget(this.boneNodes[a], p.jaw, this.att.target, a * 3);
     ids.forEach((id, j) => {
-      // Landmark targets are offsets from a kinematic carrier: lower-face landmarks
-      // (below the mouth line) ride on the jaw, the rest on the skull.
+      // Landmark targets are offsets from a kinematic carrier: lower-face nodes
+      // (below the mouth line) ride on the jaw, the rest on the skull. Neighbours
+      // get the offset scaled by their influence weight (LBS-like falloff).
       const d = p.landmarks[id];
-      const o = (nb + j) * 3;
-      this.carrier(id, p.jaw, this.att.target, o);
-      for (let c = 0; c < 3; c++) this.att.target[o + c] += d[c];
+      const slot = this.attSlots[j];
+      slot.nodes.forEach((v, q) => {
+        const o = (slot.start + q) * 3;
+        this.carrier(v, p.jaw, this.att.target, o);
+        for (let c = 0; c < 3; c++) this.att.target[o + c] += slot.w[q] * d[c];
+      });
     });
+    const fb = this.model.fiber;
+    if (fb) {
+      fb.act.fill(0);
+      for (const [name, a] of Object.entries(p.muscles ?? {})) {
+        const i = fb.names.indexOf(name);
+        if (i >= 0) fb.act[i] = Math.min(1, Math.max(0, a));
+      }
+    }
   }
 
   /** Rest position of skin node `id` carried rigidly by the jaw if it lies below the mouth line. */
@@ -179,4 +306,31 @@ export class FaceSim {
     this.v.fill(0);
     this.time = 0;
   }
+}
+
+/** Skin edge graph (CSR) with edge lengths, from the skin triangles. */
+function skinAdjacency(mesh: FaceMesh): { ptr: Uint32Array; idx: Uint32Array; len: Float64Array } {
+  const n = mesh.nSurf;
+  const sets: Set<number>[] = Array.from({ length: n }, () => new Set());
+  const t = mesh.skinTris;
+  for (let f = 0; f < t.length; f += 3)
+    for (let e = 0; e < 3; e++) {
+      const a = t[f + e], b = t[f + ((e + 1) % 3)];
+      sets[a].add(b);
+      sets[b].add(a);
+    }
+  const ptr = new Uint32Array(n + 1);
+  for (let i = 0; i < n; i++) ptr[i + 1] = ptr[i] + sets[i].size;
+  const idx = new Uint32Array(ptr[n]);
+  const len = new Float64Array(ptr[n]);
+  const r = mesh.rest;
+  for (let i = 0; i < n; i++) {
+    let q = ptr[i];
+    for (const j of sets[i]) {
+      idx[q] = j;
+      len[q] = Math.hypot(r[i * 3] - r[j * 3], r[i * 3 + 1] - r[j * 3 + 1], r[i * 3 + 2] - r[j * 3 + 2]);
+      q++;
+    }
+  }
+  return { ptr, idx, len };
 }
