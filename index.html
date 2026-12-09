@@ -46,6 +46,16 @@
         </section>
 
         <section>
+          <h2>Lab pose set</h2>
+          <p class="hint">The lab's 25 poses (action units and phonemes). Moves follow the lab's transition matrix: verified moves go direct; restricted or missing ones (e.g. smile → phoneme) go through neutral. Pose magnitudes are estimates to calibrate.</p>
+          <label>Pose
+            <select id="labPose"></select>
+          </label>
+          <div class="row"><button id="labGo" class="primary">Go to pose</button></div>
+          <p class="hint" id="labInfo">Current: AU 0 (neutral)</p>
+        </section>
+
+        <section>
           <h2>Phonemes and words</h2>
           <p class="hint">Each phoneme is a mouth shape made from the jaw and the lip landmarks: jaw (°), corners spread (+ out, − in, mm), lips forward (mm), lips closed together (mm), lower lip tucked under the teeth (mm). Default values are rough estimates to edit, not measurements. ▶ previews a shape, + adds it to the timeline.</p>
           <div class="tablewrap"><table id="visemeTable"></table></div>

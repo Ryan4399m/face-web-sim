@@ -4,6 +4,7 @@ import type { RigFile } from '../sim/rig';
 import { deformEmbedded, type RenderMesh } from '../sim/layers';
 import type { Pose } from '../sim/faceSim';
 import { LAB_MUSCLES, muscleNames as defNames } from '../sim/anatomy';
+import { LAB_POSES, labPose, route, transition } from '../sim/labPoses';
 import { DEFAULT_VISEMES, makeTimeline, textToVisemes, timelineKeys, timelineLength, VISEME_PARAMS, visemePose, type TimelineItem, type Viseme } from '../sim/visemes';
 import type { FromWorker, ToWorker } from './sim.worker';
 import { initPhotoPanel } from './photoPanel';
@@ -339,7 +340,7 @@ $<HTMLSelectElement>('preset').onchange = (e) => {
 };
 const dur = $<HTMLInputElement>('dur');
 dur.oninput = () => ($('durVal').textContent = `${(+dur.value).toFixed(2)} s`);
-$('go').onclick = () => send({ type: 'goto', pose: structuredClone(target), duration: +dur.value });
+$('go').onclick = () => { lastSent = structuredClone(target); labGroup = undefined; showLab(); send({ type: 'goto', pose: structuredClone(target), duration: +dur.value }); };
 $('clear').onclick = () => {
   target.landmarks = {};
   target.muscles = {};
@@ -349,6 +350,9 @@ $('clear').onclick = () => {
 };
 $('reset').onclick = () => {
   send({ type: 'reset' });
+  lastSent = { jaw: 0, landmarks: {}, muscles: {} };
+  labGroup = 'AU0';
+  showLab();
   target.jaw = 0;
   target.landmarks = {};
   target.muscles = {};
@@ -487,7 +491,7 @@ function applyVisibility() {
 }
 
 // ---------------------------------------------------------------- phonemes, words and timeline
-const VKEY = 'face-web-sim.visemes.v1';
+const VKEY = 'face-web-sim.visemes.v2'; // v2: O, W, U more closed; lab phoneme rows
 let visemes: Viseme[] = loadVisemes();
 let tl: TimelineItem[] = [];
 let tlTotal = 0;
@@ -496,7 +500,11 @@ let playing = false;
 function loadVisemes(): Viseme[] {
   try {
     const v = JSON.parse(localStorage.getItem(VKEY) ?? 'null');
-    if (Array.isArray(v) && v.every((r) => typeof r.name === 'string')) return v;
+    if (Array.isArray(v) && v.every((r) => typeof r.name === 'string')) {
+      // keep the user's rows, add default rows they do not have yet
+      for (const d of DEFAULT_VISEMES) if (!v.some((r: Viseme) => r.name === d.name)) v.push(structuredClone(d));
+      return v;
+    }
   } catch { /* fall through */ }
   return structuredClone(DEFAULT_VISEMES);
 }
@@ -540,6 +548,9 @@ function previewViseme(v: Viseme) {
   syncMuscleSliders();
   refreshMarkers();
   send({ type: 'goto', pose: structuredClone(p), duration: 0.25 });
+  lastSent = structuredClone(p);
+  labGroup = LAB_POSES.find((l) => l.phoneme === v.name)?.group;
+  showLab();
 }
 
 function renderTimeline() {
@@ -585,7 +596,11 @@ function updatePlayhead(t: number) {
 
 $('tlPlay').onclick = () => {
   if (!tl.length || !rest) return;
-  send({ type: 'play', keys: timelineKeys(tl, visemes, sideOf) });
+  const keys = timelineKeys(tl, visemes, sideOf);
+  send({ type: 'play', keys });
+  lastSent = structuredClone(keys[keys.length - 1].pose);
+  labGroup = undefined;
+  showLab();
 };
 $('tlStop').onclick = () => send({ type: 'stop' });
 $('tlClear').onclick = () => { tl = []; renderTimeline(); };
@@ -633,3 +648,44 @@ $<HTMLInputElement>('loadVisemes').onchange = async (e) => {
 };
 buildVisemeTable();
 renderTimeline();
+
+// ---------------------------------------------------------------- lab pose set (lab paper Tables 1 and 2)
+let lastSent: Pose = { jaw: 0, landmarks: {}, muscles: {} };
+let labGroup: string | undefined = 'AU0';
+const labSel = $<HTMLSelectElement>('labPose');
+labSel.innerHTML = LAB_POSES.map((p, i) => `<option value="${i}">${p.index}. ${p.name}: ${p.description}</option>`).join('');
+function showLab(msg = '') {
+  const cur = labGroup ? LAB_POSES.find((p) => p.group === labGroup)?.name ?? labGroup : 'custom pose (not in the lab set)';
+  $('labInfo').textContent = `Current: ${cur}${msg ? '. ' + msg : ''}`;
+}
+$('labGo').onclick = () => {
+  if (!rest) return;
+  const p = LAB_POSES[+labSel.value];
+  const poseOf = (g: string) => labPose(LAB_POSES.find((q) => q.group === g)!, visemes, sideOf);
+  const d = +dur.value || 0.4;
+  let path: string[];
+  let msg: string;
+  if (labGroup) {
+    path = route(labGroup, p.group);
+    const k = transition(labGroup, p.group);
+    msg = k === 'verified' ? 'Verified transition, direct.' : k === 'same' ? 'Already there.' : path.length === 3 ? `${k === 'restricted' ? 'Restricted' : 'No verified path'} in the lab matrix, so it went through neutral.` : `${k === 'restricted' ? 'Restricted' : 'No verified path'} in the lab matrix; direct to neutral.`;
+  } else {
+    path = ['', p.group];
+    msg = 'From a custom pose: direct.';
+  }
+  const keys = [{ t: 0, pose: structuredClone(lastSent) }];
+  path.slice(1).forEach((g, i) => keys.push({ t: (i + 1) * d, pose: poseOf(g) }));
+  send({ type: 'play', keys });
+  const final = keys[keys.length - 1].pose;
+  lastSent = structuredClone(final);
+  target.jaw = final.jaw;
+  target.landmarks = structuredClone(final.landmarks);
+  target.muscles = {};
+  jaw.value = String((final.jaw * 180) / Math.PI);
+  setJawLabel();
+  syncMuscleSliders();
+  refreshMarkers();
+  labGroup = p.group;
+  showLab(msg);
+};
+showLab();

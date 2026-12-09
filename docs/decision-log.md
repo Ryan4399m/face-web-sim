@@ -639,7 +639,21 @@ Findings:
 - Rendered untextured faces are not photos of people; the detector is trained on
   real faces, so the 0.61 under-read may be partly a domain effect.
 - The face mesh topology is MediaPipe's own, which may flatter the 2-D accuracy.
-- Weak-perspective lifting (x W, y H, z W): ~1° jaw error at 0.5 m with perfect
+- Weak-perspective lifting (x W, y binations, phonemes N, AA, T, IY, V, Y, UW,
+EH) and transition matrix (Table 2).
+
+O and W, measured on the simulated face (quasi-static, inner-lip gap between
+landmarks 13 and 14, and mouth width between corners 61 and 291; rest gap 5.6
+mm, width 49.1 mm):
+
+| viseme | before: jaw, spread, fwd, close | gap / width (mm) | after | gap / width (mm) |
+|---|---|---|---|---|
+| O | 9°, -4, 4, 0 | 18.6 / 44.8 | 3°, -7, 5, 3 | 7.9 / 42.6 |
+| W | 2°, -7, 6, 1 | 7.8 / 42.6 | 0°, -8, 6, 5 | 2.1 / 41.7 |
+| U | 3°, -6, 6, 0 | 10.0 / 43.5 | 2°, -7, 6, 2 | 7.2 / 42.6 |
+
+(U tightened too, since the lab's UW, "lute", is the same rounded group;
+inference, not requested.) The browH, z W): ~1° jaw error at 0.5 m with perfect
   landmarks; a full perspective model would need the camera focal length.
 - TMJ pivot position is an assumption (section 2), and the jaw estimate depends on it.
 - Only the lab-drivable regions are targeted; cheek motion in the photo is ignored
