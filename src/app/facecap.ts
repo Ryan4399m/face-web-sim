@@ -77,45 +77,6 @@ export function loadFacecap(renderer: THREE.WebGLRenderer): Promise<FacecapAsset
   return pending;
 }
 
-/**
- * The Face Cap head is open underneath (no neck or skin under the jaw), so from below
- * or behind the simulation's teeth show through. Close its largest boundary loop with a
- * fan to a point 20 mm below the loop. Returns the extra vertex position and triangles.
- */
-function closeBottom(pos: Float64Array, index: ArrayLike<number>): { centroid: number[]; tris: number[]; loop: number[] } {
-  const next = new Map<number, number>();
-  const count = new Map<string, number>();
-  for (let t = 0; t < index.length; t += 3)
-    for (let k = 0; k < 3; k++) {
-      const a = index[t + k], b = index[t + ((k + 1) % 3)];
-      const key = a < b ? `${a}_${b}` : `${b}_${a}`;
-      count.set(key, (count.get(key) ?? 0) + 1);
-    }
-  for (let t = 0; t < index.length; t += 3)
-    for (let k = 0; k < 3; k++) {
-      const a = index[t + k], b = index[t + ((k + 1) % 3)];
-      if (count.get(a < b ? `${a}_${b}` : `${b}_${a}`) === 1) next.set(a, b); // boundary half-edge a -> b
-    }
-  const seen = new Set<number>();
-  let best: number[] = [];
-  for (const start of next.keys()) {
-    if (seen.has(start)) continue;
-    const loop: number[] = [];
-    for (let v: number | undefined = start; v !== undefined && !seen.has(v); v = next.get(v)) { seen.add(v); loop.push(v); }
-    if (loop.length > best.length) best = loop;
-  }
-  const c = [0, 0, 0];
-  let ymin = Infinity;
-  for (const v of best) { for (let k = 0; k < 3; k++) c[k] += pos[v * 3 + k] / best.length; ymin = Math.min(ymin, pos[v * 3 + 1]); }
-  // drop the apex below the loop (a short neck stub), so the jaw and teeth stay inside
-  c[1] = ymin - 0.02;
-  const ci = pos.length / 3;
-  const tris: number[] = [];
-  // same orientation as the boundary half-edges' triangles (reverse of a -> b)
-  for (let i = 0; i < best.length; i++) tris.push(best[(i + 1) % best.length], best[i], ci);
-  return { centroid: c, tris, loop: best };
-}
-
 /** A mesh with the asset's topology, UVs and material at the given (simulation-frame) positions. */
 function bake(src: THREE.Mesh, pos: Float64Array, dynamic: boolean): THREE.Mesh {
   const g = new THREE.BufferGeometry();
@@ -200,23 +161,11 @@ export interface FacecapScene {
 /** Register the asset to the simulation rest face and build the meshes. */
 export function buildFacecap(a: FacecapAsset, simRest: ArrayLike<number>, mouthY: number): FacecapScene {
   const fit = fitFacecap(a.headWorld, a.teethWorld ? [...a.eyesWorld, a.teethWorld] : a.eyesWorld, simRest);
-  // close the open underside: one extra vertex (loop centroid) and a fan
-  const idx = a.head.geometry.index!.array;
-  const cb = closeBottom(fit.out[0], idx);
-  const pos = new Float64Array(fit.out[0].length + 3);
-  pos.set(fit.out[0]); pos.set(cb.centroid, fit.out[0].length);
-  const uv = a.head.geometry.getAttribute('uv');
-  const closed = new THREE.Mesh(a.head.geometry.clone(), a.head.material);
-  closed.geometry.setIndex([...idx, ...cb.tris]);
-  if (uv) {
-    const u = new Float32Array((uv.count + 1) * 2);
-    for (let i = 0; i < uv.count; i++) { u[i * 2] = uv.getX(i); u[i * 2 + 1] = uv.getY(i); }
-    // the centroid takes the uv of a loop vertex (the underside is plain skin)
-    u[uv.count * 2] = uv.getX(cb.loop[0]); u[uv.count * 2 + 1] = uv.getY(cb.loop[0]);
-    closed.geometry.setAttribute('uv', new THREE.BufferAttribute(u, 2));
-  }
-  fit.out[0] = pos;
-  const head = bake(closed, pos, true);
+  // The asset is open under the jaw, as in its source (its inside shows dark there). Closing
+  // the openings was tried: they are where the face mask meets the back of the head, so a
+  // fan to their centroid makes a cone into the head, not a cap (decision log 21).
+  const pos = fit.out[0];
+  const head = bake(a.head, pos, true);
   const weld = weldMap(pos);
   weldedNormals(head.geometry, weld);
   const eyes = a.eyes.map((e, i) => bake(e, fit.out[i + 1], false));

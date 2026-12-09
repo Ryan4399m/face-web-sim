@@ -1184,9 +1184,7 @@ fixes), `src/sim/embed.ts` (`wrapPoints`, `deformWrap`),
    nose tip, mouth interior). Cost 0.26 ms per frame (Node), on top of the
    simulation.
 4. **Mesh fixes.** UV-seam duplicate vertices are welded for the normals
-   (otherwise the seams show as hard edges). The head is open underneath, so
-   its largest boundary loop is closed with a fan to a point 20 mm below it.
-   Near the mouth, a vertex binds only to triangles on its own side of our lip
+   (otherwise the seams show as hard edges). Near the mouth, a vertex binds only to triangles on its own side of our lip
    line, where the side comes from the asset's own ARKit jawOpen blendshape
    (vertices it moves are lower side); otherwise vertices bound to the other
    lip were stretched across the opening. The mouth bag behind the lips
@@ -1214,6 +1212,12 @@ confirmed with Face Cap.
   only with the box unchecked or in X-ray.
 - Mouth interior: dark, with small gaps at the lip corners where triangles
   joining the two lips were removed.
+- The asset is open under the jaw and below the rim of its back-of-head piece
+  (as in its source); seen from behind and below, its dark inside shows.
+  Closing the openings with a fan was tried and rejected: they are where the
+  face mask meets the back piece, so a fan to their centroid is a cone into
+  the head (it showed as dark wedges), and a fan to a lowered apex left
+  notches.
 - The texture is the asset's (grey); the asset's 52 blendshapes are not used.
 
 ## References
