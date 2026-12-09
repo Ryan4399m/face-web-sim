@@ -1,0 +1,56 @@
+<!doctype html><html><body style="margin:0">
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { FaceLandmarker, FilesetResolver } from '/node_modules/@mediapipe/tasks-vision/vision_bundle.mjs';
+const W = 1024;
+const params = new URLSearchParams(location.search);
+const yaw = +(params.get('yaw') ?? 0);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, W); renderer.setPixelRatio(1);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x888888);
+scene.add(new THREE.AmbientLight(0xffffff, 1.2));
+const dl = new THREE.DirectionalLight(0xffffff, 1.5); dl.position.set(0.3, 0.5, 1); scene.add(dl);
+const ktx2 = new KTX2Loader().setTranscoderPath('/node_modules/three/examples/jsm/libs/basis/').detectSupport(renderer);
+const gltf = await new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder).loadAsync('/fc/facecap.glb');
+scene.add(gltf.scene);
+gltf.scene.updateMatrixWorld(true);
+let head; gltf.scene.traverse((o) => { if (o.isMesh && o.morphTargetInfluences && o.geometry.attributes.position.count === 2694) head = o; });
+const box = new THREE.Box3().setFromObject(head);
+const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+const cam = new THREE.PerspectiveCamera(20, 1, 0.01, 100);
+const dist = size.y * 3.2;
+cam.position.set(c.x + dist * Math.sin(yaw), c.y + size.y * 0.1, c.z + dist * Math.cos(yaw));
+cam.lookAt(c.x, c.y + size.y * 0.1, c.z);
+renderer.render(scene, cam);
+const fileset = await FilesetResolver.forVisionTasks('/public/mediapipe');
+const lm = await FaceLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: '/public/models/face_landmarker.task' }, runningMode: 'IMAGE', numFaces: 1 });
+const res = lm.detect(renderer.domElement);
+const out = { found: res.faceLandmarks.length, hits: {} };
+if (out.found) {
+  const ray = new THREE.Raycaster();
+  const pos = head.geometry.attributes.position, idx = head.geometry.index;
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), bc = new THREE.Vector3();
+  res.faceLandmarks[0].slice(0, 468).forEach((p, id) => {
+    ray.setFromCamera(new THREE.Vector2(p.x * 2 - 1, 1 - p.y * 2), cam);
+    const h = ray.intersectObject(head, false)[0];
+    if (!h) return;
+    const f = h.faceIndex, a = idx.getX(f * 3), b = idx.getX(f * 3 + 1), cc = idx.getX(f * 3 + 2);
+    const local = head.worldToLocal(h.point.clone());
+    A.fromBufferAttribute(pos, a); B.fromBufferAttribute(pos, b); C.fromBufferAttribute(pos, cc);
+    THREE.Triangle.getBarycoord(local, A, B, C, bc);
+    // facing: dot of the ray with the face normal; grazing hits are less reliable
+    out.hits[id] = [a, b, cc, +bc.x.toFixed(5), +bc.y.toFixed(5), +bc.z.toFixed(5), +Math.abs(h.face.normal.clone().transformDirection(head.matrixWorld).dot(ray.ray.direction)).toFixed(3)];
+  });
+  // draw for checking
+  const ctx2 = document.createElement('canvas'); ctx2.width = ctx2.height = W; document.body.appendChild(ctx2);
+  const g = ctx2.getContext('2d'); g.drawImage(renderer.domElement, 0, 0); g.fillStyle = '#f00';
+  for (const p of res.faceLandmarks[0]) g.fillRect(p.x * W - 1.5, p.y * W - 1.5, 3, 3);
+  out.png = ctx2.toDataURL('image/png');
+}
+window.__result = out;
+</script></body></html>

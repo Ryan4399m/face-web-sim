@@ -1146,6 +1146,76 @@ noisy (-0.85). The fit is valid for the default landmark stiffness (800 N/m) and
 spread; changing the sliders changes the response. Activations are fitted, not
 measured; calibrating against the lab Ziva model is still open.
 
+## 21. Face Cap head as the visible skin (Dec 9)
+
+John asked to put the realistic face from the Ideavibes site (section 19.4: the
+three.js example head facecap.glb) over our muscles, skull and jaw. His
+screenshot of our own head showed the back of the generated cranium cap: a
+lumpy egg with a pinched star where the cap rings meet at one pole. Code:
+`src/sim/facecapFit.ts` (registration), `src/app/facecap.ts` (loading, mesh
+fixes), `src/sim/embed.ts` (`wrapPoints`, `deformWrap`),
+`tools/facecap/register.mjs` + `register.html` (correspondences),
+`tools/facecap/check.ts` (numbers below), `test/facecap.test.ts`.
+
+### 21.1 Method
+
+1. **Correspondences, automatic.** The Face Cap head is rendered front-on in
+   headless Chromium and the MediaPipe Face Landmarker (the same detector as
+   the photo panel, section 14) runs on the image; each landmark is ray-cast
+   onto the mesh. 467 of 468 hit; stored as triangle + barycentrics in
+   `facecapLandmarks.ts` (no geometry is stored). Since our sim's face nodes
+   ARE MediaPipe landmark ids, this gives 462 usable 3D correspondences
+   (grazing hits, |cos| < 0.1, dropped).
+2. **Registration.** Similarity (Umeyama 1991; rms 11.9 mm: the two faces have
+   different shapes), then a smoothing RBF warp (kernel |r| with affine part,
+   lambda 2 mm, regularised with -lambda because |r| is conditionally negative
+   definite) of the residuals, held at zero on 199 anchors over the back of the
+   head (> 60 mm from every landmark) so the warp settles to the similarity fit
+   there. Landmark rms after the warp: 0.49 mm. A Gaussian fade instead of
+   anchors left a visible fold at the temples (25 mm) or squashed the back of
+   the head (50 mm); a global affine fit only lowered the rms to 9.9 mm and
+   narrowed the head, so it was dropped.
+3. **Binding: wrap, not tet embedding.** The Face Cap head extends up to
+   ~19 mm outside our tets (ears; tet embedding throws there) and extrapolating
+   tets amplifies motion. Each vertex is bound to its closest triangle of our
+   simulated skin, with an offset along the interpolated vertex normal (like
+   Maya's wrap deformer): p = sum b_i (x_i + h n_i) + r. Offsets from our
+   skin: median 0.2 mm, 25-75% -0.6 to 2.3 mm, 5-95% -8.7 to 11.9 mm (ears,
+   nose tip, mouth interior). Cost 0.26 ms per frame (Node), on top of the
+   simulation.
+4. **Mesh fixes.** UV-seam duplicate vertices are welded for the normals
+   (otherwise the seams show as hard edges). The head is open underneath, so
+   its largest boundary loop is closed with a fan to a point 20 mm below it.
+   Near the mouth, a vertex binds only to triangles on its own side of our lip
+   line, where the side comes from the asset's own ARKit jawOpen blendshape
+   (vertices it moves are lower side); otherwise vertices bound to the other
+   lip were stretched across the opening. The mouth bag behind the lips
+   (vertices > 2 mm under our skin, < 35 mm from the mouth centre) is removed
+   and the asset's teeth (crowns only) are shown, upper on the skull and lower
+   on the jaw hinge; our BodyParts3D teeth have roots, which showed through
+   below the ears where the Face Cap head is thinner than our tissue.
+
+### 21.2 Licence and hosting
+
+The three.js repository does not state a licence for facecap.glb (credited
+"model by Face Cap", bannaflak.com). So it is not committed and not copied into
+the built site: the browser downloads it at runtime from
+raw.githubusercontent.com (three.js tag r187, SHA-256 checked), as the
+Ideavibes site does. If the download fails or the box is unchecked, the app
+shows its own smooth skin. Before a public release, the licence should be
+confirmed with Face Cap.
+
+### 21.3 Limits
+
+- The simulation is unchanged: the Face Cap head is a render skin. Its finer
+  detail (nose, lip shape) rides on our coarser simulated surface.
+- Our own generated cranium (the lumpy egg with the pinched pole) is still the
+  simulated surface underneath; it is hidden by the Face Cap head and visible
+  only with the box unchecked or in X-ray.
+- Mouth interior: dark, with small gaps at the lip corners where triangles
+  joining the two lips were removed.
+- The texture is the asset's (grey); the asset's 52 blendshapes are not used.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -1160,6 +1230,7 @@ measured; calibrating against the lab Ziva model is still open.
 - Kartynnik, Ablavatski, Grishchenko, Grundmann. Real-time Facial Surface Geometry from Monocular Video on Mobile GPUs. CVPR Workshops, 2019.
 - Li, Ferguson, Schneider, Langlois, Zorin, Panozzo, Jiang, Kaufman. Incremental Potential Contact: Intersection- and Inversion-free, Large-Deformation Dynamics. ACM TOG 39(4), 2020.
 - Alghoul, Codner. Retaining ligaments of the face: review of anatomy and clinical applications. Aesthetic Surgery Journal 33(6), 2013.
+- Wahba. Spline Models for Observational Data. SIAM, 1990.
 - Ekman, Friesen, Hager. Facial Action Coding System: The Manual. Research Nexus, 2002.
 - Ericson. Real-Time Collision Detection. Morgan Kaufmann, 2005.
 - Liu, Bouaziz, Kavan. Quasi-Newton Methods for Real-Time Simulation of Hyperelastic Materials. ACM TOG 36(3), 2017.
