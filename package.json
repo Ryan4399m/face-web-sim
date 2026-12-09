@@ -6,7 +6,9 @@
   "description": "Browser-based, physically based facial soft-tissue simulator (FEM, stable neo-Hookean).",
   "license": "MIT",
   "scripts": {
+    "predev": "node tools/copy-mediapipe.mjs",
     "dev": "vite",
+    "prebuild": "node tools/copy-mediapipe.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
@@ -21,6 +23,7 @@
     "vitest": "^3.2.7"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^1.3.0",
     "three": "^0.187.0"
   }
 }
