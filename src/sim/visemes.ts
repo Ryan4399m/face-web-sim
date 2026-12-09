@@ -32,8 +32,8 @@ export const DEFAULT_VISEMES: Viseme[] = [
   { name: 'A', jaw: 12, spread: 1, protrude: 0, close: 0, tuck: 0, kind: 'v' },
   { name: 'E', jaw: 6, spread: 4, protrude: 0, close: 0, tuck: 0, kind: 'v' },
   { name: 'I', jaw: 4, spread: 5, protrude: 0, close: 0, tuck: 0, kind: 'v' },
-  { name: 'O', jaw: 9, spread: -4, protrude: 4, close: 0, tuck: 0, kind: 'v' },
-  { name: 'U', jaw: 3, spread: -6, protrude: 6, close: 0, tuck: 0, kind: 'v' },
+  { name: 'O', jaw: 3, spread: -7, protrude: 5, close: 3, tuck: 0, kind: 'v' }, // Dec 9: much more closed (john)
+  { name: 'U', jaw: 2, spread: -7, protrude: 6, close: 2, tuck: 0, kind: 'v' },
   { name: 'M', jaw: 0, spread: 0, protrude: 0, close: 6, tuck: 0, kind: 'c' }, // also B, P
   { name: 'F', jaw: 2, spread: 1, protrude: 0, close: 0, tuck: 4, kind: 'c' }, // also V
   { name: 'TH', jaw: 4, spread: 1, protrude: 0, close: 0, tuck: 0, kind: 'c' },
@@ -42,10 +42,18 @@ export const DEFAULT_VISEMES: Viseme[] = [
   { name: 'S', jaw: 2, spread: 3, protrude: 0, close: 2, tuck: 0, kind: 'c' }, // also Z
   { name: 'SH', jaw: 3, spread: -3, protrude: 4, close: 1, tuck: 0, kind: 'c' }, // also CH, J
   { name: 'R', jaw: 4, spread: -3, protrude: 2, close: 0, tuck: 0, kind: 'c' },
-  { name: 'W', jaw: 2, spread: -7, protrude: 6, close: 1, tuck: 0, kind: 'c' },
+  { name: 'W', jaw: 0, spread: -8, protrude: 6, close: 5, tuck: 0, kind: 'c' }, // Dec 9: nearly closed (john)
   { name: 'K', jaw: 6, spread: 1, protrude: 0, close: 0, tuck: 0, kind: 'c' }, // also G, NG
   { name: 'Y', jaw: 3, spread: 4, protrude: 0, close: 0, tuck: 0, kind: 'c' },
   { name: 'H', jaw: 7, spread: 0, protrude: 0, close: 0, tuck: 0, kind: 'c' },
+  // The lab's phoneme poses (ARPAbet names, lab paper Table 1); start as copies of
+  // the matching rows above so they can be tuned separately.
+  { name: 'N', jaw: 4, spread: 1, protrude: 0, close: 1, tuck: 0, kind: 'c' },
+  { name: 'AA', jaw: 12, spread: 1, protrude: 0, close: 0, tuck: 0, kind: 'v' },
+  { name: 'EH', jaw: 6, spread: 4, protrude: 0, close: 0, tuck: 0, kind: 'v' },
+  { name: 'IY', jaw: 4, spread: 5, protrude: 0, close: 0, tuck: 0, kind: 'v' },
+  { name: 'UW', jaw: 2, spread: -7, protrude: 6, close: 2, tuck: 0, kind: 'v' },
+  { name: 'V', jaw: 2, spread: 1, protrude: 0, close: 0, tuck: 4, kind: 'c' },
 ];
 
 /** Letters and digraphs -> viseme names (English spelling; a rough grapheme rule set). */
