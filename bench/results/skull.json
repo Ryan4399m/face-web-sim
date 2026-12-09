@@ -1,0 +1,185 @@
+{
+ "decodeMs": 1.2031735000000012,
+ "bytes": 387592,
+ "registration": {
+  "method": "similarity ICP (Umeyama/Horn), skull outer surface vs face skin moved inward by approximate soft-tissue depths",
+  "scale": 1.15456,
+  "rotation": [
+   [
+    0.99995,
+    -0.00359,
+    -0.00909
+   ],
+   [
+    0.00372,
+    0.99988,
+    0.0153
+   ],
+   [
+    0.00904,
+    -0.01533,
+    0.99984
+   ]
+  ],
+  "translation": [
+   0.0083,
+   -1.749,
+   -0.13445
+  ],
+  "weightedRmsMm": 3.31,
+  "regions": {
+   "nasion/glabella": {
+    "points": 5,
+    "meanMm": 0.87,
+    "maxMm": 1.31
+   },
+   "forehead": {
+    "points": 25,
+    "meanMm": 3.1,
+    "maxMm": 6.81
+   },
+   "zygomatic arch": {
+    "points": 12,
+    "meanMm": 4.42,
+    "maxMm": 9.17
+   },
+   "nasal dorsum (bony part)": {
+    "points": 5,
+    "meanMm": 2.4,
+    "maxMm": 3.27
+   },
+   "chin": {
+    "points": 9,
+    "meanMm": 2,
+    "maxMm": 4.63
+   }
+  },
+  "localWarp": {
+   "method": "biharmonic RBF + affine on face fit points, incisor position (12.5 mm behind upper lip, edge 2.5 mm below lip line), condyle and vault anchors",
+   "controls": 84,
+   "smoothing": 0.0002,
+   "rmsMm": 0.06,
+   "maxMm": 0.32
+  },
+  "vault": {
+   "method": "smooth scale of the braincase behind the condyles to GOL 190 mm / XCB 145 mm (assumed adult male means)",
+   "before": {
+    "golMm": 212.9,
+    "xcbMm": 166.8
+   },
+   "after": {
+    "golMm": 190,
+    "xcbMm": 145
+   },
+   "fz": 0.8083,
+   "fx": 0.869
+  }
+ },
+ "rows": [
+  {
+   "label": "face mask, assumed hinge (before)",
+   "nodes": 1872,
+   "tets": 7668,
+   "active": 7632,
+   "jawNodes": 98,
+   "hinge": [
+    0,
+    -0.01768418,
+    -0.03187882
+   ],
+   "buildMs": 48.2780359999997,
+   "msFrame": 12.85476537499998,
+   "qsIters": 93,
+   "qsMs": 175.9610900000007,
+   "converged": true,
+   "chinDropMm": 13.283672745692796,
+   "headLengthMm": 100.22447,
+   "headBreadthMm": 154.8619
+  },
+  {
+   "label": "full head, ellipsoid, back fixed (before, app default)",
+   "nodes": 3172,
+   "tets": 13824,
+   "active": 7632,
+   "jawNodes": 206,
+   "hinge": [
+    0,
+    -0.01768418,
+    -0.03187882
+   ],
+   "buildMs": 48.09362600000077,
+   "msFrame": 13.282339124999945,
+   "qsIters": 92,
+   "qsMs": 195.55830999999853,
+   "converged": true,
+   "chinDropMm": 13.283672745692796,
+   "headLengthMm": 200.86579999999998,
+   "headBreadthMm": 154.8619
+  },
+  {
+   "label": "face mask + skull",
+   "nodes": 1872,
+   "tets": 7668,
+   "active": 7632,
+   "jawNodes": 111,
+   "hinge": [
+    0,
+    0.00036303689534077565,
+    -0.040357797517031994
+   ],
+   "buildMs": 51.60885599999983,
+   "msFrame": 13.54307704166653,
+   "qsIters": 113,
+   "qsMs": 235.63644600001135,
+   "converged": true,
+   "chinDropMm": 14.608442741662412,
+   "headLengthMm": 100.22447,
+   "headBreadthMm": 154.8619
+  },
+  {
+   "label": "full head + skull, back fixed (new app default)",
+   "nodes": 3172,
+   "tets": 13824,
+   "active": 7632,
+   "jawNodes": 357,
+   "hinge": [
+    0,
+    0.00036303689534077565,
+    -0.040357797517031994
+   ],
+   "buildMs": 122.27712099999917,
+   "msFrame": 15.00066816666625,
+   "qsIters": 115,
+   "qsMs": 258.80967099999543,
+   "converged": true,
+   "chinDropMm": 14.608442741662412,
+   "headLengthMm": 214.5631053621465,
+   "headBreadthMm": 157.45778214530947
+  },
+  {
+   "label": "full head + skull, scalp simulated",
+   "nodes": 3172,
+   "tets": 13824,
+   "active": 13824,
+   "jawNodes": 120,
+   "hinge": [
+    0,
+    0.00036303689534077565,
+    -0.040357797517031994
+   ],
+   "buildMs": 150.5610940000006,
+   "msFrame": 28.69564620833368,
+   "qsIters": 145,
+   "qsMs": 1242.7489220000098,
+   "converged": true,
+   "chinDropMm": 13.971752875739082,
+   "headLengthMm": 214.5631053621465,
+   "headBreadthMm": 157.45778214530947
+  },
+  {
+   "teethOutside": 22,
+   "teethVertices": 6021,
+   "closestBehindMm": -0.8697037128152852
+  }
+ ]
+}

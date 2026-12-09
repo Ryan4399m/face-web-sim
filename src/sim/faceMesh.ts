@@ -6,6 +6,7 @@
 // thinner nasal dorsum; bone attachment regions are coarse anatomical masks.
 
 import { EYE_A, EYE_B, INNER_LIP_LOWER, INNER_LIP_UPPER } from './landmarks';
+import { bonePoints, PointGrid, type SkullGeometry } from './skull';
 
 export const BONE_FREE = 0;
 export const BONE_SKULL = 1;
@@ -24,6 +25,13 @@ export interface FaceMeshOptions {
   subdivide?: number;
   /** Close the face into a full head (cranium cap generated behind the face mask). */
   head?: HeadOptions;
+  /**
+   * Registered skull, mandible and teeth (public/anatomy/skull.bin). When given:
+   * the jaw hinge is at the condyles, deep nodes attach to the nearer bone
+   * (mandible + lower teeth = jaw, else skull), and the head cap follows the
+   * cranium (scalp thickness outside the bone) instead of the ellipsoid.
+   */
+  skull?: SkullGeometry;
 }
 
 export interface HeadOptions {
@@ -179,7 +187,7 @@ export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_F
   let faceRim: number[] = [];
   if (opts.head) {
     faceRim = boundaryLoops(skin).sort((a, b) => b.length - a.length)[0];
-    const cap = buildCap(P, faceRim, opts.head.rings);
+    const cap = buildCap(P, faceRim, opts.head.rings, opts.skull ? craniumRadius(opts.skull, opts.head.scalpThickness) : undefined);
     for (const t of cap) skin.push(t);
     for (let f = 0; f < cap.length; f += 3) faces.push(cap[f], cap[f + 1], cap[f + 2]);
   }
@@ -222,7 +230,8 @@ export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_F
   const m13 = at(13), m14 = at(14);
   const mouthCenter: [number, number, number] = [0, (m13[1] + m14[1]) / 2, (m13[2] + m14[2]) / 2];
   // TMJ pivot: ~1 cm below mouth-line-to-ear level, ~ 7.5 cm behind the lips (assumption).
-  const jawPivot: [number, number, number] = [0, mouthCenter[1] + 0.025, mouthCenter[2] - 0.085];
+  // With a skull: midpoint of the two condyle heads.
+  const jawPivot: [number, number, number] = opts.skull ? [...opts.skull.meta.jawPivot] : [0, mouthCenter[1] + 0.025, mouthCenter[2] - 0.085];
 
   const lipRim = [...INNER_LIP_UPPER, ...INNER_LIP_LOWER];
   const capRing = new Float64Array(nSurf); // 0 on the face, ring fraction on the cap
@@ -292,8 +301,24 @@ export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_F
     for (const v of faceRim) rim.add(v); // the old rim stays fixed, as without the cap
     for (let v = nFace; v < nSurf; v++) rim.add(v);
   }
+  let nearerBone: ((v: number) => number) | undefined;
+  if (opts.skull) {
+    const jawG = new PointGrid(Float32Array.from([...bonePoints(opts.skull, 'jaw')]), 0.008);
+    const skullG = new PointGrid(Float32Array.from([...bonePoints(opts.skull, 'skull')]), 0.008);
+    nearerBone = (v: number) => {
+      const o = (L * nSurf + v) * 3; // the deep node decides
+      const [x, y, z] = [rest[o], rest[o + 1], rest[o + 2]];
+      const dS = skullG.nearest(x, y, z).d;
+      return jawG.nearest(x, y, z, Math.min(dS, 0.2)).d < dS ? BONE_JAW : BONE_SKULL; // search the jaw only as far as the skull
+    };
+  }
   const classify = (v: number) => {
     const [x, y, z] = at(v);
+    if (nearerBone) {
+      const dx = x / opts.lipFreeRadii[0], dy = (y - mouthCenter[1]) / opts.lipFreeRadii[1];
+      if (v < nFace && dx * dx + dy * dy < 1) return BONE_FREE;
+      return nearerBone(v);
+    }
     // cap (back and underside of the head): jaw in front of the TMJ below the mouth line, else skull
     if (v >= nFace) return y < mouthCenter[1] - 0.004 && z > jawPivot[2] ? BONE_JAW : BONE_SKULL;
     const dx = x / opts.lipFreeRadii[0], dy = (y - mouthCenter[1]) / opts.lipFreeRadii[1];
@@ -328,7 +353,48 @@ export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_F
  * by spherical interpolation of directions in ellipsoid-normalised space. New
  * vertices are appended to P; returns triangles oriented outward.
  */
-function buildCap(P: number[], rim: number[], rings: number): number[] {
+/**
+ * Radius of the head surface (cranium + scalp) as seen from HEAD_ELLIPSOID.center,
+ * per direction: max radius of cranium vertices in its 3-degree latitude/longitude bin
+ * (empty bin: mean of filled neighbours); NaN where no bone (below the skull base / face openings).
+ */
+function craniumRadius(g: SkullGeometry, scalp: number): (d: number[]) => number {
+  const [cx, cy, cz] = HEAD_ELLIPSOID.center;
+  const NB = 60, MB = 120; // 3-degree bins
+  const bins = new Float64Array(NB * MB).fill(NaN);
+  const pts = bonePoints(g, 'skull', 'bone');
+  const bin = (d: number[]) => {
+    const la = Math.min(NB - 1, Math.floor(((Math.asin(Math.max(-1, Math.min(1, d[1]))) / Math.PI) + 0.5) * NB));
+    const lo = Math.min(MB - 1, Math.floor(((Math.atan2(d[0], d[2]) / Math.PI + 1) / 2) * MB));
+    return [la, lo];
+  };
+  for (let i = 0; i < pts.length; i += 3) {
+    const v = [pts[i] - cx, pts[i + 1] - cy, pts[i + 2] - cz];
+    const r = Math.hypot(v[0], v[1], v[2]);
+    const [la, lo] = bin(v.map((c) => c / r));
+    const k = la * MB + lo;
+    if (!(bins[k] >= r)) bins[k] = r;
+  }
+  return (d: number[]) => {
+    const [la, lo] = bin(d);
+    let r = bins[la * MB + lo];
+    // empty bin: mean of the filled neighbours
+    if (Number.isNaN(r)) {
+      let s = 0, n = 0;
+      for (let a = -1; a <= 1; a++)
+        for (let b = -1; b <= 1; b++) {
+          const l = la + a;
+          if (l < 0 || l >= NB) continue;
+          const x = bins[l * MB + ((lo + b + MB) % MB)];
+          if (!Number.isNaN(x)) { s += x; n++; }
+        }
+      r = n ? s / n : NaN;
+    }
+    return r + scalp;
+  };
+}
+
+function buildCap(P: number[], rim: number[], rings: number, radius?: (d: number[]) => number): number[] {
   const [cx, cy, cz] = HEAD_ELLIPSOID.center, [ax, ay, az] = HEAD_ELLIPSOID.radii;
   const n = rim.length;
   const pole = [0, 0, -1];
@@ -355,6 +421,42 @@ function buildCap(P: number[], rim: number[], rings: number): number[] {
   }
   const poleId = P.length / 3;
   P.push(cx, cy, cz - az);
+  if (radius) {
+    // Conform the cap to the cranium: per cap vertex, the ellipsoid radius is replaced by
+    // the cranium radius (+ scalp) in its direction, faded out toward the underside (no
+    // bone below the skull base; neck not modelled); then smoothed with the rim fixed.
+    const ids = [...ringIds.slice(1).flat(), poleId];
+    const ring = new Map<number, number>();
+    ringIds.forEach((r, k) => r.forEach((v) => ring.set(v, k)));
+    ring.set(poleId, rings);
+    const R = new Map<number, number>();
+    for (const v of ids) {
+      const g = [P[v * 3] - cx, P[v * 3 + 1] - cy, P[v * 3 + 2] - cz];
+      const re = Math.hypot(g[0], g[1], g[2]);
+      const d = g.map((c) => c / re);
+      const rs = radius(d);
+      const under = Math.min(1, Math.max(0, (d[1] + 0.45) / 0.35)); // 0 below dir.y -0.45, 1 above -0.1
+      const w = Number.isNaN(rs) ? 0 : under;
+      R.set(v, re + w * ((Number.isNaN(rs) ? re : rs) - re));
+    }
+    // smooth the radius field on the ring grid (rim fixed)
+    for (let it = 0; it < 6; it++) {
+      const next = new Map(R);
+      for (let k = 1; k < ringIds.length; k++)
+        for (let i = 0; i < n; i++) {
+          const v = ringIds[k][i];
+          const nb = [ringIds[k][(i + 1) % n], ringIds[k][(i + n - 1) % n], k + 1 < ringIds.length ? ringIds[k + 1][i] : poleId];
+          if (k > 1) nb.push(ringIds[k - 1][i]);
+          next.set(v, 0.5 * R.get(v)! + (0.5 * nb.reduce((a, u) => a + R.get(u)!, 0)) / nb.length);
+        }
+      for (const [v, r] of next) R.set(v, r);
+    }
+    for (const v of ids) {
+      const g = [P[v * 3] - cx, P[v * 3 + 1] - cy, P[v * 3 + 2] - cz];
+      const l = Math.hypot(g[0], g[1], g[2]), r = R.get(v)!;
+      for (let c = 0; c < 3; c++) P[v * 3 + c] = [cx, cy, cz][c] + (g[c] / l) * r;
+    }
+  }
   const tris: number[] = [];
   const out = (a: number, b: number, c: number) => {
     // orient so the normal points away from the head centre

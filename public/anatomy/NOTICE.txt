@@ -1,0 +1,21 @@
+skull.bin (skull, mandible and teeth) is adapted from BodyParts3D:
+
+  BodyParts3D, (c) The Database Center for Life Science (DBCLS),
+  licensed under CC Attribution-Share Alike 2.1 Japan
+  https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en
+  Mitsuhashi N. et al., BodyParts3D: 3D structure database for anatomical
+  concepts. Nucleic Acids Res. 2009;37:D782-5. doi:10.1093/nar/gkn613
+
+Source files: BodyParts3D 3.0 (20110915), converted to STL by K. Moerman,
+https://github.com/Kevin-Mattheus-Moerman/BodyParts3D (SHA-256 of every file
+pinned in tools/build-skull.ts). DBCLS now licenses its current release
+(4.0) under CC BY 4.0; this file is derived from 3.0, so the 3.0 licence
+(CC BY-SA 2.1 JP) is applied to be safe.
+
+Changes: bones merged into cranium / mandible / upper teeth / lower teeth,
+welded, axes and units converted, registered and warped to the MediaPipe
+canonical face, simplified (meshoptimizer), quantised to 16 bit. Rebuild
+with `npx tsx tools/build-skull.ts`.
+
+This licence applies to skull.bin only. The code of this project is MIT.
+No endorsement by DBCLS is implied.

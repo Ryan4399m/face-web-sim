@@ -5,6 +5,7 @@ import { deformEmbedded, type RenderMesh } from '../sim/layers';
 import type { FaceSimOptions, Pose } from '../sim/faceSim';
 import { DEFAULT_FACE_OPTIONS, DEFAULT_HEAD } from '../sim/faceMesh';
 import { EYE_A, EYE_B } from '../sim/landmarks';
+import { decodeSkull, type SkullGeometry } from '../sim/skull';
 import { LAB_MUSCLES, muscleNames as defNames } from '../sim/anatomy';
 import { LAB_POSES, labPose, route, transition } from '../sim/labPoses';
 import { DEFAULT_VISEMES, makeTimeline, textToVisemes, timelineKeys, timelineLength, VISEME_PARAMS, visemePose, type TimelineItem, type Viseme } from '../sim/visemes';
@@ -25,6 +26,7 @@ camera.position.set(0.18, 0.02, 0.5);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 0, 0.02);
 controls.enableDamping = true;
+(window as unknown as { __view: unknown }).__view = { camera, controls }; // for screenshots / debugging
 scene.add(new THREE.HemisphereLight(0xffffff, 0x404050, 1.4));
 const key = new THREE.DirectionalLight(0xffffff, 1.6);
 key.position.set(0.4, 0.6, 1);
@@ -64,6 +66,36 @@ const muscleRenders: Embedded[] = [];
 let deformMs = 0;
 const boneMat = new THREE.MeshStandardMaterial({ color: 0xe8dfc6, roughness: 0.9, side: THREE.DoubleSide });
 const MUSCLE_REST = new THREE.Color(0xb86b6b), MUSCLE_ACTIVE = new THREE.Color(0xe0141e);
+
+// ---------------------------------------------------------------- skull, jaw and teeth (display; BodyParts3D, CC BY-SA 2.1 JP)
+let skullGeo: SkullGeometry | undefined;
+const skullBoneMat = new THREE.MeshStandardMaterial({ color: 0xe3d9bf, roughness: 0.85 });
+const teethMat = new THREE.MeshStandardMaterial({ color: 0xf3efe4, roughness: 0.35 });
+const skullGroup = new THREE.Group(); // moves with the skull (static)
+const jawGroup = new THREE.Group(); // rotates about the TMJ hinge
+const teethMeshes: THREE.Mesh[] = [], skullBoneMeshes: THREE.Mesh[] = [];
+scene.add(skullGroup);
+skullGroup.add(jawGroup);
+function buildSkullMeshes(g: SkullGeometry) {
+  for (const p of g.parts) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(p.positions, 3));
+    geo.setIndex(new THREE.BufferAttribute(p.indices, 1));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, p.kind === 'teeth' ? teethMat : skullBoneMat);
+    (p.kind === 'teeth' ? teethMeshes : skullBoneMeshes).push(mesh);
+    if (p.bone === 'jaw') {
+      // children of the jaw group are expressed relative to the hinge
+      const [, py, pz] = g.meta.jawPivot;
+      geo.translate(0, -py, -pz);
+      jawGroup.add(mesh);
+    } else skullGroup.add(mesh);
+  }
+  const [, py, pz] = g.meta.jawPivot;
+  jawGroup.position.set(0, py, pz);
+}
+/** jaw angle (rad, + opens) as in FaceSim.boneTarget: y' = c*y - s*z, z' = s*y + c*z about the hinge => rotation +angle about x */
+const setSkullJaw = (a: number) => jawGroup.rotation.set(a, 0, 0);
 
 const handleGeo = new THREE.SphereGeometry(0.0028, 16, 12);
 const handleMat = new THREE.MeshStandardMaterial({ color: 0xf08a3c, emissive: 0x552200 });
@@ -185,6 +217,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     }
     muscleNames = m.muscles;
     isRig = m.source === 'rig';
+    applyVisibility();
     buildMuscleSliders();
     meshInfo = `${m.nNodes} nodes, ${m.nTets} tets, ${m.muscles.length} muscles`;
     tetInfo = m.source === 'rig' ? 'Loaded rig (local only, not uploaded).' : 'Generic anatomy on the MediaPipe face.';
@@ -204,6 +237,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     latestAct = m.act;
     const s = m.stats;
     updatePlayhead(s.play);
+    setSkullJaw(isRig ? 0 : s.jaw);
     $('stats').textContent =
       `${meshInfo}\n${renderInfo}, deform ${deformMs.toFixed(2)} ms/frame\n` +
       `t = ${s.t.toFixed(2)} s   transition ${(s.progress * 100).toFixed(0)} %\n` +
@@ -219,19 +253,30 @@ let meshInfo = '';
 /** Mesh options for the generic anatomy from the Head selector. */
 function genericOpts(): Partial<FaceSimOptions> {
   const mode = (document.getElementById('headMode') as HTMLSelectElement | null)?.value ?? 'rigid';
-  return { mesh: mode === 'face' ? DEFAULT_FACE_OPTIONS : { ...DEFAULT_FACE_OPTIONS, head: { ...DEFAULT_HEAD, scalp: mode === 'simulate' ? 'simulate' : 'rigid' } } };
+  const base = { ...DEFAULT_FACE_OPTIONS, skull: skullGeo };
+  return { mesh: mode === 'face' ? base : { ...base, head: { ...DEFAULT_HEAD, scalp: mode === 'simulate' ? 'simulate' : 'rigid' } } };
 }
 let isRig = false;
 let renderInfo = '';
 let genericObj = '';
 
 // relative to the page, so it works from any sub-path (GitHub Pages, lab server)
-fetch('./data/canonical_face_model.obj')
-  .then((r) => {
+const loadSkull = fetch('./anatomy/skull.bin')
+  .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`skull ${r.status}`))))
+  .then((b) => {
+    skullGeo = decodeSkull(b);
+    buildSkullMeshes(skullGeo);
+    applyVisibility();
+  })
+  .catch((e) => console.warn('skull not loaded, using the approximate head shape:', e));
+Promise.all([
+  fetch('./data/canonical_face_model.obj').then((r) => {
     if (!r.ok) throw new Error(`could not load mesh (${r.status})`);
     return r.text();
-  })
-  .then((obj) => {
+  }),
+  loadSkull,
+])
+  .then(([obj]) => {
     genericObj = obj;
     send({ type: 'init', obj, opts: genericOpts() });
   })
@@ -441,8 +486,10 @@ $<HTMLInputElement>('smooth').onchange = (e) => setLayer('smooth', (e.target as 
 $<HTMLInputElement>('allMuscles').onchange = () => { buildMuscleSliders(); syncMuscleSliders(); };
 $<HTMLInputElement>('showMuscleMesh').onchange = (e) => setLayer('showMuscleMesh', (e.target as HTMLInputElement).checked);
 $<HTMLInputElement>('showBone').onchange = (e) => setLayer('showBone', (e.target as HTMLInputElement).checked);
-$('xray').onclick = () => { setOpacity(0.25); setLayer('showMuscleMesh', true); setLayer('showBone', true); };
-$('skinView').onclick = () => { setOpacity(1); setLayer('showMuscleMesh', false); setLayer('showBone', false); };
+$<HTMLInputElement>('showSkull').onchange = () => applyVisibility();
+$<HTMLInputElement>('showTeeth').onchange = () => applyVisibility();
+$('xray').onclick = () => { setOpacity(0.25); setLayer('showMuscleMesh', true); $<HTMLInputElement>('showSkull').checked = true; applyVisibility(); };
+$('skinView').onclick = () => { setOpacity(1); setLayer('showMuscleMesh', false); setLayer('showBone', false); $<HTMLInputElement>('showSkull').checked = false; applyVisibility(); };
 $<HTMLInputElement>('rigFile').onchange = async (e) => {
   const f = (e.target as HTMLInputElement).files?.[0];
   if (!f) return;
@@ -521,6 +568,11 @@ function applyVisibility() {
   muscleMeshes.forEach((mm) => (mm.visible = muscles && !smooth));
   muscleRenders.forEach((r) => (r.mesh.visible = muscles && smooth));
   if (boneMesh) boneMesh.visible = $<HTMLInputElement>('showBone').checked;
+  // the skull belongs to the generic anatomy (a loaded lab rig brings its own bones)
+  skullGroup.visible = !isRig;
+  const showSkull = $<HTMLInputElement>('showSkull').checked;
+  skullBoneMeshes.forEach((m) => (m.visible = showSkull));
+  teethMeshes.forEach((m) => (m.visible = $<HTMLInputElement>('showTeeth').checked));
 }
 
 // ---------------------------------------------------------------- phonemes, words and timeline
