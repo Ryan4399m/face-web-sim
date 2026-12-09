@@ -3,6 +3,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { RigFile } from '../sim/rig';
 import { deformEmbedded, type RenderMesh } from '../sim/layers';
 import type { Pose } from '../sim/faceSim';
+import { LAB_MUSCLES, muscleNames as defNames } from '../sim/anatomy';
+import { DEFAULT_VISEMES, makeTimeline, textToVisemes, timelineKeys, timelineLength, VISEME_PARAMS, visemePose, type TimelineItem, type Viseme } from '../sim/visemes';
 import type { FromWorker, ToWorker } from './sim.worker';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -154,6 +156,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
       scene.add(h);
     }
     muscleNames = m.muscles;
+    isRig = m.source === 'rig';
     buildMuscleSliders();
     meshInfo = `${m.nNodes} nodes, ${m.nTets} tets, ${m.muscles.length} muscles`;
     tetInfo = m.source === 'rig' ? 'Loaded rig (local only, not uploaded).' : 'Generic anatomy on the MediaPipe face.';
@@ -172,6 +175,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     latest = m.x;
     latestAct = m.act;
     const s = m.stats;
+    updatePlayhead(s.play);
     $('stats').textContent =
       `${meshInfo}\n${renderInfo}, deform ${deformMs.toFixed(2)} ms/frame\n` +
       `t = ${s.t.toFixed(2)} s   transition ${(s.progress * 100).toFixed(0)} %\n` +
@@ -184,6 +188,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
   }
 };
 let meshInfo = '';
+let isRig = false;
 let renderInfo = '';
 let genericObj = '';
 
@@ -282,7 +287,10 @@ function buildMuscleSliders() {
     box.textContent = 'This rig has no muscles.';
     return;
   }
+  const landmarkDriven = new Set(defNames(LAB_MUSCLES));
+  const showAll = isRig || $<HTMLInputElement>('allMuscles').checked;
   for (const name of muscleNames) {
+    if (!showAll && !landmarkDriven.has(name)) continue;
     const lab = document.createElement('label');
     lab.className = 'muscle';
     lab.innerHTML = `${name} <span>0.00</span><input type="range" min="0" max="1" step="0.05" value="0" />`;
@@ -393,8 +401,7 @@ const setLayer = (id: 'showMuscleMesh' | 'showBone' | 'smooth', on: boolean) => 
   latest ??= lastX?.slice(); // refresh geometry once
 };
 $<HTMLInputElement>('smooth').onchange = (e) => setLayer('smooth', (e.target as HTMLInputElement).checked);
-$<HTMLInputElement>('allMuscles').onchange = (e) =>
-  genericObj && send({ type: 'init', obj: genericObj, opts: {}, allMuscles: (e.target as HTMLInputElement).checked });
+$<HTMLInputElement>('allMuscles').onchange = () => { buildMuscleSliders(); syncMuscleSliders(); };
 $<HTMLInputElement>('showMuscleMesh').onchange = (e) => setLayer('showMuscleMesh', (e.target as HTMLInputElement).checked);
 $<HTMLInputElement>('showBone').onchange = (e) => setLayer('showBone', (e.target as HTMLInputElement).checked);
 $('xray').onclick = () => { setOpacity(0.25); setLayer('showMuscleMesh', true); setLayer('showBone', true); };
@@ -410,7 +417,7 @@ $<HTMLInputElement>('rigFile').onchange = async (e) => {
   }
 };
 $('rigExport').onclick = () => send({ type: 'exportRig' });
-$('rigGeneric').onclick = () => genericObj && send({ type: 'init', obj: genericObj, opts: {}, allMuscles: $<HTMLInputElement>('allMuscles').checked });
+$('rigGeneric').onclick = () => genericObj && send({ type: 'init', obj: genericObj, opts: {} });
 
 const k = $<HTMLInputElement>('k');
 k.oninput = () => ($('kVal').textContent = `${k.value} N/m`);
@@ -460,3 +467,151 @@ function applyVisibility() {
   muscleRenders.forEach((r) => (r.mesh.visible = muscles && smooth));
   if (boneMesh) boneMesh.visible = $<HTMLInputElement>('showBone').checked;
 }
+
+// ---------------------------------------------------------------- phonemes, words and timeline
+const VKEY = 'face-web-sim.visemes.v1';
+let visemes: Viseme[] = loadVisemes();
+let tl: TimelineItem[] = [];
+let tlTotal = 0;
+let playing = false;
+
+function loadVisemes(): Viseme[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(VKEY) ?? 'null');
+    if (Array.isArray(v) && v.every((r) => typeof r.name === 'string')) return v;
+  } catch { /* fall through */ }
+  return structuredClone(DEFAULT_VISEMES);
+}
+const saveVisemes = () => localStorage.setItem(VKEY, JSON.stringify(visemes));
+const sideOf = (id: number) => (rest ? side(id) : id === 61 ? -1 : 1);
+
+function buildVisemeTable() {
+  const t = $<HTMLTableElement>('visemeTable');
+  t.innerHTML = '<tr><th></th><th>jaw°</th><th>spread</th><th>fwd</th><th>close</th><th>tuck</th><th></th></tr>';
+  visemes.forEach((v, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="name" title="${v.kind === 'v' ? 'vowel' : 'consonant'}">${v.name}</td>` +
+      VISEME_PARAMS.map((p) => `<td><input type="number" step="0.5" data-p="${p}" value="${v[p]}" /></td>`).join('') +
+      '<td><button data-a="preview" title="preview">▶</button><button data-a="add" title="add to timeline">+</button></td>';
+    tr.querySelectorAll<HTMLInputElement>('input').forEach((inp) => {
+      inp.onchange = () => {
+        (v as unknown as Record<string, number>)[inp.dataset.p!] = +inp.value || 0;
+        saveVisemes();
+        previewViseme(v);
+      };
+    });
+    tr.querySelector<HTMLButtonElement>('[data-a=preview]')!.onclick = () => previewViseme(v);
+    tr.querySelector<HTMLButtonElement>('[data-a=add]')!.onclick = () => {
+      if (!tl.length) tl = [{ name: 'rest', duration: 0.2 }];
+      else if (tl[tl.length - 1].name === 'rest' && tl.length > 1) tl.pop();
+      tl.push({ name: v.name, duration: v.kind === 'v' ? 0.16 : 0.09 }, { name: 'rest', duration: 0.3 });
+      renderTimeline();
+    };
+    t.appendChild(tr);
+    void i;
+  });
+}
+
+function previewViseme(v: Viseme) {
+  const p = visemePose(v, sideOf);
+  target.jaw = p.jaw;
+  target.landmarks = p.landmarks;
+  target.muscles = {};
+  jaw.value = String(v.jaw);
+  setJawLabel();
+  syncMuscleSliders();
+  refreshMarkers();
+  send({ type: 'goto', pose: structuredClone(p), duration: 0.25 });
+}
+
+function renderTimeline() {
+  const track = $('tlTrack');
+  for (const el of [...track.querySelectorAll('.tlblock')]) el.remove();
+  tlTotal = timelineLength(tl);
+  const kind = new Map(visemes.map((v) => [v.name, v.kind]));
+  tl.forEach((it, i) => {
+    const b = document.createElement('div');
+    b.className = 'tlblock ' + (it.name === 'rest' ? 'rest' : kind.get(it.name) === 'v' ? 'v' : '');
+    b.style.width = `${(100 * it.duration) / (tlTotal || 1)}%`;
+    b.textContent = it.name === 'rest' ? '·' : it.name;
+    b.title = `${it.name}: ${(it.duration * 1000).toFixed(0)} ms`;
+    b.ondblclick = () => { tl.splice(i, 1); renderTimeline(); };
+    const grip = document.createElement('div');
+    grip.className = 'grip';
+    grip.onpointerdown = (e) => {
+      e.stopPropagation();
+      grip.setPointerCapture(e.pointerId);
+      const x0 = e.clientX, d0 = it.duration, pxPerS = track.clientWidth / tlTotal;
+      grip.onpointermove = (ev) => {
+        it.duration = Math.max(0.03, d0 + (ev.clientX - x0) / pxPerS);
+        b.title = `${it.name}: ${(it.duration * 1000).toFixed(0)} ms`;
+        $('tlInfo').textContent = b.title;
+      };
+      grip.onpointerup = () => { grip.onpointermove = null; renderTimeline(); };
+    };
+    b.appendChild(grip);
+    track.appendChild(b);
+  });
+  $('tlInfo').textContent = tl.length ? `${tl.filter((x) => x.name !== 'rest').map((x) => x.name).join(' ')}  (${tlTotal.toFixed(2)} s)` : 'Timeline empty: add phonemes with + or make one from a word.';
+}
+
+function updatePlayhead(t: number) {
+  const head = $('tlHead');
+  if (t < 0 || !tlTotal) {
+    if (playing) { playing = false; head.style.left = '0'; }
+    return;
+  }
+  playing = true;
+  head.style.left = `${Math.min(100, (100 * t) / tlTotal)}%`;
+}
+
+$('tlPlay').onclick = () => {
+  if (!tl.length || !rest) return;
+  send({ type: 'play', keys: timelineKeys(tl, visemes, sideOf) });
+};
+$('tlStop').onclick = () => send({ type: 'stop' });
+$('tlClear').onclick = () => { tl = []; renderTimeline(); };
+const rate = $<HTMLInputElement>('rate');
+rate.oninput = () => ($('rateVal').textContent = `${(+rate.value).toFixed(2)}×`);
+$('makeTimeline').onclick = () => {
+  try {
+    const names = textToVisemes($<HTMLInputElement>('wordText').value, visemes, $<HTMLInputElement>('phonemeMode').checked);
+    tl = makeTimeline(names, visemes, +rate.value);
+    $('wordInfo').textContent = names.length ? `Phonemes: ${names.filter((n) => n !== 'rest').join(' ')}. Spelling rules are a rough English approximation; tick "Text is phoneme names" to spell exactly.` : 'No phonemes found.';
+    renderTimeline();
+  } catch (e) {
+    $('wordInfo').textContent = String((e as Error).message);
+  }
+};
+$('addViseme').onclick = () => {
+  const name = $<HTMLInputElement>('newViseme').value.trim();
+  if (!name || visemes.some((v) => v.name.toLowerCase() === name.toLowerCase())) return;
+  visemes.push({ name, jaw: 0, spread: 0, protrude: 0, close: 0, tuck: 0, kind: 'c' });
+  $<HTMLInputElement>('newViseme').value = '';
+  saveVisemes();
+  buildVisemeTable();
+};
+$('resetVisemes').onclick = () => { visemes = structuredClone(DEFAULT_VISEMES); saveVisemes(); buildVisemeTable(); };
+$('downloadVisemes').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ format: 'face-web-sim visemes', version: 1, units: 'jaw degrees; others mm', visemes }, null, 1)], { type: 'application/json' }));
+  a.download = 'phoneme-table.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$<HTMLInputElement>('loadVisemes').onchange = async (e) => {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    const v = Array.isArray(j) ? j : j.visemes;
+    if (!Array.isArray(v) || !v.every((r: Viseme) => typeof r.name === 'string' && VISEME_PARAMS.every((p) => typeof r[p] === 'number'))) throw new Error('expected a list of phonemes with jaw, spread, protrude, close, tuck');
+    visemes = v.map((r: Viseme) => ({ ...r, kind: r.kind === 'v' ? 'v' : 'c' }));
+    saveVisemes();
+    buildVisemeTable();
+  } catch (err) {
+    $('wordInfo').textContent = 'Could not load table: ' + String((err as Error).message);
+  }
+};
+buildVisemeTable();
+renderTimeline();

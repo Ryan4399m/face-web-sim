@@ -23,7 +23,7 @@ export interface MuscleDef {
   sigma: number;
   /** tet layers the muscle occupies (0 = skin) */
   layers: number[];
-  /** true for the regions the lab rig actuates (forehead, around the eyes, around the lips) */
+  /** true for the muscles the lab drives with landmarks to set a target pose (forehead, around the eyes, around the lips) */
   lab?: boolean;
 }
 
@@ -44,9 +44,11 @@ export const GENERIC_MUSCLES: MuscleDef[] = [
 ];
 
 /**
- * The lab rig only actuates the forehead, the muscles around the eyes and around
- * the lips, as the most physically realistic regions (john, Dec 9). Other muscles
- * stay passive tissue unless explicitly enabled.
+ * Muscles the lab moves with landmarks to make a target pose: forehead, around the
+ * eyes and around the lips, the most physically realistic regions (john, Dec 9).
+ * The lab rig itself contains the full muscle set and separate bones; the app
+ * simulates every generic muscle and shows controls for these by default.
+ * FaceSim's default fibre set is this list (benches and tests rely on it).
  */
 export const LAB_MUSCLES: MuscleDef[] = GENERIC_MUSCLES.filter((m) => m.lab);
 

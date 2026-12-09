@@ -15,7 +15,7 @@ Everything runs client-side (TypeScript + three.js, solver in a Web Worker), so 
 | 1. Gravity | done: body force ρg on a lumped-mass FEM mesh |
 | 2. Strain energy from a material model | done: stable neo-Hookean (Smith et al. 2018) on 7,668 linear tets |
 | 3. Collision | not yet (lips can interpenetrate) |
-| 4. Muscles and bones | skull and jaw (rotating about a TMJ axis) as rigid attachments; Hill-type muscles; by default only the lab rig's regions are active (frontalis, orbicularis oculi, orbicularis oris), 12 more generic muscles optional; separate skin layer; smooth skin and muscle meshes embedded in the simulation for rendering |
+| 4. Muscles and bones | skull and jaw (rotating about a TMJ axis) as rigid attachments; Hill-type muscles: the full generic set is simulated (the lab rig also has every muscle and separate bones); controls are shown by default for the muscles the lab drives with landmarks (frontalis, orbicularis oculi, orbicularis oris), the other 12 on request; separate skin layer; smooth skin and muscle meshes embedded in the simulation for rendering |
 
 Each frame minimises the backward-Euler incremental potential (inertia + elastic
 energy + gravity + bone/landmark attachment springs) with L-BFGS and a prefactored

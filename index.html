@@ -26,9 +26,9 @@
               <option value="open">Open mouth (jaw)</option>
               <option value="pucker">Lip press (orbicularis oris)</option>
               <option value="browraise">Brow raise (frontalis)</option>
-              <option value="frown">Frown (corrugator + depressors, needs extra muscles)</option>
+              <option value="frown">Frown (corrugator + depressors, non-landmark muscles)</option>
               <option value="close">Eyes closed (orbicularis oculi)</option>
-              <option value="smileMuscle">Smile (zygomaticus, needs extra muscles)</option>
+              <option value="smileMuscle">Smile (zygomaticus, non-landmark muscle)</option>
             </select>
           </label>
           <label>Transition time <span id="durVal">0.40 s</span>
@@ -46,6 +46,30 @@
         </section>
 
         <section>
+          <h2>Phonemes and words</h2>
+          <p class="hint">Each phoneme is a mouth shape made from the jaw and the lip landmarks: jaw (°), corners spread (+ out, − in, mm), lips forward (mm), lips closed together (mm), lower lip tucked under the teeth (mm). Default values are rough estimates to edit, not measurements. ▶ previews a shape, + adds it to the timeline.</p>
+          <div class="tablewrap"><table id="visemeTable"></table></div>
+          <div class="row">
+            <input id="newViseme" placeholder="new phoneme name" />
+            <button id="addViseme">Add row</button>
+          </div>
+          <div class="row">
+            <button id="resetVisemes">Reset table</button>
+            <button id="downloadVisemes">Download table</button>
+            <label class="button">Load table<input id="loadVisemes" type="file" accept=".json,application/json" hidden /></label>
+          </div>
+          <label>Word or phrase
+            <input id="wordText" value="have a vote" />
+          </label>
+          <label class="check"><input id="phonemeMode" type="checkbox" /> Text is phoneme names (e.g. "T A V")</label>
+          <label>Speaking rate <span id="rateVal">1.00×</span>
+            <input id="rate" type="range" min="0.4" max="2" step="0.05" value="1" />
+          </label>
+          <div class="row"><button id="makeTimeline" class="primary">Make timeline</button></div>
+          <p class="hint" id="wordInfo"></p>
+        </section>
+
+        <section>
           <h2>Layers</h2>
           <label>Skin opacity <span id="opVal">1.00</span>
             <input id="opacity" type="range" min="0" max="1" step="0.05" value="1" />
@@ -58,8 +82,8 @@
 
         <section>
           <h2>Muscles (activation 0–1)</h2>
-          <p class="hint">Default: only the regions the lab rig actuates (forehead, around the eyes, around the lips).</p>
-          <label class="check"><input id="allMuscles" type="checkbox" /> Also include cheek, chin and brow muscles (not in the lab rig)</label>
+          <p class="hint">Every muscle in the anatomy is simulated, as in the lab rig, which has the full muscle set and separate bones. In the lab, target poses are set by moving landmarks on the eye, forehead and lip muscles only, so those muscles have controls by default.</p>
+          <label class="check"><input id="allMuscles" type="checkbox" /> Show controls for the other muscles (cheek, chin, brow)</label>
           <label class="check"><input id="sym" type="checkbox" checked /> Symmetric (move L and R together)</label>
           <div id="muscles"></div>
         </section>
@@ -109,7 +133,18 @@
         </section>
         <footer>Mesh topology: MediaPipe canonical face (Apache-2.0). See README for methods and limits.</footer>
       </aside>
-      <main id="view"></main>
+      <main id="view">
+        <div id="timeline">
+          <div class="tlbar">
+            <button id="tlPlay" class="primary">▶ Play</button>
+            <button id="tlStop">■ Stop</button>
+            <button id="tlClear">Clear</button>
+            <span id="tlInfo">Timeline empty: add phonemes with + or make one from a word.</span>
+          </div>
+          <div id="tlTrack"><div id="tlHead"></div></div>
+          <p class="tlhint">Drag a block's right edge to change its length; double-click a block to remove it.</p>
+        </div>
+      </main>
     </div>
     <script type="module" src="./src/app/main.ts"></script>
   </body>
