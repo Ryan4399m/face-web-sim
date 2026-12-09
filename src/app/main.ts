@@ -525,6 +525,7 @@ const k = $<HTMLInputElement>('k');
 k.oninput = () => ($('kVal').textContent = `${k.value} N/m`);
 k.onchange = () => send({ type: 'params', landmarkK: +k.value });
 $<HTMLInputElement>('gravity').onchange = (e) => send({ type: 'params', gravityOn: (e.target as HTMLInputElement).checked });
+$<HTMLInputElement>('collisions').onchange = (e) => send({ type: 'params', collisions: (e.target as HTMLInputElement).checked });
 $<HTMLInputElement>('showTargets').onchange = refreshMarkers;
 $<HTMLInputElement>('wire').onchange = (e) => (skinMat.wireframe = (e.target as HTMLInputElement).checked);
 

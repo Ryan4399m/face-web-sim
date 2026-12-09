@@ -15,7 +15,7 @@ export type ToWorker =
   | { type: 'exportRig' }
   | { type: 'goto'; pose: Pose; duration: number }
   | { type: 'material'; material: Material; skin: Material }
-  | { type: 'params'; landmarkK?: number; landmarkSpread?: number; gravityOn?: boolean; mode?: 'dynamic' | 'static'; maxIters?: number }
+  | { type: 'params'; landmarkK?: number; landmarkSpread?: number; gravityOn?: boolean; collisions?: boolean; mode?: 'dynamic' | 'static'; maxIters?: number }
   | { type: 'reset' }
   /** play a timeline of key poses (times in s from now, simulation time) */
   | { type: 'play'; keys: TimelineKey[] }
@@ -54,6 +54,7 @@ let paused = false;
 let elapsed = 0;
 const H = 1 / 60;
 let gravityOn = true;
+let collisionsOn = true;
 let controls: NamedLandmark[] = CONTROL_LANDMARKS;
 let timeline: TimelineKey[] | undefined;
 let playStart = 0;
@@ -119,6 +120,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         controls = loaded ? loaded.controls : CONTROL_LANDMARKS;
         // every muscle is part of the anatomy (as in the lab rig); the UI decides which ones get controls
         sim = new FaceSim(loaded ?? m.obj!, { ...m.opts, muscles: GENERIC_MUSCLES });
+        sim.collisionsEnabled = collisionsOn;
         timeline = undefined;
         from = to = current = NEUTRAL;
         elapsed = 0;
@@ -183,6 +185,10 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
           sim.clearSpreadCache();
           sim.invalidateAttachments();
           sim.setPose(current);
+        }
+        if (m.collisions !== undefined) {
+          collisionsOn = m.collisions;
+          sim.collisionsEnabled = collisionsOn;
         }
         if (m.gravityOn !== undefined) {
           gravityOn = m.gravityOn;

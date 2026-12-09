@@ -51,6 +51,8 @@ export interface TetModel {
 }
 
 /** Number of tets to loop over and the tet at loop position q. */
+import { contactEnergy, type Contact } from './contact';
+
 export const tetCount = (m: TetModel) => (m.active ? m.active.length : m.nt);
 export const tetAt = (m: TetModel, q: number) => (m.active ? m.active[q] : q);
 
@@ -161,6 +163,18 @@ export interface StepState {
    * zeroed, which removes them from the minimisation.
    */
   fixed?: Uint8Array;
+  /** optional lip collisions (penalty contacts, see contact.ts) */
+  contact?: Contact;
+  /**
+   * contacts active (or within a band of becoming active), folded into the L-BFGS
+   * initial Hessian as diagonal stiffness k on `nodes`; `key` names the set
+   * (factor cache key).
+   */
+  contactPre?: { nodes: Uint32Array; k: number; key: string };
+  /** recompute contactPre at x (long solves refresh the initial Hessian when the set changes) */
+  contactPreAt?: (x: ArrayLike<number>) => { nodes: Uint32Array; k: number; key: string };
+  /** limit each step so no contact node can reach the other surface (quasi-static solves) */
+  contactStepFilter?: boolean;
 }
 
 /** Diagonal stand-in for an eliminated (fixed) node in constant system matrices. */
@@ -292,7 +306,7 @@ export function energy(m: TetModel, st: StepState, x: ArrayLike<number>): number
   return E;
 }
 
-export function externalEnergy(m: TetModel, st: StepState, x: ArrayLike<number>): number {
+export function externalEnergy(m: TetModel, st: StepState, x: ArrayLike<number>, withContact = true): number {
   let E = 0;
   const [gx, gy, gz] = st.gravity;
   const ih2 = Number.isFinite(st.h) ? 1 / (st.h * st.h) : 0;
@@ -318,6 +332,7 @@ export function externalEnergy(m: TetModel, st: StepState, x: ArrayLike<number>)
       const dx = x[i] - x[j], dy = x[i + 1] - x[j + 1], dz = x[i + 2] - x[j + 2];
       E += 0.5 * pr.k[q] * (dx * dx + dy * dy + dz * dz);
     }
+  if (st.contact && withContact) E += contactEnergy(st.contact, x);
   return E;
 }
 
@@ -338,14 +353,15 @@ export function gradient(m: TetModel, st: StepState, x: ArrayLike<number>, g: Fl
       for (let i = 0; i < 3; i++) g[p + i] += V * (Ptmp[i * 3] * dx + Ptmp[i * 3 + 1] * dy + Ptmp[i * 3 + 2] * dz);
     }
   }
-  E += externalEnergy(m, st, x);
-  addExternalGradient(m, st, x, g);
+  E += externalEnergy(m, st, x, false);
+  E += addExternalGradient(m, st, x, g);
   const fx = st.fixed;
   if (fx) for (let i = 0; i < m.n; i++) if (fx[i]) g[i * 3] = g[i * 3 + 1] = g[i * 3 + 2] = 0;
   return E;
 }
 
-export function addExternalGradient(m: TetModel, st: StepState, x: ArrayLike<number>, g: Float64Array): void {
+/** Adds the external gradient; returns the contact energy (the only part not in externalEnergy(..., false)). */
+export function addExternalGradient(m: TetModel, st: StepState, x: ArrayLike<number>, g: Float64Array): number {
   const [gx, gy, gz] = st.gravity;
   const ih2 = Number.isFinite(st.h) ? 1 / (st.h * st.h) : 0;
   for (let i = 0; i < m.n; i++) {
@@ -374,6 +390,7 @@ export function addExternalGradient(m: TetModel, st: StepState, x: ArrayLike<num
         g[j + c] -= f;
       }
     }
+  return st.contact ? contactEnergy(st.contact, x, g) : 0;
 }
 
 /** Per-node diagonal of the external (inertia + attachment) Hessian: scalar * I3. */
