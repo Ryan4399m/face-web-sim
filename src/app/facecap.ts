@@ -129,24 +129,9 @@ export function weldedNormals(g: THREE.BufferGeometry, weld: Uint32Array): void 
   na.needsUpdate = true;
 }
 
-/** Split a mesh into the triangles whose centroid is above / below y (upper / lower teeth). */
-function splitY(m: THREE.Mesh, y: number): [THREE.Mesh, THREE.Mesh] {
-  const p = m.geometry.attributes.position.array, idx = m.geometry.index!.array;
-  const up: number[] = [], lo: number[] = [];
-  for (let t = 0; t < idx.length; t += 3) {
-    const cy = (p[idx[t] * 3 + 1] + p[idx[t + 1] * 3 + 1] + p[idx[t + 2] * 3 + 1]) / 3;
-    (cy >= y ? up : lo).push(idx[t], idx[t + 1], idx[t + 2]);
-  }
-  return [up, lo].map((ix) => {
-    const g = m.geometry.clone();
-    g.setIndex(ix);
-    return new THREE.Mesh(g, m.material);
-  }) as [THREE.Mesh, THREE.Mesh];
-}
-
 export interface FacecapScene {
-  /** upper teeth (static) and lower teeth (in the simulation frame; rotate about the jaw hinge) */
-  teeth?: [THREE.Mesh, THREE.Mesh];
+  /** the asset's teeth: its 14 upper crowns only (it has no lower teeth; decision log 22) */
+  teeth?: THREE.Mesh;
   /** UV-seam weld map of the head vertices (for weldedNormals) */
   weld: Uint32Array;
   /** 1 = vertex moves with the jaw in the asset's jawOpen blendshape */
@@ -159,7 +144,7 @@ export interface FacecapScene {
 }
 
 /** Register the asset to the simulation rest face and build the meshes. */
-export function buildFacecap(a: FacecapAsset, simRest: ArrayLike<number>, mouthY: number): FacecapScene {
+export function buildFacecap(a: FacecapAsset, simRest: ArrayLike<number>): FacecapScene {
   const fit = fitFacecap(a.headWorld, a.teethWorld ? [...a.eyesWorld, a.teethWorld] : a.eyesWorld, simRest);
   // The asset is open under the jaw, as in its source (its inside shows dark there). Closing
   // the openings was tried: they are where the face mask meets the back of the head, so a
@@ -171,39 +156,17 @@ export function buildFacecap(a: FacecapAsset, simRest: ArrayLike<number>, mouthY
   const eyes = a.eyes.map((e, i) => bake(e, fit.out[i + 1], false));
   // the asset's own teeth (crowns only): the simulation's teeth have roots, which show
   // through where this head is thinner than the generated tissue (below the ears)
-  let teeth: [THREE.Mesh, THREE.Mesh] | undefined;
-  if (a.teeth) teeth = splitY(bake(a.teeth, fit.out[a.eyes.length + 1], false), mouthY);
+  // The asset has upper teeth only (14 crowns, all above its lip line); splitting them at the
+  // lip line used to send the incisal edges to the jaw, which showed as white shards when
+  // the mouth opened. The lower arch comes from the anatomy (BodyParts3D crowns) instead.
+  const teeth = a.teeth ? bake(a.teeth, fit.out[a.eyes.length + 1], false) : undefined;
   const jawSide = new Uint8Array(pos.length / 3);
   jawSide.set(a.jawSide);
   return { weld, jawSide, head, eyes, teeth, fit, headRest: fit.out[0] };
 }
 
 /**
- * Vertices of the head's mouth interior (the bag behind the lips): inside the simulation
- * skin by more than `depth` and within `radius` of the mouth centre. Bound to the skin
- * they would be stretched across the opening between the lips, so they follow the bones
- * instead (upper: skull, lower: jaw), like the teeth.
- */
-export function mouthInterior(rest: ArrayLike<number>, h: ArrayLike<number>, mouth: ArrayLike<number>, depth = 0.002, radius = 0.035): Uint32Array {
-  const out: number[] = [];
-  for (let v = 0; v < h.length; v++)
-    if (h[v] < -depth && Math.hypot(rest[v * 3] - mouth[0], rest[v * 3 + 1] - mouth[1], rest[v * 3 + 2] - mouth[2]) < radius) out.push(v);
-  return Uint32Array.from(out);
-}
-
-/** Rigid bone carry of the listed vertices: jaw-side ones rotate by jaw about the hinge (y, z). */
-export function carryRigid(ids: Uint32Array, rest: ArrayLike<number>, jaw: number, pivot: ArrayLike<number>, jawSide: Uint8Array, out: Float32Array): void {
-  const c = Math.cos(jaw), s = Math.sin(jaw);
-  for (const v of ids) {
-    const x = rest[v * 3], y = rest[v * 3 + 1], z = rest[v * 3 + 2];
-    if (!jawSide[v] || jaw === 0) { out[v * 3] = x; out[v * 3 + 1] = y; out[v * 3 + 2] = z; continue; }
-    const yy = y - pivot[1], zz = z - pivot[2];
-    out[v * 3] = x; out[v * 3 + 1] = pivot[1] + c * yy - s * zz; out[v * 3 + 2] = pivot[2] + s * yy + c * zz;
-  }
-}
-
-/**
- * Drop the mouth bag: triangles with all three vertices in `ids`, and triangles inside
+ * Drop the mouth bag: triangles with a vertex in `ids` (a clean cut at the inner lip), and triangles inside
  * the mouth (a vertex deeper than `depth` under the skin) that join the upper and lower
  * side of the lip line. Bound to the two lips they would be stretched across the opening
  * and hide the teeth; with them gone the open mouth shows the teeth on a dark background.
@@ -213,7 +176,7 @@ export function hideMouthBag(g: THREE.BufferGeometry, ids: Uint32Array, jawSide:
   let dropped = 0;
   for (let t = 0; t < idx.length; t += 3) {
     const v = [idx[t], idx[t + 1], idx[t + 2]];
-    const bag = v.every((u) => set.has(u));
+    const bag = v.some((u) => set.has(u));
     const up = v.map((u) => jawSide[u] === 0);
     const spans = up.some((x) => x) && up.some((x) => !x) && v.some((u) => h[u] < -depth) && v.some((u) => set.has(u) || h[u] < 0);
     if (bag || spans) { dropped++; continue; }

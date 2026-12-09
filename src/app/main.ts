@@ -13,7 +13,9 @@ import { DEFAULT_VISEMES, makeTimeline, textToVisemes, timelineKeys, timelineLen
 import type { FromWorker, ToWorker } from './sim.worker';
 import { initPhotoPanel } from './photoPanel';
 import { applyGains } from '../sim/muscleTargets';
-import { buildFacecap, carryRigid, hideMouthBag, loadFacecap, mouthInterior, weldedNormals, type FacecapScene } from './facecap';
+import { crownsOnly, tongueMesh, tongueShape, type TriMesh } from '../sim/teeth';
+import { buildFacecap, hideMouthBag, loadFacecap, weldedNormals, type FacecapScene } from './facecap';
+import { innerLip, mouthBag, nearLipLine } from '../sim/facecapFit';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const view = $('view');
@@ -29,7 +31,7 @@ camera.position.set(0.18, 0.02, 0.5);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 0, 0.02);
 controls.enableDamping = true;
-(window as unknown as { __view: unknown }).__view = { camera, controls }; // for screenshots / debugging
+(window as unknown as { __view: unknown }).__view = { camera, controls, facecap: () => facecap }; // for screenshots / debugging
 scene.add(new THREE.HemisphereLight(0xffffff, 0x404050, 1.4));
 const key = new THREE.DirectionalLight(0xffffff, 1.6);
 key.position.set(0.4, 0.6, 1);
@@ -76,17 +78,35 @@ const skullBoneMat = new THREE.MeshStandardMaterial({ color: 0xe3d9bf, roughness
 const teethMat = new THREE.MeshStandardMaterial({ color: 0xf3efe4, roughness: 0.35 });
 const skullGroup = new THREE.Group(); // moves with the skull (static)
 const jawGroup = new THREE.Group(); // rotates about the TMJ hinge
+const tongueMat = new THREE.MeshStandardMaterial({ color: 0xb8545c, roughness: 0.55 });
 const teethMeshes: THREE.Mesh[] = [], skullBoneMeshes: THREE.Mesh[] = [];
+let upperTeeth: THREE.Mesh | undefined, tongue: THREE.Mesh | undefined;
 scene.add(skullGroup);
 skullGroup.add(jawGroup);
 function buildSkullMeshes(g: SkullGeometry) {
-  for (const p of g.parts) {
+  const meshOf = (m: TriMesh) => {
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(p.positions, 3));
-    geo.setIndex(new THREE.BufferAttribute(p.indices, 1));
+    geo.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+    geo.setIndex(new THREE.BufferAttribute(m.indices, 1));
     geo.computeVertexNormals();
+    return geo;
+  };
+  for (const p of g.parts) {
+    // teeth: crowns only (bare roots showed through the open mouth as a jumble of spikes)
+    const tm = p.kind === 'teeth' ? crownsOnly(p.positions, p.indices, p.bone === 'jaw') : p;
+    const geo = meshOf(tm);
     const mesh = new THREE.Mesh(geo, p.kind === 'teeth' ? teethMat : skullBoneMat);
     (p.kind === 'teeth' ? teethMeshes : skullBoneMeshes).push(mesh);
+    if (p.kind === 'teeth' && p.bone === 'skull') upperTeeth = mesh;
+    if (p.kind === 'teeth' && p.bone === 'jaw') {
+      // a resting tongue inside the lower arch (display only), so the open mouth does not
+      // look straight past the lower molars into an empty head
+      const tg = meshOf(tongueMesh(tongueShape(tm.positions)));
+      const [, py, pz] = g.meta.jawPivot;
+      tg.translate(0, -py, -pz);
+      tongue = new THREE.Mesh(tg, tongueMat);
+      jawGroup.add(tongue);
+    }
     if (p.bone === 'jaw') {
       // children of the jaw group are expressed relative to the hinge
       const [, py, pz] = g.meta.jawPivot;
@@ -157,15 +177,22 @@ function refreshMarkers() {
 }
 
 // ---------------------------------------------------------------- Face Cap head as the visible skin
+// Behind the Face Cap head: the simulation's smooth skin, drawn 3 mm inside its true
+// position in a matching grey. The asset is a face mask with a coarse, flat back and an
+// open underside; the simulated head (face + cranium cap) closes those gaps (decision log 22).
+const FC_BACK_INSET = 0.003; // m; the Face Cap lies within about 1 mm of the skin on the face
+const facecapBackMat = new THREE.MeshStandardMaterial({ color: 0x8f8f8f, roughness: 0.75 });
+facecapBackMat.onBeforeCompile = (sh) => {
+  sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = vec3(position) - normalize(objectNormal) * ${FC_BACK_INSET.toFixed(4)};`);
+};
+let skinBacking: THREE.Mesh | undefined;
 let facecap: (FacecapScene & { wrap: Wrap; mouth: Uint32Array }) | undefined;
-let latestJaw = 0;
-let mouthCenter: number[] = [0, 0, 0];
 let facecapStatus = '';
 let skinTris: Uint32Array | undefined;
 function clearFacecap() {
   if (!facecap) return;
   for (const m of [facecap.head, ...facecap.eyes]) { scene.remove(m); m.geometry.dispose(); }
-  for (const m of facecap.teeth ?? []) { m.parent?.remove(m); m.geometry.dispose(); }
+  if (facecap.teeth) { facecap.teeth.parent?.remove(facecap.teeth); facecap.teeth.geometry.dispose(); }
   facecap = undefined;
 }
 function setupFacecap(r: Float32Array, tris: Uint32Array) {
@@ -176,20 +203,22 @@ function setupFacecap(r: Float32Array, tris: Uint32Array) {
   loadFacecap(renderer)
     .then((a) => {
       if (rest !== r) return; // the simulation was rebuilt meanwhile
-      const f = buildFacecap(a, r, mouthY);
+      const f = buildFacecap(a, r);
       const t = performance.now();
       // bound to the simulation skin surface (wrap), not extrapolated from tets
-      // near the mouth, points on the asset's upper side (not moved by its jawOpen
-      // blendshape) bind only to triangles above the simulation's lip line and vice
-      // versa: at rest the lips touch, and a point bound to the other lip would be
-      // stretched across the opening when the mouth opens
-      const P = f.headRest, near = (x: number, y: number, z: number) => Math.hypot(x - mouthCenter[0], y - mouthCenter[1], z - mouthCenter[2]) < 0.035;
+      // near the lip line, points on the asset's upper side (not moved by its jawOpen
+      // blendshape) bind only to triangles above the simulation's lip line and vice versa:
+      // at rest the lips touch, and a point bound to the other lip would be stretched
+      // across the opening when the mouth opens (decision log 21, narrowed in 22)
+      const P = f.headRest, lip = innerLip(r);
       const wrap = wrapPoints(r, tris, P, (p, t) => {
-        if (!near(P[p * 3], P[p * 3 + 1], P[p * 3 + 2])) return true;
+        if (!nearLipLine(P[p * 3], P[p * 3 + 1], lip)) return true;
         const cy = (r[tris[t * 3] * 3 + 1] + r[tris[t * 3 + 1] * 3 + 1] + r[tris[t * 3 + 2] * 3 + 1]) / 3;
         return (f.jawSide[p] === 0) === (cy >= mouthY);
       });
-      const mouth = mouthInterior(f.headRest, wrap.h, mouthCenter);
+      // the mouth bag (behind the lips) is dropped: the open mouth shows the teeth and
+      // tongue against the head's dark inside instead
+      const mouth = mouthBag(P, lip);
       hideMouthBag(f.head.geometry, mouth, f.jawSide, wrap.h);
       facecap = { ...f, wrap, mouth };
     
@@ -198,13 +227,8 @@ function setupFacecap(r: Float32Array, tris: Uint32Array) {
       (f.head.material as THREE.Material).side = THREE.FrontSide;
       f.head.add(new THREE.Mesh(f.head.geometry, innerMat));
       for (const m of [f.head, ...f.eyes]) scene.add(m);
-      if (f.teeth && skullGeo) {
-        // lower teeth ride the jaw group (expressed relative to the hinge, like the skull's)
-        const [, py, pz] = skullGeo.meta.jawPivot;
-        f.teeth[1].geometry.translate(0, -py, -pz);
-        skullGroup.add(f.teeth[0]);
-        jawGroup.add(f.teeth[1]);
-      }
+      // upper arch only; the lower arch stays the anatomy's (BodyParts3D crowns on the jaw)
+      if (f.teeth) skullGroup.add(f.teeth);
       facecapStatus = `Face Cap head: ${f.fit.used} landmarks, ${(f.fit.rmsWarp * 1e3).toFixed(2)} mm rms after registration; wrapped on the skin in ${(performance.now() - t).toFixed(0)} ms`;
       applyVisibility();
       setOpacity(+opacity.value);
@@ -228,7 +252,6 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     rest = m.rest;
     jawPivot = m.jawPivot;
     mouthY = m.mouthCenter[1];
-    mouthCenter = m.mouthCenter;
     for (const mm of muscleMeshes) { scene.remove(mm); mm.geometry.dispose(); (mm.material as THREE.Material).dispose(); }
     muscleMeshes.length = 0;
     if (boneMesh) { scene.remove(boneMesh); boneMesh.geometry.dispose(); }
@@ -271,6 +294,9 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     skinRender = embedded(m.render.skin, skinMat);
     skinRender.mesh.renderOrder = 2;
     skinRender.mesh.add(new THREE.Mesh(skinRender.mesh.geometry, innerMat));
+    if (skinBacking) scene.remove(skinBacking);
+    skinBacking = new THREE.Mesh(skinRender.mesh.geometry, facecapBackMat);
+    scene.add(skinBacking);
     m.render.muscles.forEach((r: RenderMesh, i: number) => muscleRenders.push(embedded(r, muscleMeshes[i].material as THREE.Material)));
     renderInfo = `render: ${m.render.skin.rest.length / 3 + m.render.muscles.reduce((a: number, r: RenderMesh) => a + r.rest.length / 3, 0)} embedded vertices (built in ${m.renderBuildMs.toFixed(0)} ms)`;
     applyVisibility();
@@ -314,7 +340,6 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     const s = m.stats;
     updatePlayhead(s.play);
     setSkullJaw(isRig ? 0 : s.jaw);
-    latestJaw = isRig ? 0 : s.jaw;
     $('stats').textContent =
       `${meshInfo}\n${renderInfo}, deform ${deformMs.toFixed(2)} ms/frame\n` +
       `t = ${s.t.toFixed(2)} s   transition ${(s.progress * 100).toFixed(0)} %\n` +
@@ -628,7 +653,7 @@ function frame() {
     });
     const td = performance.now();
     for (const e of [skinRender, ...muscleRenders]) {
-      if (!e || !e.mesh.visible) continue;
+      if (!e || !(e.mesh.visible || (e === skinRender && skinBacking?.visible))) continue;
       deformEmbedded(e.emb, latest, e.pos.array as Float32Array);
       e.pos.needsUpdate = true;
       e.mesh.geometry.computeVertexNormals();
@@ -636,7 +661,6 @@ function frame() {
     if (facecap && facecap.head.visible) {
       const pa = facecap.head.geometry.attributes.position as THREE.BufferAttribute;
       deformWrap(facecap.wrap, latest, skin.geometry.attributes.normal.array as Float32Array, pa.array as Float32Array);
-      carryRigid(facecap.mouth, facecap.headRest, latestJaw, jawPivot, facecap.jawSide, pa.array as Float32Array);
       pa.needsUpdate = true;
       weldedNormals(facecap.head.geometry, facecap.weld);
     }
@@ -661,6 +685,7 @@ function applyVisibility() {
   const fc = !!facecap && smooth && $<HTMLInputElement>('facecap').checked;
   if (skin) skin.visible = skinOn && !smooth;
   if (skinRender) skinRender.mesh.visible = skinOn && smooth && !fc;
+  if (skinBacking) skinBacking.visible = skinOn && fc && +opacity.value >= 1;
   if (facecap) {
     facecap.head.visible = skinOn && fc;
     facecap.eyes.forEach((e) => (e.visible = fc));
@@ -673,9 +698,13 @@ function applyVisibility() {
   skullGroup.visible = !isRig;
   const showSkull = $<HTMLInputElement>('showSkull').checked;
   skullBoneMeshes.forEach((m) => (m.visible = showSkull));
-  const fcTeeth = !!facecap?.teeth?.[0].parent && fc;
-  teethMeshes.forEach((m) => (m.visible = $<HTMLInputElement>('showTeeth').checked && !fcTeeth));
-  facecap?.teeth?.forEach((m) => (m.visible = $<HTMLInputElement>('showTeeth').checked && fcTeeth));
+  // with the Face Cap head its own upper teeth replace the anatomy's (they match its lips);
+  // the lower arch is always the anatomy's
+  const showTeeth = $<HTMLInputElement>('showTeeth').checked;
+  const fcTeeth = !!facecap?.teeth?.parent && fc;
+  teethMeshes.forEach((m) => (m.visible = showTeeth && !(fcTeeth && m === upperTeeth)));
+  if (facecap?.teeth) facecap.teeth.visible = showTeeth && fcTeeth;
+  if (tongue) tongue.visible = showTeeth;
 }
 
 // ---------------------------------------------------------------- phonemes, words and timeline

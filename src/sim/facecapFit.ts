@@ -125,3 +125,44 @@ export function fitFacecap(head: ArrayLike<number>, extra: ArrayLike<number>[], 
   for (const id of ids) e += (qw[id * 3] - rest[id * 3]) ** 2 + (qw[id * 3 + 1] - rest[id * 3 + 1]) ** 2 + (qw[id * 3 + 2] - rest[id * 3 + 2]) ** 2;
   return { out, rmsSimilarity: sim.rms, rmsWarp: Math.sqrt(e / ids.length), scale: sim.s, used: ids.length, anchors: n - ids.length };
 }
+
+/** Inner lip line of the simulation face (MediaPipe ids 13/14 centre, 78/308 corners). */
+export interface InnerLip { yc: number; zc: number; xk: number; zk: number }
+export function innerLip(simRest: ArrayLike<number>): InnerLip {
+  const g = (id: number, k: number) => simRest[id * 3 + k];
+  return {
+    yc: (g(13, 1) + g(14, 1)) / 2,
+    zc: (g(13, 2) + g(14, 2)) / 2,
+    xk: (g(308, 0) - g(78, 0)) / 2,
+    zk: (g(78, 2) + g(308, 2)) / 2,
+  };
+}
+
+/**
+ * Vertices of the Face Cap's mouth bag: behind the simulation's inner lip line (a parabola
+ * in x through the inner lip centre and the inner corners, minus `behind`), within the
+ * mouth's width plus `side`, from `bandDown` below to `bandUp` above the lip line (the chin's
+ * mentolabial fold, 12 mm below the line, is behind the parabola too but is skin).
+ * Decision log 22: the
+ * previous test (deeper than 2 mm under the skin, within 35 mm of the mouth) also caught
+ * the deep commissure folds of the asset, outside the mouth, and those tore when the jaw
+ * opened.
+ */
+export function mouthBag(rest: ArrayLike<number>, lip: InnerLip, behind = 0.001, side = 0.004, bandUp = 0.02, bandDown = 0.01): Uint32Array {
+  const a = (lip.zc - lip.zk) / (lip.xk * lip.xk), out: number[] = [];
+  for (let v = 0; v < rest.length / 3; v++) {
+    const x = rest[v * 3], y = rest[v * 3 + 1], z = rest[v * 3 + 2];
+    if (Math.abs(x) < lip.xk + side && y - lip.yc < bandUp && lip.yc - y < bandDown && z < lip.zc - a * x * x - behind) out.push(v);
+  }
+  return Uint32Array.from(out);
+}
+
+/**
+ * Whether a Face Cap vertex must bind to one lip only (`true` near the lip line: within the
+ * mouth's width plus `side` and `band` of the line). Elsewhere the nearest skin triangle is
+ * used whichever side of the line it is on: the asset's jawOpen blendshape also moves the
+ * cheeks above the corners, and forcing those onto the lower lip tore the corners open.
+ */
+export function nearLipLine(x: number, y: number, lip: InnerLip, side = 0.004, band = 0.006): boolean {
+  return Math.abs(x) < lip.xk + side && Math.abs(y - lip.yc) < band;
+}
