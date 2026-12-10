@@ -1658,6 +1658,9 @@ lip-blend-bend1e-4 / 3e-4 / 1e-3.
     envelope grows with the hinge pairs.
   - The held-pose residual is 0.36 N vs 0.006 N.
   - The quasi-static Newton pucker takes 58 s instead of 13 s (148 vs 131 iterations).
+    One synchronous 58 s solve starved vitest's worker RPC on the CI runner ("Timeout calling
+    onTaskUpdate", all 72 tests green), so the main-branch deploy failed. That contact test
+    now runs with `skinBending: 0`, since it tests contact convergence.
 - **Visible change.** Side-by-side screenshots (EH, AU 12+25, AA) show smoother cheeks and
   nose-to-cheek folds and slightly rounder lip corners.
   - The lip edge in open-mouth poses still has corners at the coarse mesh vertices.
