@@ -10,7 +10,7 @@
 import type { Pose } from './faceSim';
 import { muscleTargets } from './muscleTargets';
 import { arkitPose, type Weights } from './arkit';
-import { visemeSkinPose, LIP_LANDMARKS, type Viseme } from './visemes';
+import { visemeSkinPose, LIP_LANDMARKS, LIP_UPPER, LIP_LOWER, REST_CLOSE_MM, type Viseme } from './visemes';
 
 type V3 = [number, number, number];
 
@@ -173,5 +173,11 @@ export function labSkinPose(p: LabPose, table: Viseme[], sideOf: (id: number) =>
   }
   const w: Weights = {};
   for (const name of p.aus ?? []) for (const [k, v] of Object.entries(AUS[name])) w[k] = (w[k] ?? 0) + v;
-  return arkitPose(w, LAB_LANDMARKS);
+  const pose = arkitPose(w, LAB_LANDMARKS);
+  // lips closed unless the pose parts them (AU 25): the neutral face has its mouth shut (section 27)
+  if (!(p.aus ?? []).some((a) => a.startsWith('AU25'))) {
+    for (const id of LIP_UPPER) pose.landmarks[id][1] -= 0.5 * REST_CLOSE_MM * 1e-3;
+    for (const id of LIP_LOWER) pose.landmarks[id][1] += 0.5 * REST_CLOSE_MM * 1e-3;
+  }
+  return pose;
 }

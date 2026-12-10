@@ -44,10 +44,12 @@ describe('bones as hard constraints (default)', () => {
   it('keeps bone nodes exactly on the (rotated) bone and matches stiff penalty springs', () => {
     const pose = { jaw: 0.12, landmarks: {}, muscles: { 'orbicularis oris': 0.8, 'frontalis R': 0.7, 'frontalis L': 0.7 } };
     // bone handling only: collisions off (the lips press together under orbicularis oris)
-    const hard = new FaceSim(obj, { h: Infinity, maxIters: 2000, gradTol: 1e-8, collision: false });
+    // jaw warm start off (section 27): with active muscles and no collisions this pose has
+    // more than one equilibrium, and a different start can land 0.2 mm away
+    const hard = new FaceSim(obj, { h: Infinity, maxIters: 2000, gradTol: 1e-8, collision: false, jawWarmStart: false });
     hard.setPose(pose);
     expect(hard.step().converged).toBe(true);
-    const stiff = new FaceSim(obj, { h: Infinity, maxIters: 4000, gradTol: 1e-8, boneMode: 'penalty', boneK: 2e6, collision: false });
+    const stiff = new FaceSim(obj, { h: Infinity, maxIters: 4000, gradTol: 1e-8, boneMode: 'penalty', boneK: 2e6, collision: false, jawWarmStart: false });
     stiff.setPose(pose);
     stiff.step();
     const tmp = new Float64Array(3);

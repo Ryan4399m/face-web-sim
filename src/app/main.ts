@@ -358,6 +358,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     refreshMarkers();
     skinTris = m.tris;
     setupFacecap(m.rest, m.tris);
+    if (m.source === 'generic') goNeutral();
   } else if (m.type === 'rig') {
     const blob = new Blob([m.json], { type: 'application/json' });
     const a = document.createElement('a');
@@ -478,7 +479,7 @@ function side(id: number) {
 }
 const both = (name: string, a: number) => ({ [`${name} R`]: a, [`${name} L`]: a });
 const PRESETS: Record<string, () => Pose> = {
-  neutral: () => ({ jaw: 0, landmarks: {}, muscles: {} }),
+  neutral: () => visemePose(visemes.find((r) => r.name === 'rest') ?? DEFAULT_VISEMES[0], sideOf), // lips closed (section 27)
   smileMuscle: () => ({ jaw: (2 * Math.PI) / 180, landmarks: {}, muscles: { ...both('zygomaticus major', 0.9), ...both('levator labii', 0.3), ...both('risorius', 0.3) } }),
   open: () => ({ jaw: (12 * Math.PI) / 180, landmarks: {}, muscles: {} }),
   pucker: () => ({ jaw: 0, landmarks: {}, muscles: { 'orbicularis oris': 0.9 } }),
@@ -563,18 +564,25 @@ $('clear').onclick = () => {
 };
 $('reset').onclick = () => {
   send({ type: 'reset' });
-  lastSent = { jaw: 0, landmarks: {}, muscles: {} };
+  goNeutral();
+};
+/** Neutral face = the 'rest' viseme: lips closed (the mesh itself has them 5.5 mm apart; decision log 27). */
+function goNeutral() {
+  const v = visemes.find((r) => r.name === 'rest') ?? DEFAULT_VISEMES[0];
+  const p = visemePose(v, sideOf);
+  send({ type: 'goto', pose: structuredClone(p), duration: 0.3 });
+  lastSent = structuredClone(p);
   labGroup = 'AU0';
   showLab();
-  skinGoal = undefined;
-  target.jaw = 0;
-  target.landmarks = {};
-  target.muscles = {};
-  jaw.value = '0';
+  skinGoal = visemeSkinPose(v, sideOf).landmarks;
+  target.jaw = p.jaw;
+  target.landmarks = structuredClone(p.landmarks);
+  target.muscles = structuredClone(p.muscles ?? {});
+  jaw.value = String(v.jaw);
   setJawLabel();
   syncMuscleSliders();
   refreshMarkers();
-};
+}
 let paused = false;
 $('pause').onclick = () => {
   paused = !paused;
@@ -746,7 +754,7 @@ function applyVisibility() {
 }
 
 // ---------------------------------------------------------------- phonemes, words and timeline
-const VKEY = 'face-web-sim.visemes.v2'; // v2: O, W, U more closed; lab phoneme rows
+const VKEY = 'face-web-sim.visemes.v3'; // v2: O, W, U more closed; lab phoneme rows. v3: rest closed
 let visemes: Viseme[] = loadVisemes();
 let tl: TimelineItem[] = [];
 let tlTotal = 0;

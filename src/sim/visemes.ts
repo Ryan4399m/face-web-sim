@@ -30,8 +30,16 @@ export interface Viseme {
 
 export const VISEME_PARAMS = ['jaw', 'spread', 'protrude', 'close', 'tuck'] as const;
 
+/**
+ * Lip closing (mm, upper + lower together) that shuts the mouth at rest. The MediaPipe
+ * canonical face has its lips 5.5 mm apart (ids 13/14); john wants the neutral face
+ * closed (Dec 10), so rest, AU 0 and every lab AU that does not part the lips carry this
+ * closing (decision log 27). Same as M, which closes to 0.4 mm (lips meet; contact keeps them apart).
+ */
+export const REST_CLOSE_MM = 6;
+
 export const DEFAULT_VISEMES: Viseme[] = [
-  { name: 'rest', jaw: 0, spread: 0, protrude: 0, close: 0, tuck: 0, kind: 'c' },
+  { name: 'rest', jaw: 0, spread: 0, protrude: 0, close: REST_CLOSE_MM, tuck: 0, kind: 'c' }, // Dec 10: lips closed at rest (john)
   { name: 'A', jaw: 12, spread: 1, protrude: 0, close: 0, tuck: 0, kind: 'v' },
   { name: 'E', jaw: 6, spread: 4, protrude: 0, close: 0, tuck: 0, kind: 'v' },
   { name: 'I', jaw: 4, spread: 5, protrude: 0, close: 0, tuck: 0, kind: 'v' },
