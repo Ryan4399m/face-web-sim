@@ -34,6 +34,63 @@ export function subdivide(pos: number[], tris: number[]): { pos: number[]; tris:
 }
 
 /**
+ * Loop subdivision (Loop 1987), each triangle -> 4, with the usual boundary rules
+ * (boundary edges and vertices follow the cubic B-spline of the boundary curve). Unlike
+ * midpoint subdivision it converges to a smooth (C2 almost everywhere) surface instead of
+ * keeping the coarse facets (decision log 28). It slightly shrinks convex regions, like
+ * every approximating scheme; the embedding carries the result, so this only changes the
+ * drawn rest shape.
+ */
+export function loopSubdivide(pos: number[], tris: number[]): { pos: number[]; tris: number[] } {
+  const n = pos.length / 3;
+  const nb: Set<number>[] = Array.from({ length: n }, () => new Set());
+  const opp = new Map<string, number[]>(); // edge -> opposite vertices
+  const key = (a: number, b: number) => (a < b ? `${a},${b}` : `${b},${a}`);
+  for (let f = 0; f < tris.length; f += 3)
+    for (let e = 0; e < 3; e++) {
+      const a = tris[f + e], b = tris[f + ((e + 1) % 3)], c = tris[f + ((e + 2) % 3)];
+      nb[a].add(b); nb[b].add(a);
+      const k = key(a, b);
+      (opp.get(k) ?? opp.set(k, []).get(k)!).push(c);
+    }
+  const bnb: number[][] = Array.from({ length: n }, () => []);
+  for (const [k, o] of opp) if (o.length === 1) { const [a, b] = k.split(',').map(Number); bnb[a].push(b); bnb[b].push(a); }
+  const P: number[] = new Array(n * 3);
+  for (let v = 0; v < n; v++) {
+    const ns = [...nb[v]];
+    if (bnb[v].length === 2) {
+      const [a, b] = bnb[v];
+      for (let c = 0; c < 3; c++) P[v * 3 + c] = 0.75 * pos[v * 3 + c] + 0.125 * (pos[a * 3 + c] + pos[b * 3 + c]);
+    } else if (bnb[v].length > 0 || ns.length < 3) {
+      for (let c = 0; c < 3; c++) P[v * 3 + c] = pos[v * 3 + c]; // corner / non-manifold: keep
+    } else {
+      const k = ns.length, beta = k === 3 ? 3 / 16 : 3 / (8 * k);
+      for (let c = 0; c < 3; c++) P[v * 3 + c] = (1 - k * beta) * pos[v * 3 + c] + beta * ns.reduce((s, u) => s + pos[u * 3 + c], 0);
+    }
+  }
+  const mid = new Map<string, number>();
+  const m = (a: number, b: number) => {
+    const k = key(a, b);
+    let id = mid.get(k);
+    if (id === undefined) {
+      id = P.length / 3;
+      const o = opp.get(k)!;
+      for (let c = 0; c < 3; c++)
+        P.push(o.length === 2 ? 0.375 * (pos[a * 3 + c] + pos[b * 3 + c]) + 0.125 * (pos[o[0] * 3 + c] + pos[o[1] * 3 + c]) : 0.5 * (pos[a * 3 + c] + pos[b * 3 + c]));
+      mid.set(k, id);
+    }
+    return id;
+  };
+  const T: number[] = [];
+  for (let f = 0; f < tris.length; f += 3) {
+    const [a, b, c] = [tris[f], tris[f + 1], tris[f + 2]];
+    const ab = m(a, b), bc = m(b, c), ca = m(c, a);
+    T.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+  }
+  return { pos: P, tris: T };
+}
+
+/**
  * Taubin lambda|mu smoothing (Taubin 1995): removes faceting without the
  * shrinkage of plain Laplacian smoothing. Boundary vertices stay fixed.
  */

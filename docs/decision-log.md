@@ -1799,6 +1799,59 @@ Screenshots: `/mnt/project-files/face-web-sim/screens/closed-rest-before-after.p
 - The 2nd V in the word still opens 1.4 mm wider than the V held alone (9.2 vs 7.8 mm), because the landmark targets still lag within a 0.09 s consonant. A full control → displacement warm start (section 12) would close that gap.
 - At rest a thin line of the side teeth can still show near the mouth corners, where the lips are thinner than at the midline.
 
+## 28. Symmetric head without the dent at the back; smoother drawn skin (Dec 10)
+
+**Request (john).** "Can you fix the shape of the head first, because it's still sort of wonky. Maybe make sure it's symmetric. The crimp at the back of the head is still there. Could there be another way of fixing it other than placing another mesh over it?" He then also wants the default skin as smooth as the three.js head (a denser render skin carried by the coarse simulation).
+
+### 28.1 Diagnosis
+
+- **Crimp.** The cranium cap (section 16) was 10 rings from the face rim to a back pole. Every ring kept the rim's 36 vertices, so all 36 rings' worth of long thin triangles met in ONE vertex at the back. The result was a star-shaped crease, plus slivers down to an edge ratio of 0.10.
+- **Asymmetry.** The cap radius follows the registered BodyParts3D cranium (max bone radius per 3° bin + scalp), and that bone is not mirror-symmetric. Measured as the distance from each cap vertex's mirror image to the nearest skin vertex: median 0.44 mm, 90th percentile 3.25 mm, max 10.3 mm. The face (MediaPipe) is exactly symmetric.
+- **Faceting.** The drawn skin was two levels of MIDPOINT subdivision, which keeps the coarse flat facets, plus 6 Taubin passes at rest. That pipeline smooths only at the fine scale.
+
+### 28.2 Changes (geometry, no overlay mesh)
+
+1. **Cap rebuilt as a disk glued to the face rim** (`faceMesh.buildCap`):
+   - Concentric rings run from the rim to the back pole (same spherical interpolation in ellipsoid space as before).
+   - Each ring gets as many vertices as its length allows at the rim's edge length, at least 6. Triangles stay near-equilateral, and the pole has valence 6 instead of 36. Rings are zipped to each other by angle.
+   - Angles start at the top-midline rim vertex and run by rim arc length, symmetrised as φᵢ = ½(φᵢ + 2π − φₙ₋ᵢ).
+   - The cranium radius is averaged with its mirror direction, smoothed on the cap graph (6 passes, rim fixed), and averaged with each vertex's mirror twin. The zipped triangulation is not itself symmetric, so the smoothing alone is not.
+   - Cap vertices: 325 → 241. Nodes: 3172 → 2836.
+2. **Smooth drawn skin** (`embed.loopSubdivide`, `layers.makeRender`): two levels of Loop subdivision (Loop 1987, with the usual boundary rules) replace midpoint subdivision, so the vertex count is unchanged.
+   - Loop is approximating: it moved the drawn surface off the simulation's skin nodes by up to ~2 mm at the lips. That broke the embedding test, which allows 0.5 mm, and made the drawn lip edge drift.
+   - So the offset (original − Loop position) at the original vertices is added back, spread to the new vertices by midpoint subdivision. The surface stays smooth but passes through the simulated skin nodes.
+   - Rest Taubin passes 6 → 2.
+
+### 28.3 Results
+
+| | main | this change |
+|---|---|---|
+| cap mirror error (median / p90 / max, mm) | 0.44 / 3.25 / 10.3 | 0.00 / 0.00 / 0.00 |
+| cap dihedral angle (median / p95 / max, deg) | 7.5 / 24.1 / 33.6 | 7.0 / 18.0 / 28.5 |
+| worst cap triangle (shortest / longest edge) | 0.10 | 0.37 |
+| drawn skin edges sharper than 10°, at rest | 1320 | 996 |
+| drawn skin 99th-percentile dihedral at rest (deg) | 21.0 | 18.3 |
+| same, mean over the 25 lab poses: count > 10° / p99 | 1340 / 22.1° | 1037 / 19.2° |
+
+Measured with `bench/crinkle.ts`, new `drawnAbs*` fields: the absolute dihedral angle of the drawn, displacement-smoothed skin in the 45 mm mouth region. Results are in `bench/results/head28.json`, and in `base28.json` for main run with the same bench.
+
+**Caveat on the crease count.** The older crease counts measure the CHANGE of each dihedral from rest. They rise (smooth-skin creases > 10° 1742 → 1958) because a smooth rest surface makes the piecewise-linear tet deformation's kinks stand out against a flat background. Previously those kinks partly hid in the existing facets. The absolute angles above are what the eye sees, and they fall.
+
+**Unchanged within noise:**
+- lip roughness 2.72 → 2.82 mm
+- simulation creases > 20°: 60 → 59
+- render clipping into the teeth: 1117 → 1108
+- lip-volume bench: inside-out 89 → 88, skin error 0.96 → 0.96 mm, so the muscle tables were not re-fitted
+- frame time: AU 12+25 hold, 40–46 ms on this container for both
+
+All 76 tests pass. Screenshots: `/mnt/project-files/face-web-sim/screens/head-shape-smooth-skin.png`.
+
+### 28.4 Limits
+
+- A faint vertical crease remains where the face mask meets the cap, behind the jaw angle. This is the MediaPipe face boundary, which the cap now joins without slivers but still at an angle.
+- Lumps on the cranium follow the registered skull (BodyParts3D) plus a constant scalp thickness.
+- The head proportions are those of section 16 (GOL 190 / XCB 145 mm).
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -1833,3 +1886,4 @@ Screenshots: `/mnt/project-files/face-web-sim/screens/closed-rest-before-after.p
 - Grinspun, Hirani, Desbrun, Schröder. Discrete Shells. SCA 2003.
 - Bridson, Marino, Fedkiw. Simulation of Clothing with Folds and Wrinkles. SCA 2003.
 - Bergou, Wardetzky, Harmon, Zorin, Grinspun. A Quadratic Bending Model for Inextensible Surfaces. SGP 2006.
+- Loop. Smooth Subdivision Surfaces Based on Triangles. M.S. thesis, University of Utah, 1987.
