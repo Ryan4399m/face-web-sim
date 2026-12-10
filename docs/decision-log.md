@@ -1290,6 +1290,17 @@ finer mesh at the commissures or a corner-specific blend would remove them.
 Simulation results are unchanged (display-only changes). Screenshots:
 `/mnt/project-files/face-web-sim/mouth-fix-*.png`.
 
+### 22.4 Default back to the simulated skin (Dec 9)
+
+John compared the Face Cap view with the earlier one and found it worse: "make
+the default that original working one". The Face Cap head is now **off by
+default** (an opt-in checkbox, downloaded only when ticked). The default view is
+the simulation's own smooth skin, with the muscle landmarks (section 19), the
+per-pose re-tune (20), collisions (18), and the crown-only teeth and tongue of
+22.2. The webcam path was re-checked with a fake camera in headless Chromium
+(a rendered face as the video): face found, head pose removed, 20 targets set,
+live follow running.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
