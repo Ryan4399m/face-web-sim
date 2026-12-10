@@ -7,6 +7,7 @@
 // head, BodyParts3D skull/teeth, collisions on, every generic muscle. Then:
 //  - spike: |u_i - mean of u over i's surface neighbours| at each landmark node (muscle layer)
 //    and at the skin vertex above it (mm). A point pull gives a tent: large spike.
+//  - drawnAbs*: absolute dihedral angle of the drawn (smoothed render) skin, at rest and per pose (section 28)
 //  - crease: change of the dihedral angle at every interior skin edge within 45 mm of the
 //    mouth or eyes, vs rest (degrees; p99 and max). Crinkling = many sharp creases.
 //  - clip: simulation nodes and smooth render vertices (skin, muscles) inside a tooth at the
@@ -159,7 +160,8 @@ for (const lp of LAB_POSES) {
   deformEmbedded(RS.emb, x, rOut);
   const rdPlain = rDihedrals(rOut).map((d, i) => Math.abs(d - rd0[i]));
   smoothDisplacement(RS.smooth, rOut);
-  const rdSmooth = rDihedrals(rOut).map((d, i) => Math.abs(d - rd0[i]));
+  const rdAbs = rDihedrals(rOut);
+  const rdSmooth = rdAbs.map((d, i) => Math.abs(d - rd0[i]));
   let clipRender = 0;
   renders.forEach((r, ri) => {
     const out = new Float32Array(r.rest.length);
@@ -167,12 +169,14 @@ for (const lp of LAB_POSES) {
     if (r.smooth.iters > 0) smoothDisplacement(r.smooth, out);
     for (let v = 0; v < out.length / 3; v++) if (!restInside.render[ri].has(v) && insideTeeth(out[v * 3], out[v * 3 + 1], out[v * 3 + 2], pose.jaw)) clipRender++;
   });
-  rows.push({ pose: lp.name, ...lipRough(x), spikeMuscleMax: Math.max(0, ...sM), spikeSkinMax: Math.max(0, ...sS), creaseP99: pct(dd, 0.99), creaseMax: Math.max(...dd), creasesOver20: dd.filter((d) => d > 20).length, renderCreaseP99: pct(rdPlain, 0.99), renderCreaseMax: Math.max(...rdPlain), renderCreasesOver10: rdPlain.filter((d) => d > 10).length, smoothCreaseP99: pct(rdSmooth, 0.99), smoothCreaseMax: Math.max(...rdSmooth), smoothCreasesOver10: rdSmooth.filter((d) => d > 10).length, clipNodes, clipRender });
+  rows.push({ pose: lp.name, ...lipRough(x), spikeMuscleMax: Math.max(0, ...sM), spikeSkinMax: Math.max(0, ...sS), creaseP99: pct(dd, 0.99), creaseMax: Math.max(...dd), creasesOver20: dd.filter((d) => d > 20).length, renderCreaseP99: pct(rdPlain, 0.99), renderCreaseMax: Math.max(...rdPlain), renderCreasesOver10: rdPlain.filter((d) => d > 10).length, smoothCreaseP99: pct(rdSmooth, 0.99), smoothCreaseMax: Math.max(...rdSmooth), smoothCreasesOver10: rdSmooth.filter((d) => d > 10).length, drawnAbsP99: pct(rdAbs, 0.99), drawnAbsOver10: rdAbs.filter((d) => d > 10).length, clipNodes, clipRender });
   console.log(JSON.stringify(rows[rows.length - 1]));
 }
 const mean = (k: string) => rows.reduce((s, r) => s + (r[k] as number), 0) / rows.length;
 const restByLayer = [0, 0, 0, 0]; for (const i of restInside.nodes) restByLayer[Math.floor(i / S)]++;
-const summary = { spread: sim.opts.landmarkSpread, blend: sim.opts.landmarkBlend, skinBending: sim.opts.skinBending, meanLipRoughMax: mean('lipRoughMax'), meanLipRoughMean: mean('lipRoughMean'), fitToTeeth: mesh.fitToTeeth, restInsideNodes: restInside.nodes.size, restInsideByLayer: restByLayer, restInsideRender: restInside.render.reduce((s, r) => s + r.size, 0), meanSpikeMuscleMax: mean('spikeMuscleMax'), meanSpikeSkinMax: mean('spikeSkinMax'), meanCreaseP99: mean('creaseP99'), meanCreaseMax: mean('creaseMax'), totalCreasesOver20: rows.reduce((s, r) => s + (r.creasesOver20 as number), 0), renderSmoothIters: RS.smooth.iters, meanRenderCreaseP99: mean('renderCreaseP99'), meanRenderCreaseMax: mean('renderCreaseMax'), totalRenderCreasesOver10: rows.reduce((s, r) => s + (r.renderCreasesOver10 as number), 0), meanSmoothCreaseP99: mean('smoothCreaseP99'), meanSmoothCreaseMax: mean('smoothCreaseMax'), totalSmoothCreasesOver10: rows.reduce((s, r) => s + (r.smoothCreasesOver10 as number), 0), totalClipNodes: rows.reduce((s, r) => s + (r.clipNodes as number), 0), totalClipRender: rows.reduce((s, r) => s + (r.clipRender as number), 0) };
+const summary = { spread: sim.opts.landmarkSpread, blend: sim.opts.landmarkBlend, skinBending: sim.opts.skinBending, meanLipRoughMax: mean('lipRoughMax'), meanLipRoughMean: mean('lipRoughMean'), fitToTeeth: mesh.fitToTeeth, restInsideNodes: restInside.nodes.size, restInsideByLayer: restByLayer, restInsideRender: restInside.render.reduce((s, r) => s + r.size, 0), meanSpikeMuscleMax: mean('spikeMuscleMax'), meanSpikeSkinMax: mean('spikeSkinMax'), meanCreaseP99: mean('creaseP99'), meanCreaseMax: mean('creaseMax'), totalCreasesOver20: rows.reduce((s, r) => s + (r.creasesOver20 as number), 0), renderSmoothIters: RS.smooth.iters, meanRenderCreaseP99: mean('renderCreaseP99'), meanRenderCreaseMax: mean('renderCreaseMax'), totalRenderCreasesOver10: rows.reduce((s, r) => s + (r.renderCreasesOver10 as number), 0), meanSmoothCreaseP99: mean('smoothCreaseP99'), meanSmoothCreaseMax: mean('smoothCreaseMax'), totalSmoothCreasesOver10: rows.reduce((s, r) => s + (r.smoothCreasesOver10 as number), 0), totalClipNodes: rows.reduce((s, r) => s + (r.clipNodes as number), 0), totalClipRender: rows.reduce((s, r) => s + (r.clipRender as number), 0),
+  // absolute drawn smoothness (section 28): dihedral angle itself, not its change from rest
+  restDrawnAbsP99: pct(rd0, 0.99), restDrawnAbsOver10: rd0.filter((d) => d > 10).length, meanDrawnAbsP99: mean('drawnAbsP99'), meanDrawnAbsOver10: mean('drawnAbsOver10') };
 console.log(JSON.stringify(summary));
 const name = process.env.OUT ?? 'crinkle';
 writeFileSync(new URL(`./results/${name}.json`, import.meta.url), JSON.stringify({ date: new Date().toISOString(), summary, rows }, null, 1));

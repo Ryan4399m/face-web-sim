@@ -3,7 +3,7 @@
 
 import type { FaceMesh } from './faceMesh';
 import type { Fibers, TetModel } from './model';
-import { deformEmbedded, displacementSmoother, embedPoints, smoothDisplacement, subdivide, taubinSmooth, type DisplacementSmoother, type Embedding } from './embed';
+import { deformEmbedded, displacementSmoother, embedPoints, smoothDisplacement, loopSubdivide, subdivide, taubinSmooth, type DisplacementSmoother, type Embedding } from './embed';
 
 const FACES = [[1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]]; // outward for a positive tet
 
@@ -53,6 +53,8 @@ export interface RenderMesh {
 /** Taubin passes on the render displacement per frame (0 = plain piecewise-linear embedding) */
 /** Taubin passes on the muscle render surfaces at rest (12 before decision log 24: tet staircase outlines showed) */
 export const MUSCLE_REST_SMOOTH = 40;
+/** rest Taubin passes on the Loop-subdivided skin (was 6 on midpoint subdivision; section 28) */
+export const SKIN_REST_SMOOTH = 2;
 export const RENDER_SMOOTH_ITERS = { skin: 8, muscle: 8 };
 
 /** out = render-mesh positions for node positions x: embedding, then displacement smoothing */
@@ -71,9 +73,18 @@ function extract(rest: Float64Array, tris: ArrayLike<number>): { pos: number[]; 
   return { pos, tris: Array.from(tris, (v) => map.get(v)!) };
 }
 
-function makeRender(m: TetModel, pos: number[], tris: number[], subdivisions: number, smoothIters: number, dispIters: number): RenderMesh {
+function makeRender(m: TetModel, pos: number[], tris: number[], subdivisions: number, smoothIters: number, dispIters: number, loop = false): RenderMesh {
   let s = { pos, tris };
-  for (let i = 0; i < subdivisions; i++) s = subdivide(s.pos, s.tris);
+  for (let i = 0; i < subdivisions; i++) s = loop ? loopSubdivide(s.pos, s.tris) : subdivide(s.pos, s.tris);
+  if (loop) {
+    // keep the surface through the simulation's skin nodes: Loop moves the original vertices
+    // (approximating scheme), up to a few mm at the lips, which made the drawn lip edge drift
+    // from the simulated one. Add back that offset, spread to the new vertices by midpoint
+    // subdivision (same vertex order), so the skin stays smooth but interpolates the nodes.
+    let off = { pos: pos.map((v, i) => v - s.pos[i]), tris };
+    for (let i = 0; i < subdivisions; i++) off = subdivide(off.pos, off.tris);
+    s = { pos: s.pos.map((v, i) => v + off.pos[i]), tris: s.tris };
+  }
   const smooth = taubinSmooth(s.pos, s.tris, smoothIters);
   const rest = Float32Array.from(smooth);
   return { rest, tris: Uint32Array.from(s.tris), emb: embedPoints(m, smooth), smooth: displacementSmoother(rest, s.tris, dispIters) };
@@ -86,7 +97,7 @@ function makeRender(m: TetModel, pos: number[], tris: number[], subdivisions: nu
  */
 export function renderMeshes(mesh: FaceMesh, m: TetModel, layers: LayerSurfaces, opts = { skinSub: 2, muscleSub: 1, skinSmooth: RENDER_SMOOTH_ITERS.skin, muscleSmooth: RENDER_SMOOTH_ITERS.muscle }): { skin: RenderMesh; muscles: RenderMesh[] } {
   const sk = extract(mesh.rest, mesh.skinTris);
-  const skin = makeRender(m, sk.pos, sk.tris, opts.skinSub, 6, opts.skinSmooth);
+  const skin = makeRender(m, sk.pos, sk.tris, opts.skinSub, SKIN_REST_SMOOTH, opts.skinSmooth, true); // Loop subdivision: smooth skin (section 28)
   const muscles = layers.muscles.map((t) => {
     const e = extract(mesh.rest, t);
     return makeRender(m, e.pos, e.tris, opts.muscleSub, MUSCLE_REST_SMOOTH, opts.muscleSmooth);

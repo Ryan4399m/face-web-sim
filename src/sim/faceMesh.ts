@@ -449,69 +449,81 @@ function craniumRadius(g: SkullGeometry, scalp: number): (d: number[]) => number
   };
 }
 
+/** smoothing passes of the cap radius field (section 28) */
+const CAP_SMOOTH = 6;
 function buildCap(P: number[], rim: number[], rings: number, radius?: (d: number[]) => number): number[] {
+  // Decision log 28. The cap is a disk glued to the face rim: concentric rings from the
+  // rim (s = 0) to the back pole (s = 1), each ring with as many vertices as its length
+  // allows at the rim's edge length (so triangles stay near-equilateral and the pole has
+  // valence ~6, not one vertex per rim vertex, which made a star-shaped crimp at the back).
+  // Angles start at the top midline and run by rim arc length, so a mirror-symmetric rim
+  // gives a mirror-symmetric cap; the cranium radius is averaged with its mirror image.
   const [cx, cy, cz] = HEAD_ELLIPSOID.center, [ax, ay, az] = HEAD_ELLIPSOID.radii;
-  const n = rim.length;
   const pole = [0, 0, -1];
-  const ringIds: number[][] = [rim];
+  // start the rim at its top midline vertex, oriented so the angle increases toward +x
+  let n = rim.length;
+  let top = 0;
+  for (let i = 1; i < n; i++) if (Math.abs(P[rim[i] * 3]) < 1e-4 && P[rim[i] * 3 + 1] > P[rim[top] * 3 + 1]) top = i;
+  if (!(Math.abs(P[rim[top] * 3]) < 1e-4)) for (let i = 1; i < n; i++) if (P[rim[i] * 3 + 1] > P[rim[top] * 3 + 1]) top = i;
+  rim = [...rim.slice(top), ...rim.slice(0, top)];
+  if (P[rim[1] * 3] < P[rim[n - 1] * 3]) rim = [rim[0], ...rim.slice(1).reverse()];
+  n = rim.length;
   const dirs = rim.map((v) => {
     const q = [(P[v * 3] - cx) / ax, (P[v * 3 + 1] - cy) / ay, (P[v * 3 + 2] - cz) / az];
     const l = Math.hypot(q[0], q[1], q[2]);
     return { d: q.map((c) => c / l), rho: l };
   });
+  // rim angle by arc length, symmetrised: phi(i) and 2 pi - phi(n - i) averaged
+  const len = [0];
+  for (let i = 1; i <= n; i++) {
+    const u = rim[i - 1], v = rim[i % n];
+    len.push(len[i - 1] + Math.hypot(P[u * 3] - P[v * 3], P[u * 3 + 1] - P[v * 3 + 1], P[u * 3 + 2] - P[v * 3 + 2]));
+  }
+  const total = len[n], spacing = total / n;
+  const phi = rim.map((_, i) => (2 * Math.PI * len[i]) / total);
+  const phiS = phi.map((f, i) => (i === 0 ? 0 : 0.5 * (f + (2 * Math.PI - phi[n - i]))));
+  // ellipsoid-space point of the cap at (s, angle): rim direction interpolated by angle,
+  // slerped toward the pole; radius blends from the rim's rho to the ellipsoid (1)
+  const rimAt = (f: number) => {
+    let i = 0;
+    while (i + 1 < n && phiS[i + 1] <= f) i++;
+    const f0 = phiS[i], f1 = i + 1 < n ? phiS[i + 1] : 2 * Math.PI, t = (f - f0) / (f1 - f0 || 1);
+    const a = dirs[i], b = dirs[(i + 1) % n];
+    const d = a.d.map((c, k) => c * (1 - t) + b.d[k] * t), l = Math.hypot(d[0], d[1], d[2]);
+    return { d: d.map((c) => c / l), rho: a.rho * (1 - t) + b.rho * t };
+  };
+  const point = (s: number, f: number, k: number) => {
+    const { d, rho } = rimAt(f);
+    const om = Math.acos(Math.max(-1, Math.min(1, d[0] * pole[0] + d[1] * pole[1] + d[2] * pole[2])));
+    const so = Math.sin(om) || 1e-9;
+    const a = Math.sin((1 - s) * om) / so, b = Math.sin(s * om) / so;
+    const r = rho + (1 - rho) * Math.min(1, k / 2);
+    const u = [0, 1, 2].map((c) => (a * d[c] + b * pole[c]) * r);
+    return [cx + u[0] * ax, cy + u[1] * ay, cz + u[2] * az];
+  };
+  const ringIds: number[][] = [rim];
+  const ringPhi: number[][] = [phiS];
   for (let k = 1; k < rings; k++) {
-    const s = k / rings, w = Math.min(1, k / 2);
-    const ids: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const { d, rho } = dirs[i];
-      const om = Math.acos(Math.max(-1, Math.min(1, d[0] * pole[0] + d[1] * pole[1] + d[2] * pole[2])));
-      const so = Math.sin(om) || 1e-9;
-      const a = Math.sin((1 - s) * om) / so, b = Math.sin(s * om) / so;
-      const r = rho + (1 - rho) * w;
-      const u = [0, 1, 2].map((c) => (a * d[c] + b * pole[c]) * r);
+    const s = k / rings;
+    let per = 0, prev = point(s, 0, k);
+    for (let j = 1; j <= 72; j++) {
+      const q = point(s, (2 * Math.PI * j) / 72, k);
+      per += Math.hypot(q[0] - prev[0], q[1] - prev[1], q[2] - prev[2]);
+      prev = q;
+    }
+    const m = Math.max(6, Math.round(per / spacing));
+    const ids: number[] = [], fs: number[] = [];
+    for (let j = 0; j < m; j++) {
+      const f = (2 * Math.PI * j) / m;
       ids.push(P.length / 3);
-      P.push(cx + u[0] * ax, cy + u[1] * ay, cz + u[2] * az);
+      fs.push(f);
+      P.push(...point(s, f, k));
     }
     ringIds.push(ids);
+    ringPhi.push(fs);
   }
   const poleId = P.length / 3;
   P.push(cx, cy, cz - az);
-  if (radius) {
-    // Conform the cap to the cranium: per cap vertex, the ellipsoid radius is replaced by
-    // the cranium radius (+ scalp) in its direction, faded out toward the underside (no
-    // bone below the skull base; neck not modelled); then smoothed with the rim fixed.
-    const ids = [...ringIds.slice(1).flat(), poleId];
-    const ring = new Map<number, number>();
-    ringIds.forEach((r, k) => r.forEach((v) => ring.set(v, k)));
-    ring.set(poleId, rings);
-    const R = new Map<number, number>();
-    for (const v of ids) {
-      const g = [P[v * 3] - cx, P[v * 3 + 1] - cy, P[v * 3 + 2] - cz];
-      const re = Math.hypot(g[0], g[1], g[2]);
-      const d = g.map((c) => c / re);
-      const rs = radius(d);
-      const under = Math.min(1, Math.max(0, (d[1] + 0.45) / 0.35)); // 0 below dir.y -0.45, 1 above -0.1
-      const w = Number.isNaN(rs) ? 0 : under;
-      R.set(v, re + w * ((Number.isNaN(rs) ? re : rs) - re));
-    }
-    // smooth the radius field on the ring grid (rim fixed)
-    for (let it = 0; it < 6; it++) {
-      const next = new Map(R);
-      for (let k = 1; k < ringIds.length; k++)
-        for (let i = 0; i < n; i++) {
-          const v = ringIds[k][i];
-          const nb = [ringIds[k][(i + 1) % n], ringIds[k][(i + n - 1) % n], k + 1 < ringIds.length ? ringIds[k + 1][i] : poleId];
-          if (k > 1) nb.push(ringIds[k - 1][i]);
-          next.set(v, 0.5 * R.get(v)! + (0.5 * nb.reduce((a, u) => a + R.get(u)!, 0)) / nb.length);
-        }
-      for (const [v, r] of next) R.set(v, r);
-    }
-    for (const v of ids) {
-      const g = [P[v * 3] - cx, P[v * 3 + 1] - cy, P[v * 3 + 2] - cz];
-      const l = Math.hypot(g[0], g[1], g[2]), r = R.get(v)!;
-      for (let c = 0; c < 3; c++) P[v * 3 + c] = [cx, cy, cz][c] + (g[c] / l) * r;
-    }
-  }
   const tris: number[] = [];
   const out = (a: number, b: number, c: number) => {
     // orient so the normal points away from the head centre
@@ -522,14 +534,70 @@ function buildCap(P: number[], rim: number[], rings: number, radius?: (d: number
     if (nx * gx + ny * gy + nz * gz >= 0) tris.push(a, b, c);
     else tris.push(a, c, b);
   };
-  for (let k = 0; k + 1 < ringIds.length; k++)
-    for (let i = 0; i < n; i++) {
-      const a = ringIds[k][i], b = ringIds[k][(i + 1) % n], c = ringIds[k + 1][i], d = ringIds[k + 1][(i + 1) % n];
-      out(a, b, d);
-      out(a, d, c);
+  // zip consecutive rings by angle (advance on the ring whose next vertex has the smaller angle)
+  for (let k = 0; k + 1 < ringIds.length; k++) {
+    const A = ringIds[k], FA = ringPhi[k], B = ringIds[k + 1], FB = ringPhi[k + 1];
+    let i = 0, j = 0;
+    while (i < A.length || j < B.length) {
+      const nextA = i < A.length ? (i + 1 < A.length ? FA[i + 1] : 2 * Math.PI) : Infinity;
+      const nextB = j < B.length ? (j + 1 < B.length ? FB[j + 1] : 2 * Math.PI) : Infinity;
+      if (nextA <= nextB) { out(A[i], A[(i + 1) % A.length], B[j % B.length]); i++; }
+      else { out(A[i % A.length], B[j], B[(j + 1) % B.length]); j++; }
     }
+  }
   const last = ringIds[ringIds.length - 1];
-  for (let i = 0; i < n; i++) out(last[i], last[(i + 1) % n], poleId);
+  for (let i = 0; i < last.length; i++) out(last[i], last[(i + 1) % last.length], poleId);
+  if (radius) {
+    // Conform the cap to the cranium: per cap vertex, the ellipsoid radius is replaced by
+    // the cranium radius (+ scalp) in its direction, averaged with the mirror direction (the
+    // registered skull is not exactly symmetric), faded out toward the underside (no bone
+    // below the skull base; neck not modelled); then smoothed on the cap graph, rim fixed.
+    const ids = [...ringIds.slice(1).flat(), poleId];
+    const R = new Map<number, number>();
+    for (const v of rim) R.set(v, Math.hypot(P[v * 3] - cx, P[v * 3 + 1] - cy, P[v * 3 + 2] - cz));
+    const sym = (d: number[]) => {
+      const a = radius(d), b = radius([-d[0], d[1], d[2]]);
+      return Number.isNaN(a) ? b : Number.isNaN(b) ? a : 0.5 * (a + b);
+    };
+    for (const v of ids) {
+      const g = [P[v * 3] - cx, P[v * 3 + 1] - cy, P[v * 3 + 2] - cz];
+      const re = Math.hypot(g[0], g[1], g[2]);
+      const d = g.map((c) => c / re);
+      const rs = sym(d);
+      const under = Math.min(1, Math.max(0, (d[1] + 0.45) / 0.35)); // 0 below dir.y -0.45, 1 above -0.1
+      R.set(v, Number.isNaN(rs) ? re : re + under * (rs - re));
+    }
+    const nb = new Map<number, Set<number>>();
+    for (let t = 0; t < tris.length; t += 3)
+      for (let e = 0; e < 3; e++) {
+        const u = tris[t + e], w = tris[t + ((e + 1) % 3)];
+        if (!nb.has(u)) nb.set(u, new Set());
+        if (!nb.has(w)) nb.set(w, new Set());
+        nb.get(u)!.add(w); nb.get(w)!.add(u);
+      }
+    for (let it = 0; it < CAP_SMOOTH; it++) {
+      const next = new Map(R);
+      for (const v of ids) {
+        const ns = [...nb.get(v)!];
+        next.set(v, 0.5 * R.get(v)! + (0.5 * ns.reduce((a, u) => a + R.get(u)!, 0)) / ns.length);
+      }
+      for (const [v, r] of next) R.set(v, r);
+    }
+    // the zipped triangulation is not mirror-symmetric, so the smoothing is not either:
+    // average each vertex with its mirror twin (same ring, angle 2 pi - phi)
+    for (const ids_k of ringIds.slice(1)) {
+      const m = ids_k.length;
+      for (let j = 1; j < m; j++) {
+        const a = ids_k[j], b = ids_k[m - j];
+        if (a < b) { const r = 0.5 * (R.get(a)! + R.get(b)!); R.set(a, r); R.set(b, r); }
+      }
+    }
+    for (const v of ids) {
+      const g = [P[v * 3] - cx, P[v * 3 + 1] - cy, P[v * 3 + 2] - cz];
+      const l = Math.hypot(g[0], g[1], g[2]), r = R.get(v)!;
+      for (let c = 0; c < 3; c++) P[v * 3 + c] = [cx, cy, cz][c] + (g[c] / l) * r;
+    }
+  }
   return tris;
 }
 
