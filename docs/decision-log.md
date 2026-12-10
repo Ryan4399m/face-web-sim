@@ -1737,6 +1737,68 @@ Screenshots: `/mnt/project-files/face-web-sim/screens/lip-volume-before-after.pn
 - In the maximum smile the corners stop about 7 mm short of the goal, and the side teeth show through the corners in the render.
 - The ARKit weights per lab pose are assumptions, and the Face Cap asset licence is unverified. Only the derived landmark offsets (22 points x 31 shapes) are committed.
 
+## 27. Closed mouth at rest, and V closing during speech (Dec 10)
+
+**Feedback (john, after PR 22).** "When running HAVAVOT, the lips are very wide apart when speaking, so it looks more like HAHAHOT. Also the rest pose should have the mouth completely closed." He added that a single V held on its own closes the right amount; only inside the sequence does it fail to close.
+
+### 27.1 Diagnosis
+
+`bench/viseme-sequence.ts` plays the app's timeline for a word: word-mode spelling, default durations of 0.16 s per vowel and 0.09 s per consonant, min-jerk blends between keys, 60 Hz, app defaults. It prints the inner-lip midline gap (skin nodes 13 to 14) at every viseme key. "havavot" spells H A F A F O T (V maps to the F viseme: jaw 2°, tuck 4 mm).
+
+| lip gap (mm) at key | held alone | 6 iterations (app) | 20 iterations | 60 iterations |
+|---|---|---|---|---|
+| 1st F (0.50 s) | 7.7 | 11.3 | 10.2 | 8.2 |
+| 2nd F (0.75 s) | 7.7 | 22.5 | 10.3 | 7.7 |
+| final rest, 0.3 s after the word | 5.5 (mesh rest) | 13.4 | 7.0 | 8.4 |
+
+The V pose is fine; the solver is the problem. With 6 L-BFGS iterations per frame, the free lip tissue cannot follow a jaw that swings 10° in 0.12 s (A → F → A). The bone nodes jump with the jaw, but the lower lip trails behind as if heavily damped. That is numerical, not physical: with more iterations the lag goes away.
+
+### 27.2 Jaw warm start
+
+Before each solve, when the jaw angle changes by Δ, the current positions of the free tissue below the mouth line (in front of the condyle) are rotated by Δ about the jaw axis. The weight fades in over 4 mm below the mouth line, which is the same region as the landmark carrier (`FaceSim.warmStartJaw`, option `jawWarmStart`, default on). This only changes the initial guess, not the equilibrium. It costs a few microseconds. Frame time is unchanged within noise: AU 12+25 hold, 3 runs each, 51.6–64.3 ms per frame on this (slower) container for both main and this branch. Section 12 found the same idea in general form (a control → displacement map warm start, 12x lower error at 6 iterations); the jaw is its simplest and most important case.
+
+Other warm starts tried on the same sequence:
+- Inertial (x + h·v): unstable here. It overshot the lips into each other and they stayed locked (gap −2.2 mm).
+- Inertial + jaw: worse than the jaw alone (2nd F 18.3 mm).
+- Moving the start of the fade 3–4 mm lower, or widening it to 8 mm, gave the same gaps (±0.5 mm) but brought a deep lip node closer to the lower incisors in AA.
+
+### 27.3 Rest pose with the lips closed
+
+The MediaPipe canonical face has its lips 5.5 mm apart (nodes 13/14). The rest geometry stays as it is: closing it would put the lips in contact at rest, which the contact model excludes (section 18). Instead the neutral POSE closes the lips. `REST_CLOSE_MM` = 6 is the same closing as M, which reaches 0.4 mm with lip contact keeping the lips apart. It is applied to:
+- the 'rest' viseme, so every word starts and ends closed;
+- AU 0;
+- every lab AU pose that does not include AU 25;
+- the app's start-up, Reset and "neutral" preset, which all go to this pose.
+
+The saved viseme table key moved to v3, so the new rest row loads; edits a user saved locally under v2 are not carried over. Muscle tables were re-fitted (ITERS=3, 40 poses, 40 min): mean skin error 0.98 mm, skin follow 0.86.
+
+### 27.4 Results (this branch, app defaults)
+
+| lip gap (mm) | main | this branch |
+|---|---|---|
+| rest / AU 0 | 5.5 | 0.4 |
+| "havavot" 1st F | 11.3 | 7.9 |
+| "havavot" 2nd F | 22.5 | 9.2 |
+| 0.3 s after the word | 13.4 | 0.4 |
+| V held alone | 7.7 | 7.8 |
+
+Lip-volume bench (`bench/results/lip-volume-closed-rest.json`, 25 lab poses), compared with section 26:
+- Inside-out lip tets 97 → 89.
+- Swollen (J > 1.5) 274 → 248.
+- Squashed (J < 0.5) 410 → 446.
+- Volume 0.919–1.005 of rest.
+
+Screenshots: `/mnt/project-files/face-web-sim/screens/closed-rest-before-after.png`.
+
+**Test changes, with reasons.**
+- The hard-vs-penalty bone test now runs with the warm start off. With active muscles and no collisions that pose has more than one equilibrium: both runs converge to |g| < 1e-8 N but land 0.2 mm apart from the different start.
+- The F/AA teeth-contact test now asks only that the deep lip tissue never pass through the teeth (distance > 0). The closest deep lip node in AA now rests on the lower incisors: 0.7 µm with the warm start, 4.8 µm without it on the new tables, against 12 µm before. That is penalty contact, not penetration.
+
+### 27.5 Limits
+
+- The 2nd V in the word still opens 1.4 mm wider than the V held alone (9.2 vs 7.8 mm), because the landmark targets still lag within a 0.09 s consonant. A full control → displacement warm start (section 12) would close that gap.
+- At rest a thin line of the side teeth can still show near the mouth corners, where the lips are thinner than at the midline.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.

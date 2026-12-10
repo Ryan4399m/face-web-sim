@@ -64,6 +64,12 @@ export interface FaceSimOptions {
   landmarkBlend: 'blend' | 'gaussian';
   /** skin bending stiffness kb (J) of the hinge energy in bending.ts; 0 = none */
   skinBending: number;
+  /**
+   * Warm start (decision log 27): when the jaw angle changes, rotate the free tissue below
+   * the mouth line with the jaw before the solve, so the few iterations per frame start
+   * near the new pose instead of dragging the lower face along behind the bone.
+   */
+  jawWarmStart: boolean;
 }
 
 /** default skin bending stiffness kb (J), tuned on the lab poses (decision log 25) */
@@ -94,6 +100,7 @@ export const DEFAULT_SIM_OPTIONS: FaceSimOptions = {
   contactH0: 1,
   landmarkBlend: 'blend',
   skinBending: SKIN_BENDING,
+  jawWarmStart: true,
 };
 
 export interface Pose {
@@ -397,6 +404,8 @@ export class FaceSim {
       this.att = { node: Uint32Array.from(node), k: Float64Array.from(k), target: new Float64Array(node.length * 3) };
       this.attIds = ids;
     }
+    if (this.opts.jawWarmStart && p.jaw !== this.poseJaw) this.warmStartJaw(p.jaw - this.poseJaw);
+    this.poseJaw = p.jaw;
     for (let a = 0; a < nb; a++) this.boneTarget(this.boneNodes[a], p.jaw, this.att.target, a * 3);
     if (hard) {
       // move bone nodes onto the bone; they are held there (StepState.fixed)
@@ -527,7 +536,28 @@ export class FaceSim {
     return { ...r, iters: iters + r.iters, computeMs: performance.now() - t0 };
   }
 
+  /** jaw angle of the last pose set (for the warm start) */
+  private poseJaw = 0;
+
+  /**
+   * Rotate the current positions of the tissue below the mouth line (and in front of the
+   * condyle) by d about the jaw axis, fading in over 4 mm under the mouth line (same region
+   * as the landmark carrier). Only an initial guess: the solve then finds the true state.
+   */
+  private warmStartJaw(d: number): void {
+    const r = this.mesh.rest, x = this.x, [, py, pz] = this.mesh.jawPivot, my = this.mesh.mouthCenter[1] - 0.001;
+    const c = Math.cos(d), s = Math.sin(d);
+    for (let i = 0; i < this.mesh.nNodes; i++) {
+      const w = Math.min(1, (my - r[i * 3 + 1]) / 0.004);
+      if (w <= 0 || r[i * 3 + 2] <= pz) continue;
+      const y = x[i * 3 + 1] - py, z = x[i * 3 + 2] - pz;
+      x[i * 3 + 1] += w * (py + c * y - s * z - x[i * 3 + 1]);
+      x[i * 3 + 2] += w * (pz + s * y + c * z - x[i * 3 + 2]);
+    }
+  }
+
   reset(): void {
+    this.poseJaw = 0;
     this.x.set(this.mesh.rest);
     this.v.fill(0);
     this.time = 0;
