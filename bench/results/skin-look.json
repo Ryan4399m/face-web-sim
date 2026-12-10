@@ -1,0 +1,1247 @@
+{
+ "date": "2026-12-10T22:58:55.176Z",
+ "node": "v22.23.5",
+ "partA": {
+  "albedoMs": 1817.9413780000002,
+  "rows": [
+   {
+    "rep": "RGB8 texture 64²",
+    "bytes": 12288,
+    "psnr": 29.799916034679597,
+    "ssim": 0.8543974026708412
+   },
+   {
+    "rep": "BC1 texture 64²",
+    "bytes": 2048,
+    "psnr": 29.316656096379212,
+    "ssim": 0.8539451662844346
+   },
+   {
+    "rep": "RGB8 texture 128²",
+    "bytes": 49152,
+    "psnr": 32.08544475725317,
+    "ssim": 0.8715365315796301
+   },
+   {
+    "rep": "BC1 texture 128²",
+    "bytes": 8192,
+    "psnr": 31.639821437103144,
+    "ssim": 0.868445599565366
+   },
+   {
+    "rep": "RGB8 texture 256²",
+    "bytes": 196608,
+    "psnr": 34.47008792611747,
+    "ssim": 0.9089897649852635
+   },
+   {
+    "rep": "BC1 texture 256²",
+    "bytes": 32768,
+    "psnr": 33.788048946588034,
+    "ssim": 0.8995927326407106
+   },
+   {
+    "rep": "RGB8 texture 512²",
+    "bytes": 786432,
+    "psnr": 38.26582965292624,
+    "ssim": 0.9670979424938231
+   },
+   {
+    "rep": "BC1 texture 512²",
+    "bytes": 131072,
+    "psnr": 36.95599755296834,
+    "ssim": 0.9556861074623468
+   },
+   {
+    "rep": "BC1 texture 1024²",
+    "bytes": 524288,
+    "psnr": 42.38903598396792,
+    "ssim": 0.9881724163572657
+   },
+   {
+    "rep": "adaptive splats 1024 (quantised 9 B)",
+    "bytes": 9216,
+    "ms": 413.53351499999917,
+    "psnr": 34.311399609706996,
+    "ssim": 0.8780724815051769
+   },
+   {
+    "rep": "adaptive splats 2048 (quantised 9 B)",
+    "bytes": 18432,
+    "ms": 370.0535600000003,
+    "psnr": 35.452542245137785,
+    "ssim": 0.8852481915903124
+   },
+   {
+    "rep": "adaptive splats 4096 (quantised 9 B)",
+    "bytes": 36864,
+    "ms": 323.6887800000004,
+    "psnr": 36.139900723523006,
+    "ssim": 0.8922572962555063
+   },
+   {
+    "rep": "adaptive splats 8192 (quantised 9 B)",
+    "bytes": 73728,
+    "ms": 355.31993599999987,
+    "psnr": 36.54732347407132,
+    "ssim": 0.8987603258122516
+   },
+   {
+    "rep": "adaptive splats 16384 (quantised 9 B)",
+    "bytes": 147456,
+    "ms": 482.35426200000074,
+    "psnr": 36.94138192834929,
+    "ssim": 0.9105041095599113
+   },
+   {
+    "rep": "uniform splats 932 (quantised 9 B)",
+    "bytes": 8388,
+    "ms": 305.0085399999989,
+    "psnr": 28.75662800523779,
+    "ssim": 0.8474667076962838
+   },
+   {
+    "rep": "uniform splats 1789 (quantised 9 B)",
+    "bytes": 16101,
+    "ms": 270.2436469999993,
+    "psnr": 29.90039729482714,
+    "ssim": 0.8515676585221713
+   },
+   {
+    "rep": "uniform splats 3597 (quantised 9 B)",
+    "bytes": 32373,
+    "ms": 283.6717349999999,
+    "psnr": 30.77481708001251,
+    "ssim": 0.8563949798486975
+   },
+   {
+    "rep": "uniform splats 6971 (quantised 9 B)",
+    "bytes": 62739,
+    "ms": 331.32587400000193,
+    "psnr": 31.908983900125364,
+    "ssim": 0.8669860638256915
+   },
+   {
+    "rep": "uniform splats 10821 (quantised 9 B)",
+    "bytes": 97389,
+    "ms": 381.50805200000104,
+    "psnr": 32.616611197574336,
+    "ssim": 0.8742867247268139
+   }
+  ],
+  "ablation": [
+   {
+    "rep": "overlap 0.4, aspect 4, 4 sweeps (default)",
+    "bytes": 36864,
+    "ms": 459.2669270000006,
+    "psnr": 36.150373064815525,
+    "ssim": 0.8923019748967002
+   },
+   {
+    "rep": "no colour sweeps (cell means only)",
+    "bytes": 36864,
+    "ms": 15.991931000000477,
+    "psnr": 35.32063061070815,
+    "ssim": 0.889125152830519
+   },
+   {
+    "rep": "overlap 0.3",
+    "bytes": 36864,
+    "ms": 187.29591300000175,
+    "psnr": 36.04603526278225,
+    "ssim": 0.8917358199794345
+   },
+   {
+    "rep": "overlap 0.55",
+    "bytes": 36864,
+    "ms": 641.2118370000026,
+    "psnr": 35.52975740449472,
+    "ssim": 0.8886821852127699
+   },
+   {
+    "rep": "unlimited aspect",
+    "bytes": 36864,
+    "ms": 321.5031769999987,
+    "psnr": 35.828318349023746,
+    "ssim": 0.890369472054972
+   }
+  ]
+ },
+ "partC": [
+  {
+   "view": "front",
+   "detected": true,
+   "unwrapMs": 254.10000000009313,
+   "psnr": 12.391502595726552,
+   "ssim": 0.7506610117930091,
+   "psnrCentre": 12.380811684638246,
+   "gain": [
+    1.3571124465532214,
+    1.3606837901237099,
+    1.352662841373937
+   ],
+   "psnrGain": 16.453654572340014,
+   "psnrGainCentre": 15.612166099898694,
+   "ssimGain": 0.7749543669948963,
+   "delit": {
+    "psnr": 13.430944143447922,
+    "ssim": 0.7646000812733763,
+    "rawSkin": 12.784604026781892,
+    "rawSkinGain": 17.51493160695896,
+    "delitGain": 21.23361941289422
+   }
+  },
+  {
+   "view": "yaw 40°",
+   "detected": true,
+   "unwrapMs": 238.6999999997206,
+   "psnr": 12.655423906427345,
+   "ssim": 0.7476568610838352,
+   "psnrCentre": 12.401699336582707,
+   "gain": [
+    1.334064296826335,
+    1.3347908985255441,
+    1.3251775619035542
+   ],
+   "psnrGain": 16.405247534129806,
+   "psnrGainCentre": 15.170419950524765,
+   "ssimGain": 0.7683326515515124,
+   "delit": {
+    "psnr": 13.787553293203036,
+    "ssim": 0.7542953474781163,
+    "rawSkin": 13.426387947280347,
+    "rawSkinGain": 18.45685269924778,
+    "delitGain": 19.740324302971956
+   }
+  }
+ ],
+ "partB": {
+  "info": {
+   "albedoMs": 1332.2000000001863,
+   "fitMs": {
+    "A1k": 460,
+    "A4k": 618.8999999999069,
+    "A16k": 443.70000000018626,
+    "U4k": 267.79999999981374
+   }
+  },
+  "variants": [
+   {
+    "name": "texture 1024² (reference)",
+    "mode": "texture",
+    "prims": "11047 vertices",
+    "bytes": 3145728,
+    "note": ""
+   },
+   {
+    "name": "texture 256²",
+    "mode": "texture",
+    "prims": "11047 vertices",
+    "bytes": 196608,
+    "note": ""
+   },
+   {
+    "name": "texture 128²",
+    "mode": "texture",
+    "prims": "11047 vertices",
+    "bytes": 49152,
+    "note": ""
+   },
+   {
+    "name": "texture 64²",
+    "mode": "texture",
+    "prims": "11047 vertices",
+    "bytes": 12288,
+    "note": ""
+   },
+   {
+    "name": "vertex colours",
+    "mode": "vertex",
+    "prims": "11047 vertices",
+    "bytes": 33141,
+    "note": ""
+   },
+   {
+    "name": "adaptive splats 1024, live (sort-free)",
+    "mode": "splats",
+    "prims": "874 bound of 1024 splats",
+    "bytes": 9216,
+    "note": ""
+   },
+   {
+    "name": "adaptive splats 4096, live (sort-free)",
+    "mode": "splats",
+    "prims": "3749 bound of 4096 splats",
+    "bytes": 36864,
+    "note": ""
+   },
+   {
+    "name": "adaptive splats 16384, live (sort-free)",
+    "mode": "splats",
+    "prims": "15907 bound of 16384 splats",
+    "bytes": 147456,
+    "note": ""
+   },
+   {
+    "name": "adaptive splats 4096, baked to 1024² texture",
+    "mode": "texture",
+    "prims": "11047 vertices",
+    "bytes": 36864,
+    "note": "texture built once at load"
+   },
+   {
+    "name": "uniform splats 3597, baked to 1024² texture",
+    "mode": "texture",
+    "prims": "11047 vertices",
+    "bytes": 32373,
+    "note": "texture built once at load"
+   },
+   {
+    "name": "dense sorted splats (3DGS-style, 1 per vertex)",
+    "mode": "dense",
+    "prims": "11047 splats",
+    "bytes": 33141,
+    "note": ""
+   },
+   {
+    "name": "tangent rectangles 4096 (adaptive cells x1.25, no mesh)",
+    "mode": "rects",
+    "prims": "3749 bound of 4096 quads",
+    "bytes": 36864,
+    "note": ""
+   }
+  ],
+  "quality": [
+   {
+    "variant": "texture 1024² (reference)",
+    "pose": "neutral",
+    "view": "front",
+    "psnr": null,
+    "ssim": 1,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 256²",
+    "pose": "neutral",
+    "view": "front",
+    "psnr": 40.05607538073053,
+    "ssim": 0.9682938233566314,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 128²",
+    "pose": "neutral",
+    "view": "front",
+    "psnr": 36.2111749765664,
+    "ssim": 0.9413441560138089,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 64²",
+    "pose": "neutral",
+    "view": "front",
+    "psnr": 32.69892377835753,
+    "ssim": 0.9197519602361734,
+    "coverage": 1
+   },
+   {
+    "variant": "vertex colours",
+    "pose": "neutral",
+    "view": "front",
+    "psnr": 34.12201351961245,
+    "ssim": 0.9228953156697586,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 1024, live (sort-free)",
+    "pose": "neutral",
+    "view": "front",
+    "psnr": 36.95870297288981,
+    "ssim": 0.9412098425084787,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, live (sort-free)",
+    "pose": "neutral",
+    "view": "front",
+    "psnr": 40.85832177313539,
+    "ssim": 0.955787539894755,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 16384, live (sort-free)",
+    "pose": "neutral",
+    "view": "front",
+    "psnr": 42.520064661579646,
+    "ssim": 0.9688343519422875,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, baked to 1024² texture",
+    "pose": "neutral",
+    "view": "front",
+    "psnr": 41.79562535200955,
+    "ssim": 0.9570282581115037,
+    "coverage": 1
+   },
+   {
+    "variant": "uniform splats 3597, baked to 1024² texture",
+    "pose": "neutral",
+    "view": "front",
+    "psnr": 34.209885146496944,
+    "ssim": 0.9223439486530449,
+    "coverage": 1
+   },
+   {
+    "variant": "dense sorted splats (3DGS-style, 1 per vertex)",
+    "pose": "neutral",
+    "view": "front",
+    "psnr": 30.74921780332573,
+    "ssim": 0.8980628673166566,
+    "coverage": 1
+   },
+   {
+    "variant": "tangent rectangles 4096 (adaptive cells x1.25, no mesh)",
+    "pose": "neutral",
+    "view": "front",
+    "psnr": 23.8293631901859,
+    "ssim": 0.8231379954837127,
+    "coverage": 0.9883862464953075
+   },
+   {
+    "variant": "texture 1024² (reference)",
+    "pose": "neutral",
+    "view": "yaw 40°",
+    "psnr": null,
+    "ssim": 1,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 256²",
+    "pose": "neutral",
+    "view": "yaw 40°",
+    "psnr": 40.478447690659,
+    "ssim": 0.9653617514992766,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 128²",
+    "pose": "neutral",
+    "view": "yaw 40°",
+    "psnr": 36.798799199040076,
+    "ssim": 0.9405709743261087,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 64²",
+    "pose": "neutral",
+    "view": "yaw 40°",
+    "psnr": 33.346807482631064,
+    "ssim": 0.9227203107483709,
+    "coverage": 1
+   },
+   {
+    "variant": "vertex colours",
+    "pose": "neutral",
+    "view": "yaw 40°",
+    "psnr": 34.5880355382043,
+    "ssim": 0.9248440193781177,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 1024, live (sort-free)",
+    "pose": "neutral",
+    "view": "yaw 40°",
+    "psnr": 37.318364887386345,
+    "ssim": 0.9392055415949049,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, live (sort-free)",
+    "pose": "neutral",
+    "view": "yaw 40°",
+    "psnr": 40.74178353822744,
+    "ssim": 0.9510323110272345,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 16384, live (sort-free)",
+    "pose": "neutral",
+    "view": "yaw 40°",
+    "psnr": 42.47376794549684,
+    "ssim": 0.9635121124708624,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, baked to 1024² texture",
+    "pose": "neutral",
+    "view": "yaw 40°",
+    "psnr": 41.64766681155358,
+    "ssim": 0.9520886346327573,
+    "coverage": 1
+   },
+   {
+    "variant": "uniform splats 3597, baked to 1024² texture",
+    "pose": "neutral",
+    "view": "yaw 40°",
+    "psnr": 34.90588434142194,
+    "ssim": 0.9249564406287538,
+    "coverage": 1
+   },
+   {
+    "variant": "dense sorted splats (3DGS-style, 1 per vertex)",
+    "pose": "neutral",
+    "view": "yaw 40°",
+    "psnr": 30.816801126426636,
+    "ssim": 0.9007178635573105,
+    "coverage": 1
+   },
+   {
+    "variant": "tangent rectangles 4096 (adaptive cells x1.25, no mesh)",
+    "pose": "neutral",
+    "view": "yaw 40°",
+    "psnr": 23.68374746616286,
+    "ssim": 0.8416180763929667,
+    "coverage": 0.9860885364018115
+   },
+   {
+    "variant": "texture 1024² (reference)",
+    "pose": "neutral",
+    "view": "mouth close-up",
+    "psnr": null,
+    "ssim": 1,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 256²",
+    "pose": "neutral",
+    "view": "mouth close-up",
+    "psnr": 43.02942951015985,
+    "ssim": 0.9658662514034962,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 128²",
+    "pose": "neutral",
+    "view": "mouth close-up",
+    "psnr": 39.648040160643255,
+    "ssim": 0.9488077404589774,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 64²",
+    "pose": "neutral",
+    "view": "mouth close-up",
+    "psnr": 37.150813531075066,
+    "ssim": 0.9426590240799859,
+    "coverage": 1
+   },
+   {
+    "variant": "vertex colours",
+    "pose": "neutral",
+    "view": "mouth close-up",
+    "psnr": 39.0772886233903,
+    "ssim": 0.9451003688979925,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 1024, live (sort-free)",
+    "pose": "neutral",
+    "view": "mouth close-up",
+    "psnr": 39.50078869231824,
+    "ssim": 0.9471795322009376,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, live (sort-free)",
+    "pose": "neutral",
+    "view": "mouth close-up",
+    "psnr": 41.42858659930195,
+    "ssim": 0.9530703344372693,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 16384, live (sort-free)",
+    "pose": "neutral",
+    "view": "mouth close-up",
+    "psnr": 43.20876058277166,
+    "ssim": 0.9624259526996651,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, baked to 1024² texture",
+    "pose": "neutral",
+    "view": "mouth close-up",
+    "psnr": 42.03298434271139,
+    "ssim": 0.9541958028329294,
+    "coverage": 1
+   },
+   {
+    "variant": "uniform splats 3597, baked to 1024² texture",
+    "pose": "neutral",
+    "view": "mouth close-up",
+    "psnr": 38.189985672988605,
+    "ssim": 0.9423586051730596,
+    "coverage": 1
+   },
+   {
+    "variant": "dense sorted splats (3DGS-style, 1 per vertex)",
+    "pose": "neutral",
+    "view": "mouth close-up",
+    "psnr": 32.98373443940764,
+    "ssim": 0.926484885858079,
+    "coverage": 1
+   },
+   {
+    "variant": "tangent rectangles 4096 (adaptive cells x1.25, no mesh)",
+    "pose": "neutral",
+    "view": "mouth close-up",
+    "psnr": 27.57488728013413,
+    "ssim": 0.8295835030730043,
+    "coverage": 0.9924941885764662
+   },
+   {
+    "variant": "texture 1024² (reference)",
+    "pose": "smile, jaw 6°",
+    "view": "front",
+    "psnr": null,
+    "ssim": 1,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 256²",
+    "pose": "smile, jaw 6°",
+    "view": "front",
+    "psnr": 40.02836492534405,
+    "ssim": 0.968437698386529,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 128²",
+    "pose": "smile, jaw 6°",
+    "view": "front",
+    "psnr": 36.1924903550217,
+    "ssim": 0.9416221585019457,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 64²",
+    "pose": "smile, jaw 6°",
+    "view": "front",
+    "psnr": 32.712381801510965,
+    "ssim": 0.9200749439478831,
+    "coverage": 1
+   },
+   {
+    "variant": "vertex colours",
+    "pose": "smile, jaw 6°",
+    "view": "front",
+    "psnr": 34.14015450679553,
+    "ssim": 0.9236233497866255,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 1024, live (sort-free)",
+    "pose": "smile, jaw 6°",
+    "view": "front",
+    "psnr": 36.89591581658031,
+    "ssim": 0.9413664552918607,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, live (sort-free)",
+    "pose": "smile, jaw 6°",
+    "view": "front",
+    "psnr": 40.78009344452533,
+    "ssim": 0.9560197596786668,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 16384, live (sort-free)",
+    "pose": "smile, jaw 6°",
+    "view": "front",
+    "psnr": 42.45164680784533,
+    "ssim": 0.9690777342994309,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, baked to 1024² texture",
+    "pose": "smile, jaw 6°",
+    "view": "front",
+    "psnr": 41.7701287248342,
+    "ssim": 0.9572728882141023,
+    "coverage": 1
+   },
+   {
+    "variant": "uniform splats 3597, baked to 1024² texture",
+    "pose": "smile, jaw 6°",
+    "view": "front",
+    "psnr": 34.21438850352288,
+    "ssim": 0.9227566650248408,
+    "coverage": 1
+   },
+   {
+    "variant": "dense sorted splats (3DGS-style, 1 per vertex)",
+    "pose": "smile, jaw 6°",
+    "view": "front",
+    "psnr": 30.584745540546407,
+    "ssim": 0.8968746466576438,
+    "coverage": 1
+   },
+   {
+    "variant": "tangent rectangles 4096 (adaptive cells x1.25, no mesh)",
+    "pose": "smile, jaw 6°",
+    "view": "front",
+    "psnr": 23.846685297066653,
+    "ssim": 0.8221276669711624,
+    "coverage": 0.9891890086863602
+   },
+   {
+    "variant": "texture 1024² (reference)",
+    "pose": "smile, jaw 6°",
+    "view": "yaw 40°",
+    "psnr": null,
+    "ssim": 1,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 256²",
+    "pose": "smile, jaw 6°",
+    "view": "yaw 40°",
+    "psnr": 40.504860196592404,
+    "ssim": 0.9656403014140965,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 128²",
+    "pose": "smile, jaw 6°",
+    "view": "yaw 40°",
+    "psnr": 36.83207727103151,
+    "ssim": 0.9410381421381389,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 64²",
+    "pose": "smile, jaw 6°",
+    "view": "yaw 40°",
+    "psnr": 33.395367013656,
+    "ssim": 0.9232219147206606,
+    "coverage": 1
+   },
+   {
+    "variant": "vertex colours",
+    "pose": "smile, jaw 6°",
+    "view": "yaw 40°",
+    "psnr": 34.63390956138613,
+    "ssim": 0.9256926611532319,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 1024, live (sort-free)",
+    "pose": "smile, jaw 6°",
+    "view": "yaw 40°",
+    "psnr": 37.301631655566844,
+    "ssim": 0.9395412560578488,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, live (sort-free)",
+    "pose": "smile, jaw 6°",
+    "view": "yaw 40°",
+    "psnr": 40.71944911442577,
+    "ssim": 0.951369676454954,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 16384, live (sort-free)",
+    "pose": "smile, jaw 6°",
+    "view": "yaw 40°",
+    "psnr": 42.395689900358505,
+    "ssim": 0.9637534810318863,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, baked to 1024² texture",
+    "pose": "smile, jaw 6°",
+    "view": "yaw 40°",
+    "psnr": 41.68128353444458,
+    "ssim": 0.9524607998358723,
+    "coverage": 1
+   },
+   {
+    "variant": "uniform splats 3597, baked to 1024² texture",
+    "pose": "smile, jaw 6°",
+    "view": "yaw 40°",
+    "psnr": 34.949829336585594,
+    "ssim": 0.9256814478521357,
+    "coverage": 1
+   },
+   {
+    "variant": "dense sorted splats (3DGS-style, 1 per vertex)",
+    "pose": "smile, jaw 6°",
+    "view": "yaw 40°",
+    "psnr": 30.71015102300212,
+    "ssim": 0.9002848762755465,
+    "coverage": 1
+   },
+   {
+    "variant": "tangent rectangles 4096 (adaptive cells x1.25, no mesh)",
+    "pose": "smile, jaw 6°",
+    "view": "yaw 40°",
+    "psnr": 23.72575351810646,
+    "ssim": 0.8418896667216689,
+    "coverage": 0.9865727153345143
+   },
+   {
+    "variant": "texture 1024² (reference)",
+    "pose": "smile, jaw 6°",
+    "view": "mouth close-up",
+    "psnr": null,
+    "ssim": 1,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 256²",
+    "pose": "smile, jaw 6°",
+    "view": "mouth close-up",
+    "psnr": 43.060854625133786,
+    "ssim": 0.9669545555820817,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 128²",
+    "pose": "smile, jaw 6°",
+    "view": "mouth close-up",
+    "psnr": 39.65681789670426,
+    "ssim": 0.9501370278545174,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 64²",
+    "pose": "smile, jaw 6°",
+    "view": "mouth close-up",
+    "psnr": 37.216701122453756,
+    "ssim": 0.9436163303147179,
+    "coverage": 1
+   },
+   {
+    "variant": "vertex colours",
+    "pose": "smile, jaw 6°",
+    "view": "mouth close-up",
+    "psnr": 39.17803295105963,
+    "ssim": 0.9466078688823952,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 1024, live (sort-free)",
+    "pose": "smile, jaw 6°",
+    "view": "mouth close-up",
+    "psnr": 39.36094520582792,
+    "ssim": 0.9484335513581141,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, live (sort-free)",
+    "pose": "smile, jaw 6°",
+    "view": "mouth close-up",
+    "psnr": 41.32040719785729,
+    "ssim": 0.9544488150025368,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 16384, live (sort-free)",
+    "pose": "smile, jaw 6°",
+    "view": "mouth close-up",
+    "psnr": 43.126456110747675,
+    "ssim": 0.9635756382621107,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, baked to 1024² texture",
+    "pose": "smile, jaw 6°",
+    "view": "mouth close-up",
+    "psnr": 42.12985160312976,
+    "ssim": 0.9557399218749374,
+    "coverage": 1
+   },
+   {
+    "variant": "uniform splats 3597, baked to 1024² texture",
+    "pose": "smile, jaw 6°",
+    "view": "mouth close-up",
+    "psnr": 38.25426863702295,
+    "ssim": 0.943538013722078,
+    "coverage": 1
+   },
+   {
+    "variant": "dense sorted splats (3DGS-style, 1 per vertex)",
+    "pose": "smile, jaw 6°",
+    "view": "mouth close-up",
+    "psnr": 32.504718973918166,
+    "ssim": 0.9250435434769463,
+    "coverage": 1
+   },
+   {
+    "variant": "tangent rectangles 4096 (adaptive cells x1.25, no mesh)",
+    "pose": "smile, jaw 6°",
+    "view": "mouth close-up",
+    "psnr": 27.581899616198342,
+    "ssim": 0.8307530675044777,
+    "coverage": 0.9938491849777394
+   },
+   {
+    "variant": "texture 1024² (reference)",
+    "pose": "jaw open 14°, brows up",
+    "view": "front",
+    "psnr": null,
+    "ssim": 1,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 256²",
+    "pose": "jaw open 14°, brows up",
+    "view": "front",
+    "psnr": 39.76218945987652,
+    "ssim": 0.9687412752616076,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 128²",
+    "pose": "jaw open 14°, brows up",
+    "view": "front",
+    "psnr": 36.00043818529089,
+    "ssim": 0.942520959515092,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 64²",
+    "pose": "jaw open 14°, brows up",
+    "view": "front",
+    "psnr": 32.55550880814806,
+    "ssim": 0.9203530443510044,
+    "coverage": 1
+   },
+   {
+    "variant": "vertex colours",
+    "pose": "jaw open 14°, brows up",
+    "view": "front",
+    "psnr": 34.07801548738627,
+    "ssim": 0.9251328626174279,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 1024, live (sort-free)",
+    "pose": "jaw open 14°, brows up",
+    "view": "front",
+    "psnr": 36.921060316249175,
+    "ssim": 0.9414392910073094,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, live (sort-free)",
+    "pose": "jaw open 14°, brows up",
+    "view": "front",
+    "psnr": 40.87670701425993,
+    "ssim": 0.9565690749100739,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 16384, live (sort-free)",
+    "pose": "jaw open 14°, brows up",
+    "view": "front",
+    "psnr": 42.31612345402117,
+    "ssim": 0.9698020753505829,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, baked to 1024² texture",
+    "pose": "jaw open 14°, brows up",
+    "view": "front",
+    "psnr": 41.775455864946515,
+    "ssim": 0.9580268893093858,
+    "coverage": 1
+   },
+   {
+    "variant": "uniform splats 3597, baked to 1024² texture",
+    "pose": "jaw open 14°, brows up",
+    "view": "front",
+    "psnr": 34.06667978593942,
+    "ssim": 0.9238788710003072,
+    "coverage": 1
+   },
+   {
+    "variant": "dense sorted splats (3DGS-style, 1 per vertex)",
+    "pose": "jaw open 14°, brows up",
+    "view": "front",
+    "psnr": 30.519151728514938,
+    "ssim": 0.8959768673519065,
+    "coverage": 1
+   },
+   {
+    "variant": "tangent rectangles 4096 (adaptive cells x1.25, no mesh)",
+    "pose": "jaw open 14°, brows up",
+    "view": "front",
+    "psnr": 24.02988935107155,
+    "ssim": 0.8207675613698364,
+    "coverage": 0.9900557562595277
+   },
+   {
+    "variant": "texture 1024² (reference)",
+    "pose": "jaw open 14°, brows up",
+    "view": "yaw 40°",
+    "psnr": null,
+    "ssim": 1,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 256²",
+    "pose": "jaw open 14°, brows up",
+    "view": "yaw 40°",
+    "psnr": 40.25154803181185,
+    "ssim": 0.9657657498758723,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 128²",
+    "pose": "jaw open 14°, brows up",
+    "view": "yaw 40°",
+    "psnr": 36.633663753468,
+    "ssim": 0.9414852318310741,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 64²",
+    "pose": "jaw open 14°, brows up",
+    "view": "yaw 40°",
+    "psnr": 33.2590336379596,
+    "ssim": 0.923244166970209,
+    "coverage": 1
+   },
+   {
+    "variant": "vertex colours",
+    "pose": "jaw open 14°, brows up",
+    "view": "yaw 40°",
+    "psnr": 34.5911026343505,
+    "ssim": 0.9268537411699946,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 1024, live (sort-free)",
+    "pose": "jaw open 14°, brows up",
+    "view": "yaw 40°",
+    "psnr": 37.26766527297378,
+    "ssim": 0.9397041474704645,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, live (sort-free)",
+    "pose": "jaw open 14°, brows up",
+    "view": "yaw 40°",
+    "psnr": 40.79087089873521,
+    "ssim": 0.9518566624145266,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 16384, live (sort-free)",
+    "pose": "jaw open 14°, brows up",
+    "view": "yaw 40°",
+    "psnr": 42.466304109406146,
+    "ssim": 0.9640796129146364,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, baked to 1024² texture",
+    "pose": "jaw open 14°, brows up",
+    "view": "yaw 40°",
+    "psnr": 41.63175058020339,
+    "ssim": 0.9530572738888589,
+    "coverage": 1
+   },
+   {
+    "variant": "uniform splats 3597, baked to 1024² texture",
+    "pose": "jaw open 14°, brows up",
+    "view": "yaw 40°",
+    "psnr": 34.787645758118146,
+    "ssim": 0.9262411827173038,
+    "coverage": 1
+   },
+   {
+    "variant": "dense sorted splats (3DGS-style, 1 per vertex)",
+    "pose": "jaw open 14°, brows up",
+    "view": "yaw 40°",
+    "psnr": 30.75755489910985,
+    "ssim": 0.8997558143622791,
+    "coverage": 1
+   },
+   {
+    "variant": "tangent rectangles 4096 (adaptive cells x1.25, no mesh)",
+    "pose": "jaw open 14°, brows up",
+    "view": "yaw 40°",
+    "psnr": 23.958373896480957,
+    "ssim": 0.8408072508343515,
+    "coverage": 0.9872121082065858
+   },
+   {
+    "variant": "texture 1024² (reference)",
+    "pose": "jaw open 14°, brows up",
+    "view": "mouth close-up",
+    "psnr": null,
+    "ssim": 1,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 256²",
+    "pose": "jaw open 14°, brows up",
+    "view": "mouth close-up",
+    "psnr": 43.1795197606781,
+    "ssim": 0.9680694847740016,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 128²",
+    "pose": "jaw open 14°, brows up",
+    "view": "mouth close-up",
+    "psnr": 39.70963352657412,
+    "ssim": 0.9513809511466016,
+    "coverage": 1
+   },
+   {
+    "variant": "texture 64²",
+    "pose": "jaw open 14°, brows up",
+    "view": "mouth close-up",
+    "psnr": 37.218584696155624,
+    "ssim": 0.9446124249937943,
+    "coverage": 1
+   },
+   {
+    "variant": "vertex colours",
+    "pose": "jaw open 14°, brows up",
+    "view": "mouth close-up",
+    "psnr": 39.35762119637472,
+    "ssim": 0.9483081338756137,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 1024, live (sort-free)",
+    "pose": "jaw open 14°, brows up",
+    "view": "mouth close-up",
+    "psnr": 39.41121501693661,
+    "ssim": 0.9497039898931424,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, live (sort-free)",
+    "pose": "jaw open 14°, brows up",
+    "view": "mouth close-up",
+    "psnr": 41.34979593174783,
+    "ssim": 0.9558527379937635,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 16384, live (sort-free)",
+    "pose": "jaw open 14°, brows up",
+    "view": "mouth close-up",
+    "psnr": 42.97850746195066,
+    "ssim": 0.9649121223279474,
+    "coverage": 1
+   },
+   {
+    "variant": "adaptive splats 4096, baked to 1024² texture",
+    "pose": "jaw open 14°, brows up",
+    "view": "mouth close-up",
+    "psnr": 42.27048161256681,
+    "ssim": 0.9573242822436034,
+    "coverage": 1
+   },
+   {
+    "variant": "uniform splats 3597, baked to 1024² texture",
+    "pose": "jaw open 14°, brows up",
+    "view": "mouth close-up",
+    "psnr": 38.302511276861836,
+    "ssim": 0.9447281838095353,
+    "coverage": 1
+   },
+   {
+    "variant": "dense sorted splats (3DGS-style, 1 per vertex)",
+    "pose": "jaw open 14°, brows up",
+    "view": "mouth close-up",
+    "psnr": 33.50117075152121,
+    "ssim": 0.9254989404315833,
+    "coverage": 1
+   },
+   {
+    "variant": "tangent rectangles 4096 (adaptive cells x1.25, no mesh)",
+    "pose": "jaw open 14°, brows up",
+    "view": "mouth close-up",
+    "psnr": 27.67129879797811,
+    "ssim": 0.8316537441535914,
+    "coverage": 0.9947375483640105
+   }
+  ],
+  "timing": [
+   {
+    "variant": "texture 1024² (reference)",
+    "frameMs": 64.60000000009313,
+    "cpuMs": 0
+   },
+   {
+    "variant": "texture 256²",
+    "frameMs": 51.09999999962747,
+    "cpuMs": 0
+   },
+   {
+    "variant": "texture 128²",
+    "frameMs": 51.5,
+    "cpuMs": 0
+   },
+   {
+    "variant": "texture 64²",
+    "frameMs": 47.799999999813735,
+    "cpuMs": 0
+   },
+   {
+    "variant": "vertex colours",
+    "frameMs": 36.10000000009313,
+    "cpuMs": 0
+   },
+   {
+    "variant": "adaptive splats 1024, live (sort-free)",
+    "frameMs": 60.39999999990687,
+    "cpuMs": 0.10000000009313226
+   },
+   {
+    "variant": "adaptive splats 4096, live (sort-free)",
+    "frameMs": 65.59999999962747,
+    "cpuMs": 0.39999999990686774
+   },
+   {
+    "variant": "adaptive splats 16384, live (sort-free)",
+    "frameMs": 92,
+    "cpuMs": 1.7000000001862645
+   },
+   {
+    "variant": "adaptive splats 4096, baked to 1024² texture",
+    "frameMs": 58.60000000009313,
+    "cpuMs": 0
+   },
+   {
+    "variant": "uniform splats 3597, baked to 1024² texture",
+    "frameMs": 64.79999999981374,
+    "cpuMs": 0
+   },
+   {
+    "variant": "dense sorted splats (3DGS-style, 1 per vertex)",
+    "frameMs": 232.09999999962747,
+    "cpuMs": 2.6000000000931323
+   },
+   {
+    "variant": "tangent rectangles 4096 (adaptive cells x1.25, no mesh)",
+    "frameMs": 43.3000000002794,
+    "cpuMs": 0.39999999990686774
+   }
+  ],
+  "render": {
+   "vertices": 11047,
+   "triangles": 21888
+  }
+ }
+}

@@ -5,3 +5,4 @@ scratch
 public/mediapipe
 public/models/*.task
 public/basis
+bench/results/skin-look-shots/
