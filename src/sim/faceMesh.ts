@@ -21,6 +21,8 @@ export interface FaceMeshOptions {
   layers: number;
   /** Lip region semi-axes (m) in which the deep surface is NOT bone-attached. */
   lipFreeRadii: [number, number];
+  /** with a skull: end the lip tissue TEETH_CLEARANCE in front of the teeth and alveolar bone (decision log 24) */
+  fitToTeeth?: boolean;
   /** Midpoint subdivisions of the surface before extrusion (each = 4x triangles); original ids are kept. */
   subdivide?: number;
   /** Close the face into a full head (cranium cap generated behind the face mask). */
@@ -247,7 +249,27 @@ export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_F
       void C;
     }
   }
-  const thicknessAt = (v: number) => {
+  // distance from a face vertex along -normal to the first tooth or bone triangle near the
+  // mouth (undefined: none within the tissue thickness)
+  let toothDepth: ((v: number) => number | undefined) | undefined;
+  if (opts.skull && opts.fitToTeeth !== false) {
+    const tris: number[] = [];
+    const [, my, mz] = mouthCenter;
+    for (const p of opts.skull.parts) {
+      const X = p.positions, I = p.indices;
+      for (let t = 0; t < I.length; t += 3) {
+        const a = I[t] * 3;
+        if (Math.abs(X[a]) > 0.05 || X[a + 1] < my - 0.05 || X[a + 1] > my + 0.035 || X[a + 2] < mz - 0.045) continue;
+        for (let q = 0; q < 3; q++) for (let c = 0; c < 3; c++) tris.push(X[I[t + q] * 3 + c]);
+      }
+    }
+    toothDepth = (v: number) => {
+      const [x, y, z] = at(v);
+      if (v >= nFace || Math.abs(x) > 0.045 || Math.abs(y - my) > 0.04) return undefined;
+      return rayHit(tris, x, y, z, -N[v * 3], -N[v * 3 + 1], -N[v * 3 + 2], opts.thickness + TEETH_CLEARANCE);
+    };
+  }
+  const thicknessAt = (v: number, fit = true) => {
     if (opts.head && v >= nFace) return opts.thickness + (opts.head.scalpThickness - opts.thickness) * capRing[v];
     const [x, y, z] = at(v);
     const ny = at(168)[1], nz = at(1)[2]; // nasion height, nose-tip depth
@@ -256,16 +278,47 @@ export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_F
     // taper toward the inner lip rim, where the canonical surface folds tightly
     let d = Infinity;
     for (const r of lipRim) d = Math.min(d, Math.hypot(x - P[r * 3], y - P[r * 3 + 1], z - P[r * 3 + 2]));
-    return opts.thickness * Math.min(1, 0.5 + d / 0.02);
+    const t = opts.thickness * Math.min(1, 0.5 + d / 0.02);
+    // stop the tissue in front of the teeth and alveolar bone (decision log 24): the
+    // canonical face is not shaped around these teeth, and 99 nodes of a uniform 12 mm
+    // extrusion lay inside them at rest, where contact cannot act (it would hold them inside)
+    const hit = fit ? toothDepth?.(v) : undefined;
+    return hit === undefined ? t : Math.max(MIN_LIP_THICKNESS, Math.min(t, hit - TEETH_CLEARANCE));
   };
 
   // --- nodes: layer k (0 = skin) offset inward along -normal
   const L = opts.layers;
   const nNodes = nSurf * (L + 1);
   const rest = new Float64Array(nNodes * 3);
+  const thick = new Float64Array(nSurf);
+  for (let v = 0; v < nSurf; v++) thick[v] = thicknessAt(v);
+  if (toothDepth) {
+    // the teeth clamp is a step in thickness from one vertex to the next, which shows up as
+    // folds on the skin; spread the clamp's DEFICIT (raw - clamped) by max-averaging, so it
+    // falls off over a few rings (never less than the clamp, so the tissue still stays in
+    // front of the teeth) without touching thin regions that are not near the teeth
+    const raw = new Float64Array(nSurf);
+    for (let v = 0; v < nSurf; v++) raw[v] = thicknessAt(v, false);
+    const nb: number[][] = Array.from({ length: nSurf }, () => []);
+    for (let f = 0; f < skin.length; f += 3)
+      for (let q = 0; q < 3; q++) nb[skin[f + q]].push(skin[f + (q + 1) % 3], skin[f + (q + 2) % 3]);
+    let def = raw.map((r, v) => r - thick[v]);
+    for (let it = 0; it < THICKNESS_SMOOTH_ITERS; it++) {
+      const prev = def;
+      def = prev.slice();
+      for (let v = 0; v < nFace; v++) {
+        if (!nb[v].length) continue;
+        let s = 0;
+        for (const w of nb[v]) s += prev[w];
+        def[v] = Math.max(prev[v], 0.5 * prev[v] + (0.5 * s) / nb[v].length);
+      }
+    }
+    for (let v = 0; v < nFace; v++) thick[v] = Math.max(Math.min(raw[v], MIN_LIP_THICKNESS), raw[v] - def[v], 0);
+    for (let v = 0; v < nFace; v++) thick[v] = Math.min(thick[v], thicknessAt(v));
+  }
   for (let k = 0; k <= L; k++)
     for (let v = 0; v < nSurf; v++) {
-      const d = (thicknessAt(v) * k) / L;
+      const d = (thick[v] * k) / L;
       for (let c = 0; c < 3; c++) rest[(k * nSurf + v) * 3 + c] = P[v * 3 + c] - d * N[v * 3 + c];
     }
 
@@ -486,4 +539,33 @@ export function signedVolume(x: ArrayLike<number>, t: ArrayLike<number>): number
   const e2x = x[c] - x[a], e2y = x[c + 1] - x[a + 1], e2z = x[c + 2] - x[a + 2];
   const e3x = x[d] - x[a], e3y = x[d + 1] - x[a + 1], e3z = x[d + 2] - x[a + 2];
   return (e1x * (e2y * e3z - e2z * e3y) - e1y * (e2x * e3z - e2z * e3x) + e1z * (e2x * e3y - e2y * e3x)) / 6;
+}
+
+/** Tissue kept between the deepest layer and the teeth/bone in front of them (m). */
+export const TEETH_CLEARANCE = 0.0015;
+/** Thinnest lip tissue allowed by that clamp (m). */
+export const MIN_LIP_THICKNESS = 0.004;
+/** min-averaging passes over the teeth-clamped thickness field */
+export const THICKNESS_SMOOTH_ITERS = 6;
+
+/** Distance along the unit ray (o, d) to the nearest triangle of `tris` (flat xyz x 3), or undefined beyond maxT. */
+function rayHit(tris: number[], ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number): number | undefined {
+  let best = maxT;
+  for (let t = 0; t < tris.length; t += 9) {
+    const ax = tris[t], ay = tris[t + 1], az = tris[t + 2];
+    const e1x = tris[t + 3] - ax, e1y = tris[t + 4] - ay, e1z = tris[t + 5] - az;
+    const e2x = tris[t + 6] - ax, e2y = tris[t + 7] - ay, e2z = tris[t + 8] - az;
+    const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
+    const det = e1x * px + e1y * py + e1z * pz;
+    if (Math.abs(det) < 1e-18) continue;
+    const sx = ox - ax, sy = oy - ay, sz = oz - az;
+    const u = (sx * px + sy * py + sz * pz) / det;
+    if (u < 0 || u > 1) continue;
+    const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+    const w = (dx * qx + dy * qy + dz * qz) / det;
+    if (w < 0 || u + w > 1) continue;
+    const d = (e2x * qx + e2y * qy + e2z * qz) / det;
+    if (d > 0 && d < best) best = d;
+  }
+  return best < maxT ? best : undefined;
 }

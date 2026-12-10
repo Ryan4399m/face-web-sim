@@ -1412,6 +1412,146 @@ grows, which makes every constraint rigid.
   still unverified (no patent number checked). It did not affect this decision.
   The decision rests on the numbers above.
 
+## 24. Smoother skin and muscles, lips kept off the teeth (Dec 10)
+
+John: "the muscle and skin movement is still really weird. they clip through the
+teeth and have sharp points at each landmark ... it looks like tinfoil crinkling
+instead of human skin moving". His screenshot was the X-ray view: jagged muscle
+patches, and the teeth showing through the lip muscle.
+
+### 24.1 Measurement (bench/crinkle.ts)
+
+The test runs every one of the 25 lab poses (section 15) the way the app plays
+them:
+
+- fitted muscle targets
+- 0.33 s minimum-jerk ramp from neutral, then a 0.67 s hold, at 60 Hz
+- 6 L-BFGS iterations per frame
+- full head, rigid scalp, BodyParts3D skull and teeth, collisions on
+- every generic muscle
+
+It reports these metrics, all **measured**:
+
+- **Landmark spike:** |u_i − mean of u over i's surface neighbours| at each
+  landmark node, in mm. It is computed on the muscle layer, where the landmark
+  pulls (section 19), and on the skin vertex above that node. A point pull makes a
+  tent, which gives a large spike.
+- **Crease (simulation skin):** change of the dihedral angle at every interior
+  skin edge within 45 mm of the mouth or eyes, compared with rest. Reported as
+  p99, max, and the number of edges over 20°.
+- **Crease (drawn skin):** the same measure on the render skin, which is what the
+  viewer sees (12,391 vertices, two subdivisions; edges over 10°).
+- **Clip:** simulation tissue nodes, and render vertices of the skin and muscles,
+  that are inside a tooth at the pose but were not inside at rest.
+  - The inside test is ray parity against the closed BodyParts3D teeth, with a
+    majority vote over 3 skewed rays. A single axis ray grazes the quantised
+    vertices and miscounts.
+  - The lower teeth are tested in the jaw frame.
+- **Rest inside:** nodes and render vertices that are already inside a tooth at
+  rest.
+
+### 24.2 Causes found
+
+1. **Point-like landmark pull.**
+   - The geodesic spread had σ = 4 mm with a 2.5σ cutoff.
+   - The MediaPipe face's edges near the lips are 4–8 mm long.
+   - So each landmark pulled about one node, which gives a tent on the muscle
+     sheet (spike up to 6.9 mm, in AU 6+12+25ii).
+2. **Lip tissue overlapping the teeth from the start.**
+   - The tissue is a uniform 12 mm extrusion of the canonical face, which is not
+     shaped around the BodyParts3D teeth.
+   - 107 tissue nodes (587 render vertices) were inside the teeth at rest.
+   - Contact excludes such nodes (section 18), because pushing them would hold
+     them inside. So they, and the muscle surfaces through them, show through the
+     teeth in X-ray.
+3. **Piecewise-linear drawing.**
+   - The render meshes follow the coarse tets with barycentric weights
+     (section 11), so every tet face they cross becomes a kink when the tets
+     deform.
+   - Muscle render surfaces are boundaries of tet sets, smoothed only 12 Taubin
+     passes at rest, so their outlines kept the tet staircase.
+
+### 24.3 Changes
+
+- **Landmark spread σ 4 → 8 mm** (`FaceSim` default, and the app slider default).
+  The pull now reaches 2–3 rings of the same muscle.
+- **Lips fitted in front of the teeth** (`FaceMeshOptions.fitToTeeth`, default on
+  when a skull is given).
+  - For face vertices near the mouth, a ray is cast along −normal against the
+    skull, jaw and teeth triangles near the mouth.
+  - The thickness there is limited to (hit distance − 1.5 mm), and never goes
+    below 4 mm.
+  - The deficit is spread by 6 passes of max-averaging over the skin graph, so
+    the thickness falls off smoothly instead of stepping. Only the deficit is
+    spread, so the thin nose and lip-rim taper are unchanged.
+  - Test: only thinner, only near the mouth.
+- **Displacement smoothing of the drawn surfaces** (`smoothDisplacement`,
+  `RenderMesh.smooth`).
+  - After the embedding, the displacement u = x − X of the render vertices is
+    low-pass filtered with 8 Taubin λ|μ pairs (0.5 / −0.53, Taubin 1995).
+  - λ|μ is used because it does not shrink u the way plain Laplacian passes do.
+  - X is untouched, so the rest shape keeps its detail.
+  - A rigid translation is kept exactly (test).
+- **Muscle outlines:** 40 Taubin passes at rest instead of 12 (`MUSCLE_REST_SMOOTH`).
+- **Pose tables re-fitted** (`tools/fit-muscle-targets.ts`, 3 outer iterations,
+  38 poses, 17 min).
+  - This was needed because the fitted targets depend on the spread and the mesh.
+  - Mean skin error 0.87 → 0.77 mm; mean max error 3.55 → 3.36 mm; skin follow
+    0.57 → 0.63.
+
+### 24.4 Results (25 lab poses; raw rows in bench/results/crinkle-*.json)
+
+| | before (σ 4, uniform 12 mm, no smoothing) | σ 8 + refit, no teeth fit | **after (σ 8 + teeth fit + refit + smoothing)** |
+|---|---|---|---|
+| landmark spike, muscle, mean of per-pose max (mm) | 2.88 | 1.76 | **1.72** |
+| landmark spike, skin (mm) | 1.17 | 0.92 | 1.11 |
+| sim skin creases > 20° (sum over poses) | 304 | 224 | 289 |
+| sim skin crease, mean of per-pose max (°) | 41.5 | 30.7 | 36.5 |
+| drawn skin creases > 10° | 3,798 | 2,386 | **2,853** |
+| drawn skin crease p99 / max, means (°) | 9.2 / 74.9 | 6.5 / 42.6 | **7.3 / 44.4** |
+| nodes inside teeth at rest | 107 | 107 | **66** |
+| render vertices inside teeth at rest | 587 | 587 | **291** |
+| new clip at pose: nodes / render vertices | 18 / 686 | 19 / 710 | **0 / 154** |
+
+Files: crinkle-before, crinkle-spread8-nofit, crinkle-after.
+
+Further measured variants of "after":
+
+- **Collisions off:** sim creases 331, clip 73 / 552. So lip-teeth contact is not
+  what creases the lips. It reduces creases.
+- **Contact margin 1.5 mm instead of 0.5 mm:** creases 281, clip 0 / 100. This is
+  slightly better on both, but the tables were fitted at 0.5 mm, so the margin is
+  not changed yet.
+- **4 smoothing pairs instead of 8:** drawn creases > 10° 3,010 instead of 2,853.
+- **16 pairs** (measured before the refit): 2,905 instead of 2,959 at 8 pairs,
+  so 8 is enough.
+
+### 24.5 Trade-off and what remains
+
+- **Thinner lips crease more.** Fitting the lips in front of the teeth thins
+  them to 4–12 mm.
+  - Thin tissue bends more easily, so the simulation skin creases more than the
+    σ 8 run without the fit (289 vs 224 edges over 20°).
+  - It is still fewer than before (304), and the fit removes nearly all new
+    clipping (686 → 154 render vertices, 18 → 0 nodes).
+  - We chose clipping removal, since John named both problems.
+  - `fitToTeeth: false` restores the uniform extrusion.
+- **Remaining overlap at rest:** 66 nodes.
+  - 34 of them are on the deepest, bone-attached layer, where the alveolar bone
+    meets the teeth.
+  - 5 are lip skin points where the canonical face itself is behind the
+    incisors.
+  - Removing these needs a face mesh built around the teeth, as in the lab rig.
+- **Remaining creases** concentrate at the lip corners in wide-mouth poses
+  (AU 6+12+25ii, AA, AU 12+25).
+  - This is where the MediaPipe mesh has its thinnest triangles (section 7).
+  - A finer or remeshed lip region, or the lab rig, would address it.
+- **Cost of the smoothing:** 6.0 ms per new simulation frame on the main thread
+  (Node, this container; skin 3.6 ms), against 0.25 ms for the embedding alone.
+  - It runs only when the worker sends a new state, and only for visible meshes.
+    Muscles are visible only in X-ray.
+  - If it shows on slower machines, the next step is to move it into the worker.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
