@@ -1,6 +1,7 @@
 // High-level face simulator: tet mesh + bone/landmark attachments + time stepping.
 // Coordinates: metres, +y up, +z out of the face (MediaPipe canonical frame).
 
+import { bendingPairs, buildBending, type Bending } from './bending';
 import { buildContact, contactPreconditioner, DEFAULT_CONTACT, type Contact, type ContactOptions } from './contact';
 import { BONE_FREE, BONE_JAW, buildFaceMesh, DEFAULT_FACE_OPTIONS, type FaceMesh, type FaceMeshOptions } from './faceMesh';
 import { buildTetModel, DEFAULT_MATERIAL, snhParams, type Attachments, type Material, type StepState, type TetModel } from './model';
@@ -54,7 +55,19 @@ export interface FaceSimOptions {
    * collision.k (0 = none), by a low-rank (Woodbury) update of the cached factor
    */
   contactH0: number;
+  /**
+   * Landmark targets (decision log 25): 'blend' = one smooth displacement field over each
+   * control region, the landmark offsets blended with weights that sum to 1 (linear-blend-
+   * skinning style, as in the lab rig); 'gaussian' = each landmark's own Gaussian patch
+   * (offset x weight), which leaves a bump at every landmark.
+   */
+  landmarkBlend: 'blend' | 'gaussian';
+  /** skin bending stiffness kb (J) of the hinge energy in bending.ts; 0 = none */
+  skinBending: number;
 }
+
+/** default skin bending stiffness kb (J), tuned on the lab poses (decision log 25) */
+export const SKIN_BENDING = 1e-3;
 
 /** pseudo time step of the quasi-static proximal continuation with contact (s) */
 const PROX_H = 1 / 30;
@@ -79,6 +92,8 @@ export const DEFAULT_SIM_OPTIONS: FaceSimOptions = {
   gradTol: 1e-5,
   collision: DEFAULT_CONTACT,
   contactH0: 1,
+  landmarkBlend: 'blend',
+  skinBending: SKIN_BENDING,
 };
 
 export interface Pose {
@@ -150,8 +165,15 @@ export class FaceSim {
     if (this.opts.collision && typeof source === 'string') {
       this.contact = buildContact(this.mesh, this.opts.mesh.skull, this.opts.collision);
     }
+    if (this.opts.skinBending > 0) {
+      this.bend = buildBending(this.mesh.skinTris, this.mesh.rest, this.opts.skinBending, (i) => this.mesh.bone[i] !== BONE_FREE);
+      this.cache = this.newCache();
+    }
     this.setPose(NEUTRAL);
   }
+
+  /** skin bending hinges (undefined when skinBending is 0) */
+  bend?: Bending;
 
   /** lip collision state (undefined when disabled) */
   contact?: Contact;
@@ -201,7 +223,12 @@ export class FaceSim {
     this.opts.skinMaterial = skin;
     this.model = this.makeModel();
     this.markActiveTets();
-    this.cache = new SolverCache(this.model);
+    this.cache = this.newCache();
+  }
+
+  /** solver factor cache; the skin bending stiffness at rest goes into its initial Hessian */
+  private newCache(): SolverCache {
+    return new SolverCache(this.model, this.bend ? bendingPairs(this.bend, this.mesh.rest) : undefined);
   }
 
   /** With hard bones, skip tets whose four nodes are all on the bone (exact; see TetModel.active). */
@@ -379,16 +406,29 @@ export class FaceSim {
         for (const b of this.boneNodes) this.fixed[b] = 1;
       }
     }
+    // Landmark targets are offsets from a kinematic carrier: lower-face nodes (below the
+    // mouth line) ride on the jaw, the rest on the skull.
+    let field: Map<number, number[]> | undefined;
+    if (this.opts.landmarkBlend === 'blend') {
+      // one displacement per node: sum_j w_j d_j / sum_j w_j over the landmarks reaching it
+      field = new Map();
+      ids.forEach((id, j) => {
+        const d = p.landmarks[id], slot = this.attSlots[j];
+        slot.nodes.forEach((v, q) => {
+          const a = field!.get(v) ?? field!.set(v, [0, 0, 0, 0]).get(v)!;
+          const w = slot.w[q];
+          a[0] += w * d[0]; a[1] += w * d[1]; a[2] += w * d[2]; a[3] += w;
+        });
+      });
+    }
     ids.forEach((id, j) => {
-      // Landmark targets are offsets from a kinematic carrier: lower-face nodes
-      // (below the mouth line) ride on the jaw, the rest on the skull. Neighbours
-      // get the offset scaled by their influence weight (LBS-like falloff).
       const d = p.landmarks[id];
       const slot = this.attSlots[j];
       slot.nodes.forEach((v, q) => {
         const o = (slot.start + q) * 3;
         this.carrier(v, p.jaw, this.att.target, o);
-        for (let c = 0; c < 3; c++) this.att.target[o + c] += slot.w[q] * d[c];
+        if (field) { const a = field.get(v)!; for (let c = 0; c < 3; c++) this.att.target[o + c] += a[c] / a[3]; }
+        else for (let c = 0; c < 3; c++) this.att.target[o + c] += slot.w[q] * d[c];
       });
     });
     if (this.contact) this.contact.jaw = p.jaw;
@@ -434,7 +474,7 @@ export class FaceSim {
     const pre = c && this.opts.contactH0 ? contactPreconditioner(c, this.x, this.opts.contactH0, band) : undefined;
     return {
       h, xt, gravity: this.opts.gravity, att: this.att, fixed: this.opts.boneMode === 'hard' ? this.fixed : undefined,
-      contact: c, contactPre: pre,
+      contact: c, contactPre: pre, bend: this.bend,
       // long (quasi-static) solves refresh it every 10 iterations
       contactStepFilter: !!c && !Number.isFinite(h),
       contactPreAt: pre && !Number.isFinite(h) ? (x) => contactPreconditioner(c!, x, this.opts.contactH0, band) : undefined,

@@ -1552,6 +1552,118 @@ Further measured variants of "after":
     Muscles are visible only in X-ray.
   - If it shows on slower machines, the next step is to move it into the worker.
 
+## 25. Skin bending stiffness and a blended landmark field (Dec 10)
+
+John's verdict on section 24 was: "i barely see a difference? its still like tin foil, maybe try
+another approach? can you do some research on this before another attempt".
+
+The research and diagnosis are in the project doc "Why the face skin crinkles, and how to fix
+it". Its diagnosis (**measured**) switched one cause off at a time and watched the lumps on the
+inner lower lip. The same lab poses were used throughout.
+
+- **Collisions off:** no change (EH 6.0 → 7.1 mm).
+- **50 solver iterations instead of 6:** no change (6.0 mm).
+- **Landmark springs removed** (muscles only): the lumps dropped to the jaw-only level (2.4 vs
+  2.0 mm).
+
+So the lumps came from the sparse landmark pulls, and the tissue had nothing that resists folding
+at element edges.
+
+The lab paper (Beneath the Skin, Sec. 3 and 5) differs from our app in two ways:
+
+- **Landmark weights:** it binds each landmark to a neighbourhood with volumetric weights blended
+  by linear blend skinning.
+- **Skin bending force:** its skin solve has an explicit bending force (f_bend, "preventing local
+  buckling").
+
+John chose to do both.
+
+### 25.1 Changes
+
+- **Skin bending energy** (`src/sim/bending.ts`).
+  - Discrete-shell hinge energy (Grinspun et al. 2003) on every interior skin edge:
+    E_b = Σ kb · 3|e|² / (A1 + A2) · (θ − θ0)², where θ is the signed dihedral angle and θ0 its
+    rest value. The angle gradient follows Bridson, Marino & Fedkiw 2003.
+  - The energy is rotation invariant, so the jaw swings the chin freely.
+  - 1,270 hinges; edges whose four nodes are all bone-fixed are skipped.
+  - Newton uses the Gauss-Newton Hessian 2k ∇θ∇θᵀ, which is positive semidefinite.
+  - The bending stiffness at rest is also added to the L-BFGS initial Hessian, as node-pair
+    weights −2k cᵢcⱼ.
+    - c is the normal component of ∇θ at rest and sums to 0.
+    - (c cᵀ) ⊗ I is an upper bound of the normal-only term.
+  - Without that preconditioner term, the solve did not settle in 6 iterations: |grad|∞ 2.4 N at
+    kb = 1e-3 vs 0.04 N without bending.
+- **Blended landmark field** (`FaceSimOptions.landmarkBlend`, default `'blend'`).
+  - Before: each landmark gave its own Gaussian patch, with target = carrier + w·d.
+  - Now each attached node gets one displacement, Σⱼ wⱼdⱼ / Σⱼ wⱼ, over the landmarks that reach
+    it. These are partition-of-unity weights, as in linear blend skinning.
+  - The same Gaussian w (σ 8 mm, same muscle only) sets the stiffness, so the total stiffness per
+    landmark is unchanged.
+  - Test: when all landmarks move together, every attached node moves by that offset.
+  - `'gaussian'` gives the old behaviour.
+- **Pose tables re-fitted** for the new settings (38 poses, 3 outer iterations, 21 min).
+- **Lip lines added to bench/crinkle.ts.** The metric is the second difference of position along
+  the inner and outer, upper and lower lip lines (11 points each), minus its rest value, in mm.
+  - Environment variables: `BLEND`, `BEND` (kb), and `JAWONLY=1` (jaw only, no landmarks or
+    muscles; the floor).
+
+### 25.2 Choice of kb (25 lab poses; blended field with the section 24 tables)
+
+| kb (J) | lip lines, mean of per-pose max (mm) | sim skin creases > 20° | drawn skin creases > 10° | settles in 6 iterations |
+|---|---|---|---|---|
+| 0 | 3.06 | 279 | 2,854 | yes |
+| 1e-4 | 2.53 | 103 | 2,033 | yes |
+| 3e-4 | 2.42 | 63 | 1,760 | yes |
+| **1e-3** | **2.19** | **45** | **1,776** | yes (|grad|∞ 0.03 N, AU 12+25) |
+| 3e-3 | – | – | – | no (|grad|∞ 1.9 N) |
+| 1e-2 | – | – | – | no (8.5 N) |
+
+- **kb = 1e-3 is the stiffest value that still settles within a frame.**
+- **Physical skin is lower.** Its bending stiffness D = E t³ / 12(1 − ν²) is about 3e-5 to 3e-4
+  J for a dermis of 0.1–1 MPa and 1.5 mm (**not verified**; textbook-range values).
+  - kb = 1e-3 is therefore about 3–30× above that.
+  - It partly stands in for the bending that linear tets about 5 mm across cannot represent.
+  - Treat it as a numerical regulariser, to be calibrated against the lab Ziva model.
+
+### 25.3 Results (25 lab poses, tables re-fitted per variant)
+
+| | section 24 (app before) | jaw only (floor) | bending, per-landmark patches | **bending + blended field (app now)** |
+|---|---|---|---|---|
+| lip lines, mean of per-pose max (mm) | 3.12 | 1.15 | 2.34 | **2.26** |
+| landmark spike, muscle (mm) | 1.72 | – | 1.71 | **1.53** |
+| sim skin creases > 20° | 289 | 42 | 46 | **47** |
+| sim skin crease, mean max (°) | 36.5 | 13.9 | 18.5 | **19.1** |
+| drawn skin creases > 10° | 2,853 | 731 | 1,805 | **1,857** |
+| drawn skin crease, mean max (°) | 44.4 | 21.2 | 40.7 | **40.2** |
+| new teeth clipping, render vertices | 154 | 210 | 233 | 288 |
+| pose fit, mean skin error (mm) | 0.77 | – | 0.85 | **0.82** |
+
+Files: bench/results/lip-base, lip-jaw, lip-gauss-bend-fit, lip-blend-bend-fit, and the kb sweep
+lip-blend-bend1e-4 / 3e-4 / 1e-3.
+
+### 25.4 Reading
+
+- **Bending does almost all of the work.**
+  - Sharp creases drop 289 → 47, which is at the jaw-only floor of 42.
+  - Visible creases drop 35%, and lip lumps 28%.
+- **The blended field adds little once the tables are re-fitted.** It lowers the landmark spike by
+  11% and lip lumps by 3%, but adds teeth clipping (233 → 288 render vertices, of about 19k, over
+  25 poses).
+  - Before the re-fit it had no effect (3.06 vs 3.12 mm).
+  - It is kept as the default because it matches the lab rig's binding.
+- **Lip lumps remain at about 2× the jaw-only floor.** The remaining step is the mesh itself: lips
+  11 points across and three layers deep. Section 24.5 lists the options for that.
+- **Cost.**
+  - Frame time on AU 12+25 goes from 21 to 31 ms (Node, this container). The L-BFGS factor's
+    envelope grows with the hinge pairs.
+  - The held-pose residual is 0.36 N vs 0.006 N.
+  - The quasi-static Newton pucker takes 58 s instead of 13 s (148 vs 131 iterations).
+- **Visible change.** Side-by-side screenshots (EH, AU 12+25, AA) show smoother cheeks and
+  nose-to-cheek folds and slightly rounder lip corners.
+  - The lip edge in open-mouth poses still has corners at the coarse mesh vertices.
+  - Since John's first impression of section 24 was "barely a difference", this needs his eye
+    before more tuning.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -1583,3 +1695,6 @@ Further measured variants of "after":
 - Nelson, Ash. Wheeler's Dental Anatomy, Physiology and Occlusion, 9th ed. Saunders, 2010 (crown lengths, Ch. 6-11).
 - Macklin, Mueller. A Constraint-based Formulation of Stable Neo-Hookean Materials. MIG 2021.
 - Macklin, Storey, Lu, Terdiman, Chentanez, Jeschke, Mueller. Small Steps in Physics Simulation. SCA 2019.
+- Grinspun, Hirani, Desbrun, Schröder. Discrete Shells. SCA 2003.
+- Bridson, Marino, Fedkiw. Simulation of Clothing with Folds and Wrinkles. SCA 2003.
+- Bergou, Wardetzky, Harmon, Zorin, Grinspun. A Quadratic Bending Model for Inextensible Surfaces. SGP 2006.
