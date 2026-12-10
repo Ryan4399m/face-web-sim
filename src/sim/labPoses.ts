@@ -2,17 +2,17 @@
 // Table 2 = transition matrix between action units (AUs) and phonemes).
 //
 // Poses are built from landmark offsets (brows, eyelids, cheeks, lips) and the jaw,
-// i.e. the same controls the lab moves to set a target pose. The magnitudes are
-// ASSUMPTIONS (visual estimates following the FACS descriptions), to be calibrated
-// against the lab's recordings; the transition rules are copied from Table 2.
+// i.e. the same controls the lab moves to set a target pose. Since section 26 the
+// landmark motion comes from blends of Face Cap ARKit shapes; the blend weights are
+// ASSUMPTIONS to be calibrated against the lab's recordings; the transition rules
+// are copied from Table 2.
 
 import type { Pose } from './faceSim';
 import { muscleTargets } from './muscleTargets';
+import { arkitPose, type Weights } from './arkit';
 import { visemeSkinPose, LIP_LANDMARKS, type Viseme } from './visemes';
 
 type V3 = [number, number, number];
-/** displacement in mm per landmark id; x is mirrored by side automatically */
-type Offsets = Record<number, V3>;
 
 export const BROW_INNER = { R: 107, L: 336 };
 export const BROW_MID = { R: 105, L: 334 };
@@ -31,39 +31,26 @@ export const LAB_LANDMARKS = [
   ...[BROW_INNER, BROW_MID, BROW_OUTER, LID_UPPER, LID_LOWER, CHEEK].flatMap((p) => [p.R, p.L]),
 ];
 
-/** Offsets for one side; dx > 0 means away from the midline (lateral). */
-function side(s: 'R' | 'L', o: Record<string, V3>, map: Record<string, { R: number; L: number }>): Offsets {
-  const out: Offsets = {};
-  for (const [k, v] of Object.entries(o)) out[map[k][s]] = [v[0], v[1], v[2]];
-  return out;
-}
-const PARTS = { browInner: BROW_INNER, browMid: BROW_MID, browOuter: BROW_OUTER, lidUpper: LID_UPPER, lidLower: LID_LOWER, cheek: CHEEK, corner: CORNER };
-const both = (o: Record<string, V3>) => ({ ...side('R', o, PARTS), ...side('L', o, PARTS) });
 
-interface AU {
-  jaw: number; // degrees
-  lm: Offsets; // mm, x lateral-positive
-  /** lips parted (mm, + opens), applied to the inner/outer lip midline landmarks */
-  part?: number;
-  /** lip funnel (AU22): corners in, lips forward (mm) */
-  funnel?: number;
-}
-
-/** Single action units (FACS names; magnitudes are assumptions). */
-const AUS: Record<string, AU> = {
-  AU6: { jaw: 0, lm: both({ cheek: [0, 4, 1], lidLower: [0, 1.5, 0], corner: [0.5, 1, 0] }) }, // cheek raiser
-  AU12: { jaw: 1, lm: both({ corner: [6, 6, -3] }) }, // lip corner puller (smile)
-  AU12L: { jaw: 1, lm: side('L', { corner: [6, 6, -3] }, PARTS) }, // left smile
-  AU22: { jaw: 2, lm: {}, funnel: 6 }, // lip funneler ("WUU", pucker)
-  AU7: { jaw: 0, lm: both({ lidLower: [0, 2.5, 0], lidUpper: [0, -1, 0] }) }, // lid tightener
-  AU25: { jaw: 4, lm: {}, part: 3 }, // lips part
-  AU4: { jaw: 0, lm: both({ browInner: [-2, -3, 0], browMid: [-1, -2, 0] }) }, // brow lowerer
-  AU1: { jaw: 0, lm: both({ browInner: [0, 5, 0], browMid: [0, 2, 0] }) }, // inner brow raiser
-  AU2: { jaw: 0, lm: both({ browOuter: [0, 5, 0], browMid: [0, 2.5, 0] }) }, // outer brow raiser
-  AU2L: { jaw: 0, lm: side('L', { browOuter: [0, 5, 0], browMid: [0, 2.5, 0] }, PARTS) },
-  AU2R: { jaw: 0, lm: side('R', { browOuter: [0, 5, 0], browMid: [0, 2.5, 0] }, PARTS) },
-  AU25ii: { jaw: 7, lm: {}, part: 6 }, // lips part, stronger ("ii" intensity)
-  AU12max: { jaw: 1, lm: both({ corner: [8, 8, -4] }) },
+/**
+ * Single action units as blends of Face Cap ARKit shapes (section 26). The shapes
+ * give each landmark's direction of motion (artist-made, not my estimate); the
+ * weights, i.e. how strong each lab pose is, are ASSUMPTIONS to calibrate.
+ */
+const AUS: Record<string, Weights> = {
+  AU6: { cheekSquint_L: 1, cheekSquint_R: 1, eyeSquint_L: 0.3, eyeSquint_R: 0.3 }, // cheek raiser
+  AU12: { mouthSmile_L: 0.7, mouthSmile_R: 0.7 }, // lip corner puller (smile)
+  AU12L: { mouthSmile_L: 0.7 }, // left smile
+  AU22: { mouthFunnel: 0.7 }, // lip funneler ("WUU", pucker)
+  AU7: { eyeSquint_L: 0.8, eyeSquint_R: 0.8 }, // lid tightener
+  AU25: { jawOpen: 0.15, mouthLowerDown_L: 0.3, mouthLowerDown_R: 0.3 }, // lips part
+  AU4: { browDown_L: 0.7, browDown_R: 0.7 }, // brow lowerer
+  AU1: { browInnerUp: 0.5 }, // inner brow raiser
+  AU2: { browOuterUp_L: 0.5, browOuterUp_R: 0.5 }, // outer brow raiser
+  AU2L: { browOuterUp_L: 0.5 },
+  AU2R: { browOuterUp_R: 0.5 },
+  AU25ii: { jawOpen: 0.3, mouthLowerDown_L: 0.4, mouthLowerDown_R: 0.4, mouthUpperUp_L: 0.2, mouthUpperUp_R: 0.2 }, // lips part, stronger
+  AU12max: { mouthSmile_L: 1, mouthSmile_R: 1 },
 };
 
 export interface LabPose {
@@ -184,25 +171,7 @@ export function labSkinPose(p: LabPose, table: Viseme[], sideOf: (id: number) =>
     for (const [id, d] of Object.entries(vp.landmarks)) lm[Number(id)] = [...d] as V3;
     return { jaw: vp.jaw, landmarks: lm, muscles: {} };
   }
-  let jaw = 0, part = 0, funnel = 0;
-  for (const name of p.aus ?? []) {
-    const au = AUS[name];
-    jaw += au.jaw;
-    part += au.part ?? 0;
-    funnel += au.funnel ?? 0;
-    for (const [id, d] of Object.entries(au.lm)) {
-      const s = sideOf(Number(id));
-      const t = lm[Number(id)];
-      t[0] += s * d[0] * 1e-3; t[1] += d[1] * 1e-3; t[2] += d[2] * 1e-3;
-    }
-  }
-  if (part || funnel) {
-    // reuse the viseme parametrisation for the lips: parting = negative closing
-    const vp = visemeSkinPose({ name: '', jaw: 0, spread: -funnel, protrude: funnel, close: -part, tuck: 0, kind: 'v' }, sideOf);
-    for (const [id, d] of Object.entries(vp.landmarks)) {
-      const t = lm[Number(id)];
-      t[0] += d[0]; t[1] += d[1]; t[2] += d[2];
-    }
-  }
-  return { jaw: (jaw * Math.PI) / 180, landmarks: lm, muscles: {} };
+  const w: Weights = {};
+  for (const name of p.aus ?? []) for (const [k, v] of Object.entries(AUS[name])) w[k] = (w[k] ?? 0) + v;
+  return arkitPose(w, LAB_LANDMARKS);
 }

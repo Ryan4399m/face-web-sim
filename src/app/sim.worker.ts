@@ -2,6 +2,7 @@
 // Runs the FEM solver off the main thread. Advances one frame per tick at the
 // simulation rate and posts skin positions + solver stats back.
 
+import { lipTets, tetEdges } from '../sim/lipRegion';
 import { FaceSim, lerpPose, minJerk, NEUTRAL, type FaceSimOptions, type Pose } from '../sim/faceSim';
 import type { Material } from '../sim/model';
 import { exportRig, loadRig, type RigFile } from '../sim/rig';
@@ -39,7 +40,7 @@ export interface FrameStats {
 }
 
 export type FromWorker =
-  | { type: 'ready'; rest: Float32Array; tris: Uint32Array; nSurf: number; nNodes: number; nTets: number; jawPivot: number[]; mouthCenter: number[]; controls: NamedLandmark[]; landmarkNode: Int32Array; muscles: string[]; source: 'generic' | 'rig'; muscleTris: Uint32Array[]; boneTris: Uint32Array; render: { skin: RenderMesh; muscles: RenderMesh[] }; renderBuildMs: number }
+  | { type: 'ready'; rest: Float32Array; tris: Uint32Array; nSurf: number; nNodes: number; nTets: number; jawPivot: number[]; mouthCenter: number[]; controls: NamedLandmark[]; landmarkNode: Int32Array; muscles: string[]; source: 'generic' | 'rig'; muscleTris: Uint32Array[]; boneTris: Uint32Array; lipEdges: Uint32Array; render: { skin: RenderMesh; muscles: RenderMesh[] }; renderBuildMs: number }
   | { type: 'rig'; json: string }
   | { type: 'frame'; x: Float32Array; act: Float32Array; stats: FrameStats }
   | { type: 'error'; message: string };
@@ -135,6 +136,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
           rest: Float32Array.from(sim.mesh.rest),
           muscleTris: layers.muscles,
           boneTris: layers.bone,
+          lipEdges: (() => { const l = lipTets(sim.mesh); return tetEdges(sim.mesh.tets, [...l.upper, ...l.lower]); })(),
           render,
           renderBuildMs,
           tris: sim.mesh.skinTris,

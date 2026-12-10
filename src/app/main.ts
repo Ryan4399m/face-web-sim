@@ -1,3 +1,4 @@
+import { lipColourWeight } from '../sim/lipRegion';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { RigFile } from '../sim/rig';
@@ -8,8 +9,8 @@ import { DEFAULT_FACE_OPTIONS, DEFAULT_HEAD } from '../sim/faceMesh';
 import { EYE_A, EYE_B } from '../sim/landmarks';
 import { decodeSkull, type SkullGeometry } from '../sim/skull';
 import { LAB_MUSCLES, muscleNames as defNames } from '../sim/anatomy';
-import { LAB_POSES, labPose, route, transition } from '../sim/labPoses';
-import { DEFAULT_VISEMES, makeTimeline, textToVisemes, timelineKeys, timelineLength, VISEME_PARAMS, visemePose, type TimelineItem, type Viseme } from '../sim/visemes';
+import { LAB_POSES, labPose, labSkinPose, route, transition } from '../sim/labPoses';
+import { DEFAULT_VISEMES, visemeSkinPose, makeTimeline, textToVisemes, timelineKeys, timelineLength, VISEME_PARAMS, visemePose, type TimelineItem, type Viseme } from '../sim/visemes';
 import type { FromWorker, ToWorker } from './sim.worker';
 import { initPhotoPanel } from './photoPanel';
 import { applyGains } from '../sim/muscleTargets';
@@ -125,9 +126,20 @@ const handleMat = new THREE.MeshStandardMaterial({ color: 0xf08a3c, emissive: 0x
 const activeMat = new THREE.MeshStandardMaterial({ color: 0xffd04a, emissive: 0x664400, depthTest: false, transparent: true, opacity: 0.95 });
 const markerGeo = new THREE.SphereGeometry(0.0018, 12, 8);
 const markerMat = new THREE.MeshBasicMaterial({ color: 0x4fc3ff, depthTest: false, transparent: true });
-const skinMat = new THREE.MeshStandardMaterial({ color: 0xe0b49a, vertexColors: false, roughness: 0.7, metalness: 0, side: THREE.FrontSide, flatShading: false });
+const goalMat = new THREE.MeshBasicMaterial({ color: 0x5ee07a, depthTest: false, transparent: true });
+const skinMat = new THREE.MeshStandardMaterial({ color: 0xe0b49a, vertexColors: true, roughness: 0.7, metalness: 0, side: THREE.FrontSide, flatShading: false });
 // inside of the head (seen through the mouth and eye openings): dark, drawn on back faces
 const innerMat = new THREE.MeshBasicMaterial({ color: 0x2a1616, side: THREE.BackSide });
+// vermilion: skin colour multiplier on the red of the lips (section 26)
+const LIP_TINT = [0.9, 0.6, 0.64];
+function lipColours(w: Float32Array): Float32Array {
+  const c = new Float32Array(w.length * 3);
+  for (let v = 0; v < w.length; v++) for (let k = 0; k < 3; k++) c[v * 3 + k] = 1 + w[v] * (LIP_TINT[k] - 1);
+  return c;
+}
+// lip wireframe: edges of the lip tets (all tissue layers), drawn through the skin
+const lipWireMat = new THREE.LineBasicMaterial({ color: 0x35d0ff, transparent: true, opacity: 0.55, depthTest: false });
+let lipWire: THREE.LineSegments | undefined;
 const eyeMat = new THREE.MeshStandardMaterial({ color: 0xeeeae2, roughness: 0.25 });
 const irisMat = new THREE.MeshStandardMaterial({ color: 0x3b2a20, roughness: 0.3 });
 const eyes = new THREE.Group();
@@ -153,8 +165,8 @@ function placeEyes(r: Float32Array) {
 let landmarkNode: Int32Array | undefined;
 const lmNode = (id: number) => landmarkNode?.[id] ?? id;
 
-function carrier(id: number, jaw: number): THREE.Vector3 {
-  const v = lmNode(id);
+function carrier(id: number, jaw: number, onSkin = false): THREE.Vector3 {
+  const v = onSkin ? id : lmNode(id);
   const p = new THREE.Vector3(rest![v * 3], rest![v * 3 + 1], rest![v * 3 + 2]);
   if (p.y >= mouthY - 0.001 || jaw === 0) return p;
   const y = p.y - jawPivot[1], z = p.z - jawPivot[2];
@@ -162,14 +174,22 @@ function carrier(id: number, jaw: number): THREE.Vector3 {
   return new THREE.Vector3(p.x, jawPivot[1] + c * y - s * z, jawPivot[2] + s * y + c * z);
 }
 
+/**
+ * Skin pose of the current preset (viseme or lab pose): where the skin at each landmark
+ * should go. The landmark targets themselves sit on the muscle and are fitted to
+ * overshoot (section 20), so for presets the markers show this skin goal instead.
+ * Cleared as soon as a target is edited by hand.
+ */
+let skinGoal: Pose['landmarks'] | undefined;
 function refreshMarkers() {
   for (const m of markers.values()) scene.remove(m);
   markers.clear();
   if (!rest || !$<HTMLInputElement>('showTargets').checked) return;
-  for (const [id, d] of Object.entries(target.landmarks)) {
-    const m = new THREE.Mesh(markerGeo, markerMat);
+  const goal = skinGoal;
+  for (const [id, d] of Object.entries(goal ?? target.landmarks)) {
+    const m = new THREE.Mesh(markerGeo, goal ? goalMat : markerMat);
     m.renderOrder = 10;
-    m.position.copy(carrier(+id, target.jaw)).add(new THREE.Vector3(...d));
+    m.position.copy(carrier(+id, target.jaw, !!goal)).add(new THREE.Vector3(...d));
     markers.set(+id, m);
     scene.add(m);
   }
@@ -266,7 +286,17 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
       return g;
     };
     const geo = layerGeo(m.tris);
-    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(m.rest.length).fill(1), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(m.source === 'generic' ? lipColours(lipColourWeight(m.rest, m.rest)) : new Float32Array(m.rest.length).fill(1), 3));
+    if (lipWire) { scene.remove(lipWire); lipWire.geometry.dispose(); }
+    {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', posAttr);
+      g.setIndex(new THREE.BufferAttribute(m.lipEdges, 1));
+      lipWire = new THREE.LineSegments(g, lipWireMat);
+      lipWire.renderOrder = 11;
+      lipWire.frustumCulled = false;
+      scene.add(lipWire);
+    }
     skin = new THREE.Mesh(geo, skinMat);
     skin.renderOrder = 2; // draw after inner layers so transparency blends over them
     skin.add(new THREE.Mesh(geo, innerMat));
@@ -292,6 +322,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
       return { mesh, r, pos };
     };
     skinRender = embedded(m.render.skin, skinMat);
+    skinRender.mesh.geometry.setAttribute('color', new THREE.BufferAttribute(m.source === 'generic' ? lipColours(lipColourWeight(m.rest, m.render.skin.rest)) : new Float32Array(m.render.skin.rest.length).fill(1), 3));
     skinRender.mesh.renderOrder = 2;
     skinRender.mesh.add(new THREE.Mesh(skinRender.mesh.geometry, innerMat));
     if (skinBacking) scene.remove(skinBacking);
@@ -408,11 +439,13 @@ renderer.domElement.addEventListener('pointerdown', (ev) => {
   const id = pick(ev);
   if (id === undefined) return;
   if (ev.button === 2) {
+    skinGoal = undefined;
     delete target.landmarks[id];
     $<HTMLSelectElement>('preset').value = '';
     refreshMarkers();
     return;
   }
+  if (skinGoal) { skinGoal = undefined; refreshMarkers(); }
   dragId = id;
   controls.enabled = false;
   const start = markers.get(id)?.position ?? handles.get(id)!.position;
@@ -508,6 +541,7 @@ $<HTMLSelectElement>('preset').onchange = (e) => {
   const v = (e.target as HTMLSelectElement).value;
   if (!v || !rest) return;
   const p = PRESETS[v]();
+  skinGoal = undefined;
   target.jaw = p.jaw;
   target.landmarks = p.landmarks;
   target.muscles = { ...(p.muscles ?? {}) };
@@ -520,6 +554,7 @@ const dur = $<HTMLInputElement>('dur');
 dur.oninput = () => ($('durVal').textContent = `${(+dur.value).toFixed(2)} s`);
 $('go').onclick = () => { lastSent = structuredClone(target); labGroup = undefined; showLab(); send({ type: 'goto', pose: structuredClone(target), duration: +dur.value }); };
 $('clear').onclick = () => {
+  skinGoal = undefined;
   target.landmarks = {};
   target.muscles = {};
   syncMuscleSliders();
@@ -531,6 +566,7 @@ $('reset').onclick = () => {
   lastSent = { jaw: 0, landmarks: {}, muscles: {} };
   labGroup = 'AU0';
   showLab();
+  skinGoal = undefined;
   target.jaw = 0;
   target.landmarks = {};
   target.muscles = {};
@@ -594,6 +630,7 @@ $<HTMLInputElement>('showMuscleMesh').onchange = (e) => setLayer('showMuscleMesh
 $<HTMLInputElement>('showBone').onchange = (e) => setLayer('showBone', (e.target as HTMLInputElement).checked);
 $<HTMLInputElement>('showSkull').onchange = () => applyVisibility();
 $<HTMLInputElement>('showTeeth').onchange = () => applyVisibility();
+$<HTMLInputElement>('lipWire').onchange = () => applyVisibility();
 $('xray').onclick = () => { setOpacity(0.25); setLayer('showMuscleMesh', true); $<HTMLInputElement>('showSkull').checked = true; applyVisibility(); };
 $('skinView').onclick = () => { setOpacity(1); setLayer('showMuscleMesh', false); setLayer('showBone', false); $<HTMLInputElement>('showSkull').checked = false; applyVisibility(); };
 $<HTMLInputElement>('rigFile').onchange = async (e) => {
@@ -694,6 +731,7 @@ function applyVisibility() {
   muscleMeshes.forEach((mm) => (mm.visible = muscles && !smooth));
   muscleRenders.forEach((r) => (r.mesh.visible = muscles && smooth));
   if (boneMesh) boneMesh.visible = $<HTMLInputElement>('showBone').checked;
+  if (lipWire) lipWire.visible = $<HTMLInputElement>('lipWire').checked;
   // the skull belongs to the generic anatomy (a loaded lab rig brings its own bones)
   skullGroup.visible = !isRig;
   const showSkull = $<HTMLInputElement>('showSkull').checked;
@@ -757,6 +795,7 @@ function buildVisemeTable() {
 
 function previewViseme(v: Viseme) {
   const p = visemePose(v, sideOf);
+  skinGoal = visemeSkinPose(v, sideOf).landmarks;
   target.jaw = p.jaw;
   target.landmarks = p.landmarks;
   target.muscles = { ...(p.muscles ?? {}) };
@@ -897,6 +936,7 @@ $('labGo').onclick = () => {
   lastSent = structuredClone(final);
   target.jaw = final.jaw;
   target.landmarks = structuredClone(final.landmarks);
+  skinGoal = labSkinPose(p, visemes, sideOf).landmarks;
   target.muscles = structuredClone(final.muscles ?? {});
   jaw.value = String((final.jaw * 180) / Math.PI);
   setJawLabel();

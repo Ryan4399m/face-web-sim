@@ -17,7 +17,7 @@ export interface Material {
   density: number; // kg/m^3
 }
 
-export const DEFAULT_MATERIAL: Material = { youngs: 15e3, poisson: 0.45, density: 1050 };
+export const DEFAULT_MATERIAL: Material = { youngs: 15e3, poisson: 0.49, density: 1050 }; // nearly incompressible soft tissue (section 26; was 0.45)
 
 /** Stable neo-Hookean parameters consistent with linear elasticity (Smith et al. 2018, Sec. 3.4). */
 export function snhParams(m: Material): { mu: number; lambda: number } {

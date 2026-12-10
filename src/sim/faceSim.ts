@@ -75,7 +75,7 @@ const PROX_H = 1 / 30;
 export const DEFAULT_SIM_OPTIONS: FaceSimOptions = {
   material: DEFAULT_MATERIAL,
   // ASSUMPTION: skin stiffer than subcutaneous tissue; layer is 4 mm (thicker than real skin)
-  skinMaterial: { youngs: 50e3, poisson: 0.45, density: 1100 },
+  skinMaterial: { youngs: 50e3, poisson: 0.49, density: 1100 },
   muscles: LAB_MUSCLES,
   landmarkSpread: 0.008,
   landmarkLayer: 2,
