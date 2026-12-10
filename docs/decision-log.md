@@ -73,7 +73,7 @@ mouth line; lips and peri-oral region free.
 | vbd | Vertex Block Descent: Gauss–Seidel 3×3 Newton per vertex (Chen et al. 2024) | stable NH | recent SOTA, GPU-parallel |
 | pd | Projective Dynamics, ARAP + volume constraints, prefactored global solve (Bouaziz et al. 2014) | its own quadratic-projective energy (not NH) | common fast alternative |
 
-XPBD (Macklin, Müller & Chentanez 2016) was **not** benchmarked: it was used in
+XPBD (Macklin, Müller & Chentanez 2016) was **not** benchmarked here (it is measured in section 23): it was used in
 the previous Ideavibes demo, it does not minimise a material-model strain energy
 (Richard's step 2), and it is reported to be covered by an NVIDIA patent
 (**not verified**: no patent number checked).
@@ -1301,6 +1301,117 @@ per-pose re-tune (20), collisions (18), and the crown-only teeth and tongue of
 (a rendered face as the video): face found, head pose removed, 20 targets set,
 live follow running.
 
+## 23. XPBD compared with the FEM solver (Dec 10)
+
+John asked for a comparison with XPBD (the previous Ideavibes site's proxy
+simulation) and why the app uses neo-Hookean FEM instead. Section 4 had left XPBD
+out without numbers; this section measures it. Code: `src/sim/xpbd.ts` (bench
+only, not in the app), `bench/xpbd.ts`, test `test/xpbd.test.ts`; raw numbers in
+`bench/results/xpbd.md` and `.json`.
+
+### 23.1 What is compared
+
+The material is the same in both. Our stable neo-Hookean energy
+(`snhPsi`: mu/2 (I_C - 3) - mu (J - 1) + lambda/2 (J - 1)^2) is, up to a constant,
+exactly the energy of Macklin & Mueller's (2021) constraint form:
+
+- a deviatoric constraint C_D = ||F|| with compliance 1/(mu V)
+- a hydrostatic constraint C_H = J - (1 + mu/lambda) with compliance 1/(lambda V)
+
+So the comparison isolates the **solver**:
+
+- **FEM (the app):** minimise the backward-Euler incremental potential with
+  L-BFGS (section 6).
+- **XPBD** (Macklin, Mueller & Chentanez 2016): Gauss-Seidel projection of the
+  constraints with compliance, in `substeps` substeps x `iters` sweeps per
+  60 Hz frame. Small steps rather than more iterations is the recommended use
+  (Macklin et al. 2019).
+- Shared between the two: attachments and landmark springs as zero-length
+  constraints with compliance 1/k, and gravity in the prediction.
+
+Implementation notes:
+
+- **Coupled tet constraints.** The two constraints of a tet are solved together
+  (2x2 system, as Macklin & Mueller do). Solved one after the other, the box test
+  drifted by millimetres from rest even without gravity. At rest ||I|| = sqrt 3 is
+  not zero and only the pair balances.
+- **Verification.** On a hanging column, 100 XPBD substeps (10 sweeps each)
+  match 100 Newton backward-Euler steps of the same energy within 0.4 % of the
+  motion (test threshold 1 %). With 1 substep and 100 sweeps the error is 8x
+  the motion. XPBD drops the geometric-stiffness part of the constraint Hessian
+  (Macklin et al. 2016, Sec. 4), so it only agrees with the implicit solution as
+  the step shrinks.
+
+Setup:
+
+- Face mesh: 1,872 nodes, 7,668 tets, collisions off, bones as penalty springs.
+- Node 22 on the same container as section 5, single thread.
+
+### 23.2 Results (measured)
+
+**D, dynamic:** the section 5 S2 transition (jaw 0.2 rad plus lip targets, 0.3 s
+minimum-jerk, 24 frames at 60 Hz; peak skin motion 21.3 mm). Errors are skin RMS
+against two references: a converged backward-Euler solve at 60 Hz (what the app
+solves) and one with 20 substeps per frame (closer to the continuous motion,
+which is what XPBD substeps aim at).
+
+| method | ms/frame | RMS vs BE 60 Hz (mm) | max (mm) | RMS vs BE 1200 Hz (mm) | min J |
+|---|---|---|---|---|---|
+| FEM L-BFGS, 5 it (app setting ~6) | 14.6 | 0.059 | 0.40 | 0.150 | -1.6 |
+| FEM L-BFGS, 10 it | 26.0 | 0.013 | 0.11 | 0.174 | -1.6 |
+| XPBD 1 substep x 5 it | 11.3 | 7.06 | 30.0 | 7.08 | -169 |
+| XPBD 1 x 20 it | 38.9 | 4.30 | 27.3 | 4.31 | -148 |
+| XPBD 1 x 100 it | 193.9 | 1.73 | 20.6 | 1.73 | -81 |
+| XPBD 5 substeps x 1 it | 10.0 | 3.68 | 14.6 | 3.71 | -88 |
+| XPBD 10 x 1 it | 19.7 | 1.64 | 6.5 | 1.68 | -103 |
+| XPBD 20 x 1 it | 39.9 | 0.74 | 4.5 | 0.76 | -56 |
+| XPBD 20 x 5 it | 195.7 | 0.32 | 2.0 | 0.27 | -18 |
+
+(min J = smallest tet volume ratio at the end. The converged references
+themselves have J = -1.6 in a few deep tets near the jaw, so that value is the
+model's, not the solver's.)
+
+**Q, settling:** hold a random target pose (seeds 11, 23, 37 of section 5) and
+step at 60 Hz until the skin is within 0.1 mm RMS of the static equilibrium
+(Newton, h = infinity). XPBD has no static mode: compliance/h^2 goes to 0 as h
+grows, which makes every constraint rigid.
+
+| method | frames to 0.1 mm | compute ms | RMS after 600 frames (10 s) if not reached |
+|---|---|---|---|
+| FEM L-BFGS, 10 it | 1 to 2 | 64 to 100 | (reached) |
+| XPBD 1 x 20 it | not reached | - | 4.1 to 4.5 mm |
+| XPBD 10 x 1 it | not reached | - | 1.4 to 1.6 mm |
+| XPBD 20 x 1 it | not reached | - | 0.52 to 0.60 mm |
+
+### 23.3 Interpretation
+
+- **Accuracy per millisecond.**
+  - At the app's frame budget (~15 ms), FEM L-BFGS is within 0.06 mm of the exact
+    step.
+  - At about the same cost, XPBD is 3.7 to 7 mm off (17 to 33 % of the 21 mm
+    motion).
+  - To reach 0.3 mm, XPBD needs about 200 ms per frame, about 13x the app's
+    budget.
+- **The error is a bias, not just lag.** Held at a pose for 10 s, XPBD settles
+  0.5 to 4.5 mm away from the equilibrium of the same energy. With a fixed
+  iteration budget its effective stiffness depends on the iteration count and the
+  time step (Macklin et al. 2016 list this as the limitation XPBD reduces but does
+  not remove). For the lab's question (where does tissue go for given muscle and
+  landmark targets) this bias would contaminate every comparison with Ziva.
+- **Inversion.** Under the jaw motion XPBD inverts tets far more (min J down to
+  -169 versus -1.6). The stable neo-Hookean energy is only robust to inversion
+  when it is minimised. XPBD's projections stop early, wherever they are.
+- **Where XPBD is better.**
+  - Each sweep is cheap (about 1.9 ms) and needs no factorisation.
+  - It parallelises with graph colouring on a GPU.
+  - It is simple to write.
+
+  For games and visual proxies (Ideavibes) that is a good trade. For a
+  physically based simulator whose numbers are compared with Ziva it is not.
+- **Patent.** The earlier note that XPBD is covered by an NVIDIA patent is
+  still unverified (no patent number checked). It did not affect this decision.
+  The decision rests on the numbers above.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -1330,3 +1441,5 @@ live follow running.
 - Rüfer, Schröder, Erb. White-to-white corneal diameter: normal values in healthy humans obtained with the Orbscan II topography system. Cornea 24(3), 2005.
 - Umeyama. Least-squares estimation of transformation parameters between two point patterns. IEEE TPAMI 13(4), 1991.
 - Nelson, Ash. Wheeler's Dental Anatomy, Physiology and Occlusion, 9th ed. Saunders, 2010 (crown lengths, Ch. 6-11).
+- Macklin, Mueller. A Constraint-based Formulation of Stable Neo-Hookean Materials. MIG 2021.
+- Macklin, Storey, Lu, Terdiman, Chentanez, Jeschke, Mueller. Small Steps in Physics Simulation. SCA 2019.
