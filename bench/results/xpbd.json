@@ -1,0 +1,185 @@
+{
+ "meta": {
+  "date": "2026-12-10T00:30:39.154Z",
+  "node": "v22.23.5",
+  "nodes": 1872,
+  "tets": 7668,
+  "peakMotionMm": 21.260978048183425
+ },
+ "D": [
+  {
+   "method": "L-BFGS (app), 5 it",
+   "msPerFrame": 14.58139854168015,
+   "rms": 0.058539777941739056,
+   "max": 0.40397094463115113,
+   "rmsFine": 0.15039870206587289,
+   "minJ": -1.6133842282691693
+  },
+  {
+   "method": "L-BFGS (app), 10 it",
+   "msPerFrame": 26.040386666660197,
+   "rms": 0.01252689638275818,
+   "max": 0.10708629054475557,
+   "rmsFine": 0.1736581671704903,
+   "minJ": -1.6132655055534637
+  },
+  {
+   "method": "L-BFGS (app), 20 it",
+   "msPerFrame": 47.33754933330298,
+   "rms": 0.0007781381933893664,
+   "max": 0.006811322408389715,
+   "rmsFine": 0.17780688522319105,
+   "minJ": -1.6132655485256744
+  },
+  {
+   "method": "XPBD 1 substep x 5 it",
+   "msPerFrame": 11.320180625002346,
+   "rms": 7.064227406816088,
+   "max": 30.00027394302504,
+   "rmsFine": 7.08370271623646,
+   "minJ": -168.85492668844472
+  },
+  {
+   "method": "XPBD 1 x 20 it",
+   "msPerFrame": 38.88429958333048,
+   "rms": 4.296171257006236,
+   "max": 27.348720977626474,
+   "rmsFine": 4.313017403093323,
+   "minJ": -148.22356066143195
+  },
+  {
+   "method": "XPBD 1 x 100 it",
+   "msPerFrame": 193.9127584583281,
+   "rms": 1.7320390606681206,
+   "max": 20.55207146027388,
+   "rmsFine": 1.730669566108926,
+   "minJ": -80.9434230634591
+  },
+  {
+   "method": "XPBD 5 substeps x 1 it",
+   "msPerFrame": 10.002383166662185,
+   "rms": 3.680814949789442,
+   "max": 14.557924056282484,
+   "rmsFine": 3.7105584817587665,
+   "minJ": -88.13652627298865
+  },
+  {
+   "method": "XPBD 10 x 1 it",
+   "msPerFrame": 19.68734329166182,
+   "rms": 1.6362233243441024,
+   "max": 6.5039395020584765,
+   "rmsFine": 1.6757009400833105,
+   "minJ": -102.54450031371091
+  },
+  {
+   "method": "XPBD 20 x 1 it",
+   "msPerFrame": 39.93099200000385,
+   "rms": 0.7443088784110372,
+   "max": 4.479559214449591,
+   "rmsFine": 0.7584956513052313,
+   "minJ": -55.70483414009614
+  },
+  {
+   "method": "XPBD 20 x 5 it",
+   "msPerFrame": 195.7024653750074,
+   "rms": 0.3222889954746268,
+   "max": 1.98690607165731,
+   "rmsFine": 0.2742789541335371,
+   "minJ": -17.617897340676564
+  },
+  {
+   "method": "XPBD 100 x 1 it",
+   "msPerFrame": 204.1346542499911,
+   "rms": 1.0619177926102985,
+   "max": 6.339737675242609,
+   "rmsFine": 0.9054140529262068,
+   "minJ": -21.243032728303888
+  }
+ ],
+ "Q": [
+  {
+   "method": "L-BFGS (app), 10 it",
+   "seed": 11,
+   "frames": 2,
+   "ms": 93.88066699996125,
+   "finalRms": 0.07359168749221626
+  },
+  {
+   "method": "XPBD 1 x 20 it",
+   "seed": 11,
+   "frames": null,
+   "ms": null,
+   "finalRms": 4.123613593016385
+  },
+  {
+   "method": "XPBD 10 x 1 it",
+   "seed": 11,
+   "frames": null,
+   "ms": null,
+   "finalRms": 1.449890150012042
+  },
+  {
+   "method": "XPBD 20 x 1 it",
+   "seed": 11,
+   "frames": null,
+   "ms": null,
+   "finalRms": 0.5767035294829077
+  },
+  {
+   "method": "L-BFGS (app), 10 it",
+   "seed": 23,
+   "frames": 2,
+   "ms": 99.97865700005786,
+   "finalRms": 0.03296666977655558
+  },
+  {
+   "method": "XPBD 1 x 20 it",
+   "seed": 23,
+   "frames": null,
+   "ms": null,
+   "finalRms": 4.4982232717626776
+  },
+  {
+   "method": "XPBD 10 x 1 it",
+   "seed": 23,
+   "frames": null,
+   "ms": null,
+   "finalRms": 1.5571386575021477
+  },
+  {
+   "method": "XPBD 20 x 1 it",
+   "seed": 23,
+   "frames": null,
+   "ms": null,
+   "finalRms": 0.597777846833511
+  },
+  {
+   "method": "L-BFGS (app), 10 it",
+   "seed": 37,
+   "frames": 1,
+   "ms": 64.18859599996358,
+   "finalRms": 0.04418884130988039
+  },
+  {
+   "method": "XPBD 1 x 20 it",
+   "seed": 37,
+   "frames": null,
+   "ms": null,
+   "finalRms": 4.2312705868809815
+  },
+  {
+   "method": "XPBD 10 x 1 it",
+   "seed": 37,
+   "frames": null,
+   "ms": null,
+   "finalRms": 1.433738475159791
+  },
+  {
+   "method": "XPBD 20 x 1 it",
+   "seed": 37,
+   "frames": null,
+   "ms": null,
+   "finalRms": 0.5217536050646688
+  }
+ ]
+}
