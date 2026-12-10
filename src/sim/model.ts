@@ -52,6 +52,7 @@ export interface TetModel {
 
 /** Number of tets to loop over and the tet at loop position q. */
 import { contactEnergy, type Contact } from './contact';
+import { bendingEnergy, type Bending } from './bending';
 
 export const tetCount = (m: TetModel) => (m.active ? m.active.length : m.nt);
 export const tetAt = (m: TetModel, q: number) => (m.active ? m.active[q] : q);
@@ -165,6 +166,8 @@ export interface StepState {
   fixed?: Uint8Array;
   /** optional lip collisions (penalty contacts, see contact.ts) */
   contact?: Contact;
+  /** optional skin bending stiffness (bending.ts, decision log 25) */
+  bend?: Bending;
   /**
    * contacts active (or within a band of becoming active), folded into the L-BFGS
    * initial Hessian as diagonal stiffness k on `nodes`; `key` names the set
@@ -332,6 +335,7 @@ export function externalEnergy(m: TetModel, st: StepState, x: ArrayLike<number>,
       const dx = x[i] - x[j], dy = x[i + 1] - x[j + 1], dz = x[i + 2] - x[j + 2];
       E += 0.5 * pr.k[q] * (dx * dx + dy * dy + dz * dz);
     }
+  if (st.bend) E += bendingEnergy(st.bend, x);
   if (st.contact && withContact) E += contactEnergy(st.contact, x);
   return E;
 }
@@ -390,6 +394,7 @@ export function addExternalGradient(m: TetModel, st: StepState, x: ArrayLike<num
         g[j + c] -= f;
       }
     }
+  if (st.bend) bendingEnergy(st.bend, x, g); // its energy is counted in externalEnergy
   return st.contact ? contactEnergy(st.contact, x, g) : 0;
 }
 

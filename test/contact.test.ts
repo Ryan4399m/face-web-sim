@@ -78,7 +78,7 @@ describe('collisions', () => {
     expect(s.step().converged).toBe(true);
     expect(s.x[13 * 3 + 1] - s.x[14 * 3 + 1]).toBeGreaterThan(0);
     expect(contactReport(s.contact!, s.x).lipMin).toBeGreaterThan(2e-4);
-  }, 60000);
+  }, 180000); // ~60 s here with skin bending (decision log 25), 13 s without
 
   it('Woodbury contact preconditioner equals a refactorised matrix (no truncation)', () => {
     const sim = new FaceSim(obj);

@@ -27,7 +27,7 @@ const RAMP = 20, HOLD = 40;
 const obj = readFileSync(new URL('../public/data/canonical_face_model.obj', import.meta.url), 'utf8');
 const skull = decodeSkull(readFileSync(new URL('../public/anatomy/skull.bin', import.meta.url)));
 const mesh = { ...DEFAULT_FACE_OPTIONS, head: { ...DEFAULT_HEAD, scalp: 'rigid' as const }, skull, fitToTeeth: process.env.NOFIT ? false : undefined };
-const spreadOpt = { ...(process.env.SPREAD ? { landmarkSpread: +process.env.SPREAD } : {}), ...(process.env.NOCOLL ? { collision: false as const } : {}), ...(process.env.MARGIN ? { collision: { ...DEFAULT_CONTACT, margin: +process.env.MARGIN } } : {}) };
+const spreadOpt = { ...(process.env.SPREAD ? { landmarkSpread: +process.env.SPREAD } : {}), ...(process.env.NOCOLL ? { collision: false as const } : {}), ...(process.env.MARGIN ? { collision: { ...DEFAULT_CONTACT, margin: +process.env.MARGIN } } : {}), ...(process.env.BLEND ? { landmarkBlend: process.env.BLEND as 'blend' | 'gaussian' } : {}), ...(process.env.BEND ? { skinBending: +process.env.BEND } : {}) };
 const sim = new FaceSim(obj, { h: 1 / 60, maxIters: 6, mesh, muscles: GENERIC_MUSCLES, ...spreadOpt });
 const S = sim.mesh.nSurf, R = sim.mesh.rest;
 const sideOf = (id: number) => Math.sign(R[id * 3]) || 1;
@@ -120,10 +120,29 @@ const rd0 = rDihedrals(RX);
 const restInside = { nodes: new Set(tissue.filter((i) => insideTeeth(R[i * 3], R[i * 3 + 1], R[i * 3 + 2], 0))), render: renders.map((r) => { const s = new Set<number>(); for (let v = 0; v < r.rest.length / 3; v++) if (insideTeeth(r.rest[v * 3], r.rest[v * 3 + 1], r.rest[v * 3 + 2], 0)) s.add(v); return s; }) };
 
 const lmIds = CONTROL_LANDMARKS.map((c) => c.id);
+// lip lines (decision log 25): bend of each lip line between neighbouring points vs rest
+// (second difference of position minus its rest value, mm); lumps at landmarks raise it
+const LIP_LINES = { innerLow: [78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308], outerLow: [61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291], innerUp: [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308], outerUp: [61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291] };
+const lipRough = (x: ArrayLike<number>) => {
+  let mx = 0, sum = 0, n = 0;
+  for (const ring of Object.values(LIP_LINES))
+    for (let i = 1; i < ring.length - 1; i++) {
+      let d = 0;
+      for (let c = 0; c < 3; c++) {
+        const q = (a: number, A: ArrayLike<number>) => A[ring[a] * 3 + c];
+        const dd = q(i - 1, x) - 2 * q(i, x) + q(i + 1, x) - (q(i - 1, R) - 2 * q(i, R) + q(i + 1, R));
+        d += dd * dd;
+      }
+      d = Math.sqrt(d) * 1e3; mx = Math.max(mx, d); sum += d; n++;
+    }
+  return { lipRoughMax: mx, lipRoughMean: sum / n };
+};
 const pct = (a: number[], p: number) => { const b = a.slice().sort((x, y) => x - y); return b[Math.min(b.length - 1, Math.floor(p * (b.length - 1)))]; };
 const rows: Record<string, number | string>[] = [];
 for (const lp of LAB_POSES) {
-  const pose = labPose(lp, DEFAULT_VISEMES, sideOf);
+  const pose0 = labPose(lp, DEFAULT_VISEMES, sideOf);
+  // JAWONLY=1: the jaw alone (no landmark targets, no muscles), the floor for lip lumps
+  const pose = process.env.JAWONLY ? { jaw: pose0.jaw, landmarks: {}, muscles: {} } : pose0;
   sim.reset(); sim.setPose(NEUTRAL); sim.step();
   for (let f = 1; f <= RAMP + HOLD; f++) { sim.setPose(lerpPose(NEUTRAL, pose, minJerk(Math.min(1, f / RAMP)))); sim.step(); }
   const x = sim.x;
@@ -148,12 +167,12 @@ for (const lp of LAB_POSES) {
     if (r.smooth.iters > 0) smoothDisplacement(r.smooth, out);
     for (let v = 0; v < out.length / 3; v++) if (!restInside.render[ri].has(v) && insideTeeth(out[v * 3], out[v * 3 + 1], out[v * 3 + 2], pose.jaw)) clipRender++;
   });
-  rows.push({ pose: lp.name, spikeMuscleMax: Math.max(0, ...sM), spikeSkinMax: Math.max(0, ...sS), creaseP99: pct(dd, 0.99), creaseMax: Math.max(...dd), creasesOver20: dd.filter((d) => d > 20).length, renderCreaseP99: pct(rdPlain, 0.99), renderCreaseMax: Math.max(...rdPlain), renderCreasesOver10: rdPlain.filter((d) => d > 10).length, smoothCreaseP99: pct(rdSmooth, 0.99), smoothCreaseMax: Math.max(...rdSmooth), smoothCreasesOver10: rdSmooth.filter((d) => d > 10).length, clipNodes, clipRender });
+  rows.push({ pose: lp.name, ...lipRough(x), spikeMuscleMax: Math.max(0, ...sM), spikeSkinMax: Math.max(0, ...sS), creaseP99: pct(dd, 0.99), creaseMax: Math.max(...dd), creasesOver20: dd.filter((d) => d > 20).length, renderCreaseP99: pct(rdPlain, 0.99), renderCreaseMax: Math.max(...rdPlain), renderCreasesOver10: rdPlain.filter((d) => d > 10).length, smoothCreaseP99: pct(rdSmooth, 0.99), smoothCreaseMax: Math.max(...rdSmooth), smoothCreasesOver10: rdSmooth.filter((d) => d > 10).length, clipNodes, clipRender });
   console.log(JSON.stringify(rows[rows.length - 1]));
 }
 const mean = (k: string) => rows.reduce((s, r) => s + (r[k] as number), 0) / rows.length;
 const restByLayer = [0, 0, 0, 0]; for (const i of restInside.nodes) restByLayer[Math.floor(i / S)]++;
-const summary = { spread: sim.opts.landmarkSpread, fitToTeeth: mesh.fitToTeeth, restInsideNodes: restInside.nodes.size, restInsideByLayer: restByLayer, restInsideRender: restInside.render.reduce((s, r) => s + r.size, 0), meanSpikeMuscleMax: mean('spikeMuscleMax'), meanSpikeSkinMax: mean('spikeSkinMax'), meanCreaseP99: mean('creaseP99'), meanCreaseMax: mean('creaseMax'), totalCreasesOver20: rows.reduce((s, r) => s + (r.creasesOver20 as number), 0), renderSmoothIters: RS.smooth.iters, meanRenderCreaseP99: mean('renderCreaseP99'), meanRenderCreaseMax: mean('renderCreaseMax'), totalRenderCreasesOver10: rows.reduce((s, r) => s + (r.renderCreasesOver10 as number), 0), meanSmoothCreaseP99: mean('smoothCreaseP99'), meanSmoothCreaseMax: mean('smoothCreaseMax'), totalSmoothCreasesOver10: rows.reduce((s, r) => s + (r.smoothCreasesOver10 as number), 0), totalClipNodes: rows.reduce((s, r) => s + (r.clipNodes as number), 0), totalClipRender: rows.reduce((s, r) => s + (r.clipRender as number), 0) };
+const summary = { spread: sim.opts.landmarkSpread, blend: sim.opts.landmarkBlend, skinBending: sim.opts.skinBending, meanLipRoughMax: mean('lipRoughMax'), meanLipRoughMean: mean('lipRoughMean'), fitToTeeth: mesh.fitToTeeth, restInsideNodes: restInside.nodes.size, restInsideByLayer: restByLayer, restInsideRender: restInside.render.reduce((s, r) => s + r.size, 0), meanSpikeMuscleMax: mean('spikeMuscleMax'), meanSpikeSkinMax: mean('spikeSkinMax'), meanCreaseP99: mean('creaseP99'), meanCreaseMax: mean('creaseMax'), totalCreasesOver20: rows.reduce((s, r) => s + (r.creasesOver20 as number), 0), renderSmoothIters: RS.smooth.iters, meanRenderCreaseP99: mean('renderCreaseP99'), meanRenderCreaseMax: mean('renderCreaseMax'), totalRenderCreasesOver10: rows.reduce((s, r) => s + (r.renderCreasesOver10 as number), 0), meanSmoothCreaseP99: mean('smoothCreaseP99'), meanSmoothCreaseMax: mean('smoothCreaseMax'), totalSmoothCreasesOver10: rows.reduce((s, r) => s + (r.smoothCreasesOver10 as number), 0), totalClipNodes: rows.reduce((s, r) => s + (r.clipNodes as number), 0), totalClipRender: rows.reduce((s, r) => s + (r.clipRender as number), 0) };
 console.log(JSON.stringify(summary));
 const name = process.env.OUT ?? 'crinkle';
 writeFileSync(new URL(`./results/${name}.json`, import.meta.url), JSON.stringify({ date: new Date().toISOString(), summary, rows }, null, 1));

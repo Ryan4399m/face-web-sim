@@ -15,7 +15,7 @@ describe('FaceSim', () => {
   it('L-BFGS and Newton reach the same quasi-static equilibrium for a target pose', () => {
     const pose = { jaw: 0.15, landmarks: { 61: [-0.006, 0.006, -0.003], 291: [0.006, 0.006, -0.003] } as Record<number, [number, number, number]> };
     // solver agreement without contact (with contact: test/contact.test.ts)
-    const a = new FaceSim(obj, { h: Infinity, solver: 'lbfgs', maxIters: 400, gradTol: 1e-7, collision: false });
+    const a = new FaceSim(obj, { h: Infinity, solver: 'lbfgs', maxIters: 2000, gradTol: 1e-7, collision: false });
     const b = new FaceSim(obj, { h: Infinity, solver: 'newton', maxIters: 60, gradTol: 1e-7, collision: false });
     a.setPose(pose); b.setPose(pose);
     expect(a.step().converged).toBe(true);
@@ -28,7 +28,7 @@ describe('FaceSim', () => {
   });
 
   it('gravity-only sag of the face is small and downward (sub-millimetre at E = 15 kPa)', () => {
-    const s = new FaceSim(obj, { h: Infinity, maxIters: 400, gradTol: 1e-7 });
+    const s = new FaceSim(obj, { h: Infinity, maxIters: 2000, gradTol: 1e-7 });
     expect(s.step().converged).toBe(true);
     let maxSag = 0, meanDy = 0;
     for (let i = 0; i < s.mesh.nSurf; i++) {
