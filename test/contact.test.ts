@@ -5,7 +5,9 @@ import { FaceSim, lerpPose, minJerk, NEUTRAL, type Pose } from '../src/sim/faceS
 import { DEFAULT_FACE_OPTIONS, DEFAULT_HEAD } from '../src/sim/faceMesh';
 import { decodeSkull } from '../src/sim/skull';
 import { SolverCache, WOODBURY_DROP, WoodburyFactor } from '../src/sim/solvers';
-import { DEFAULT_VISEMES, visemePose } from '../src/sim/visemes';
+import { DEFAULT_VISEMES, makeTimeline, poseAt, textToVisemes, timelineKeys, timelineLength, visemePose } from '../src/sim/visemes';
+import { buildTeethWall, teethWallEnergy } from '../src/sim/teethWall';
+import { GENERIC_MUSCLES } from '../src/sim/anatomy';
 
 const obj = readFileSync(new URL('../public/data/canonical_face_model.obj', import.meta.url), 'utf8');
 const skull = decodeSkull(readFileSync(new URL('../public/anatomy/skull.bin', import.meta.url)));
@@ -106,4 +108,74 @@ describe('collisions', () => {
     for (let i = 0; i < b.length; i++) { err = Math.max(err, Math.abs(x1[i] - x2[i])); mx = Math.max(mx, Math.abs(x2[i])); }
     expect(err / mx).toBeLessThan(1e-9);
   });
+
+  it('Woodbury with contact-normal columns solves (A + k sum J J^T) y = b (no truncation)', () => {
+    const sim = new FaceSim(obj);
+    const m = sim.model, cache = new SolverCache(m);
+    const w = new Float64Array(m.nt).map((_, e) => 2 * m.mu[e] + m.lambda[e]);
+    const ext = new Float64Array(m.n).map((_, i) => m.mass[i] * 3600);
+    // three contacts: a node against a rigid surface, a node against a lip triangle (u on the
+    // node, -b u on the triangle's vertices), and a second normal on the same node
+    const n = Math.SQRT1_2;
+    const cols = {
+      start: Int32Array.from([0, 1, 5, 6]),
+      node: Uint32Array.from([13, 14, 82, 87, 312, 13]),
+      w: Float64Array.from([1, 1, -0.2, -0.3, -0.5, 1]),
+      dir: Float64Array.from([0, 1, 0, 0, -n, n, n, 0, n]),
+    };
+    const nodes = Uint32Array.from([13, 14, 82, 87, 312]), k = 2e4;
+    const tol = WOODBURY_DROP.tol;
+    WOODBURY_DROP.tol = 0;
+    const base = cache.laplacian('a', w, ext);
+    const wb = new WoodburyFactor(base, nodes, k, m.n, cols);
+    WOODBURY_DROP.tol = tol;
+    const b = new Float64Array(m.n * 3).map((_, i) => Math.sin(i * 0.37)), y = new Float64Array(b.length), y2 = new Float64Array(b.length);
+    wb.solve3(b, y);
+    // y = A^-1 (b - k sum_c J_c (J_c . y))
+    const r = b.slice();
+    for (let c = 0; c < 3; c++) {
+      let jy = 0;
+      for (let e = cols.start[c]; e < cols.start[c + 1]; e++) for (let q = 0; q < 3; q++) jy += cols.w[e] * cols.dir[c * 3 + q] * y[cols.node[e] * 3 + q];
+      for (let e = cols.start[c]; e < cols.start[c + 1]; e++) for (let q = 0; q < 3; q++) r[cols.node[e] * 3 + q] -= k * jy * cols.w[e] * cols.dir[c * 3 + q];
+    }
+    base.solve3(r, y2);
+    let err = 0, mx = 0;
+    for (let i = 0; i < b.length; i++) { err = Math.max(err, Math.abs(y[i] - y2[i])); mx = Math.max(mx, Math.abs(y[i])); }
+    expect(err / mx).toBeLessThan(1e-9);
+  });
+
+  it('teeth wall: no force at rest, gradient matches finite differences behind the teeth', () => {
+    const sim = new FaceSim(obj, { mesh: headMesh });
+    const tw = buildTeethWall(sim.mesh, skull, 2e4, 5e-4)!;
+    expect(tw.nodes.length).toBeGreaterThan(100);
+    expect(teethWallEnergy(tw, 0, sim.mesh.rest)).toBe(0);
+    const x = Float64Array.from(sim.mesh.rest);
+    for (const v of tw.nodes) { x[v * 3 + 2] -= 0.006; x[v * 3 + 1] -= 0.003; }
+    const jaw = 0.1, g = new Float64Array(x.length);
+    expect(teethWallEnergy(tw, jaw, x, g)).toBeGreaterThan(0);
+    let err = 0, mx = 0;
+    for (const v of [...tw.nodes].slice(0, 150))
+      for (let c = 0; c < 3; c++) {
+        const i = v * 3 + c, h = 1e-7, xp = x.slice(), xm = x.slice();
+        xp[i] += h; xm[i] -= h;
+        const fd = (teethWallEnergy(tw, jaw, xp) - teethWallEnergy(tw, jaw, xm)) / (2 * h);
+        err = Math.max(err, Math.abs(fd - g[i])); mx = Math.max(mx, Math.abs(g[i]));
+      }
+    expect(err / mx).toBeLessThan(1e-4);
+  });
+
+  it('after a spoken word the lower lip returns to its rest height (no lip hooked behind the teeth)', () => {
+    const sim = new FaceSim(obj, { h: 1 / 60, maxIters: 6, mesh: headMesh, muscles: GENERIC_MUSCLES });
+    const R = sim.mesh.rest, side = (id: number) => Math.sign(R[id * 3]) || 1;
+    const rest = visemePose(DEFAULT_VISEMES.find((v) => v.name === 'rest')!, side);
+    for (let i = 0; i < 60; i++) { sim.setPose(rest); sim.step(); }
+    const held = sim.x.slice();
+    const items = makeTimeline(textToVisemes('have a vote', DEFAULT_VISEMES, false), DEFAULT_VISEMES);
+    const keys = timelineKeys(items, DEFAULT_VISEMES, side), T = timelineLength(items);
+    sim.reset();
+    for (let i = 0; i < 30; i++) { sim.setPose(rest); sim.step(); }
+    for (let f = 0; f / 60 <= T + 0.7; f++) { sim.setPose(poseAt(keys, f / 60, lerpPose)); sim.step(); }
+    // inner lower lip at the sides and middle (main before decision log 29: 0.6-3.8 mm low at the sides)
+    for (const id of [88, 178, 14, 402, 318]) expect(Math.abs(sim.x[id * 3 + 1] - held[id * 3 + 1])).toBeLessThan(5e-4);
+  }, 180000);
 });

@@ -9,7 +9,7 @@
 //            PD minimises its own quadratic-projective energy, NOT neo-Hookean; it is
 //            included because it is the most common fast alternative.
 
-import { contactStepBound } from './contact';
+import { contactStepBound, type ContactPre } from './contact';
 import { addExternalGradient, defGrad, energy, externalDiag, externalEnergy, gradient, snhDPdF, snhPsi, type Pairs, type StepState, type TetModel } from './model';
 import { allElementHessians, diagBlocks, hessVec } from './hessian';
 import { EnvelopeLDL, nodeGraph, weightedLaplacian, type NodeGraph } from './linalg';
@@ -150,17 +150,34 @@ export const WOODBURY_DROP = { tol: 1e-3 };
  * WOODBURY_DROP.tol of their peak; this is a preconditioner, so the truncation only
  * changes the step, never the converged answer (decision log section 18).
  */
+/** dense Cholesky (row-major n x n, lower factor in place of the lower triangle) */
+function cholesky(L: Float64Array, m: number): Float64Array {
+  for (let j = 0; j < m; j++) {
+    let d = L[j * m + j];
+    for (let p = 0; p < j; p++) d -= L[j * m + p] ** 2;
+    d = Math.sqrt(Math.max(d, 1e-300));
+    L[j * m + j] = d;
+    for (let i = j + 1; i < m; i++) {
+      let v = L[i * m + j];
+      for (let p = 0; p < j; p++) v -= L[i * m + p] * L[j * m + p];
+      L[i * m + j] = v / d;
+    }
+  }
+  return L;
+}
+
 export class WoodburyFactor implements Factor {
   private Z: Col[];
   private L: Float64Array; // Cholesky of C (row-major m x m, lower)
   private r: Float64Array;
-  constructor(readonly base: Factor, readonly nodes: Uint32Array, k: number, n: number) {
-    let cols = contactColumns.get(base);
-    if (!cols) contactColumns.set(base, (cols = new Map()));
+  /** with cols: k J J^T per contact (ContactPre.cols); without: k I on each node (three columns per node) */
+  constructor(readonly base: Factor, readonly nodes: Uint32Array, k: number, n: number, readonly cols?: ContactPre['cols']) {
+    let cache = contactColumns.get(base);
+    if (!cache) contactColumns.set(base, (cache = new Map()));
     const m = nodes.length;
     // missing columns, three per solve (one unit vector in each of the x, y, z slots)
-    const missing = [...nodes].filter((i) => !cols!.has(i));
-    if (cols.size + missing.length > 4000) cols.clear(), missing.splice(0, missing.length, ...nodes);
+    const missing = [...nodes].filter((i) => !cache!.has(i));
+    if (cache.size + missing.length > 4000) cache.clear(), missing.splice(0, missing.length, ...nodes);
     const e = new Float64Array(n * 3), y = new Float64Array(n * 3);
     for (let s0 = 0; s0 < missing.length; s0 += 3) {
       e.fill(0);
@@ -172,20 +189,59 @@ export class WoodburyFactor implements Factor {
         for (let j = 0; j < n; j++) mx = Math.max(mx, Math.abs(y[j * 3 + q]));
         const idx: number[] = [], val: number[] = [];
         for (let j = 0; j < n; j++) if (Math.abs(y[j * 3 + q]) > WOODBURY_DROP.tol * mx) { idx.push(j); val.push(y[j * 3 + q]); }
-        cols!.set(i, { idx: Uint32Array.from(idx), val: Float64Array.from(val) });
+        cache!.set(i, { idx: Uint32Array.from(idx), val: Float64Array.from(val) });
       });
     }
-    this.Z = Array.from(nodes, (i) => cols!.get(i)!);
+    this.Z = Array.from(nodes, (i) => cache!.get(i)!);
     // C = I/k + U^T Z (symmetrised: the truncated columns are not exactly symmetric)
     const L = new Float64Array(m * m), pos = new Map<number, number>();
     nodes.forEach((v, a) => pos.set(v, a));
-    for (let b = 0; b < m; b++) {
-      const z = this.Z[b];
-      for (let q = 0; q < z.idx.length; q++) {
-        const a = pos.get(z.idx[q]);
-        if (a !== undefined) L[a * m + b] += 0.5 * z.val[q], L[b * m + a] += 0.5 * z.val[q];
+    if (cols) {
+      // one column per contact: Z_c = A^-1 J_c = w_c (x) dir_c with w_c = sum_e w_e z_{node_e} (scalar Laplacian columns);
+      // C_ab = J_a^T Z_b = (dir_a . dir_b) sum_{e in a} w_e w_b[node_e]
+      const nc = cols.start.length - 1, Zc: Col[] = [];
+      // merge each contact's (at most four) cached columns through a dense scratch vector
+      const acc = new Float64Array(n), mark = new Uint8Array(n), touched: number[] = [];
+      for (let c = 0; c < nc; c++) {
+        touched.length = 0;
+        for (let e = cols.start[c]; e < cols.start[c + 1]; e++) {
+          const z = cache.get(cols.node[e])!, we = cols.w[e];
+          for (let q = 0; q < z.idx.length; q++) {
+            const j = z.idx[q];
+            if (!mark[j]) { mark[j] = 1; touched.push(j); }
+            acc[j] += we * z.val[q];
+          }
+        }
+        const idx = Uint32Array.from(touched), val = new Float64Array(touched.length);
+        touched.forEach((j, q) => { val[q] = acc[j]; acc[j] = 0; mark[j] = 0; });
+        Zc.push({ idx, val });
       }
+      this.Z = Zc;
+      // node -> the column entries (contact a, weight) that read it
+      const headE = new Int32Array(n).fill(-1), nextE = new Int32Array(cols.node.length), colOf = new Int32Array(cols.node.length);
+      for (let c = 0; c < nc; c++) for (let e = cols.start[c]; e < cols.start[c + 1]; e++) { colOf[e] = c; nextE[e] = headE[cols.node[e]]; headE[cols.node[e]] = e; }
+      const C = new Float64Array(nc * nc), d = cols.dir;
+      for (let b = 0; b < nc; b++) {
+        const z = Zc[b];
+        for (let q = 0; q < z.idx.length; q++)
+          for (let e = headE[z.idx[q]]; e >= 0; e = nextE[e]) {
+            const a = colOf[e];
+            const v = 0.5 * cols.w[e] * z.val[q] * (d[a * 3] * d[b * 3] + d[a * 3 + 1] * d[b * 3 + 1] + d[a * 3 + 2] * d[b * 3 + 2]);
+            C[a * nc + b] += v; C[b * nc + a] += v;
+          }
+      }
+      for (let a = 0; a < nc; a++) C[a * nc + a] += 1 / k;
+      this.L = cholesky(C, nc);
+      this.r = new Float64Array(nc);
+      return;
     }
+    for (let b = 0; b < m; b++) {
+        const z = this.Z[b];
+        for (let q = 0; q < z.idx.length; q++) {
+          const a = pos.get(z.idx[q]);
+          if (a !== undefined) L[a * m + b] += 0.5 * z.val[q], L[b * m + a] += 0.5 * z.val[q];
+        }
+      }
     for (let a = 0; a < m; a++) L[a * m + a] += 1 / k;
     for (let j = 0; j < m; j++) {
       let d = L[j * m + j];
@@ -207,7 +263,26 @@ export class WoodburyFactor implements Factor {
   }
   solve3(b: Float64Array, x: Float64Array): void {
     this.base.solve3(b, x);
-    const m = this.nodes.length, L = this.L, r = this.r, Z = this.Z;
+    const m = this.nodes.length, L = this.L, r = this.r, Z = this.Z, cols = this.cols;
+    if (cols) {
+      // r = J^T x, s = C^-1 r, x -= sum_c w_c (x) dir_c s_c
+      const nc = cols.start.length - 1, d = cols.dir;
+      for (let c = 0; c < nc; c++) {
+        let v = 0;
+        for (let e = cols.start[c]; e < cols.start[c + 1]; e++) { const p = cols.node[e] * 3; v += cols.w[e] * (d[c * 3] * x[p] + d[c * 3 + 1] * x[p + 1] + d[c * 3 + 2] * x[p + 2]); }
+        r[c] = v;
+      }
+      for (let a = 0; a < nc; a++) { let v = r[a]; for (let p = 0; p < a; p++) v -= L[a * nc + p] * r[p]; r[a] = v / L[a * nc + a]; }
+      for (let a = nc - 1; a >= 0; a--) { let v = r[a]; for (let p = a + 1; p < nc; p++) v -= L[p * nc + a] * r[p]; r[a] = v / L[a * nc + a]; }
+      for (let c = 0; c < nc; c++) {
+        const { idx, val } = Z[c], s0 = r[c] * d[c * 3], s1 = r[c] * d[c * 3 + 1], s2 = r[c] * d[c * 3 + 2];
+        for (let q = 0; q < idx.length; q++) {
+          const p = idx[q] * 3, zj = val[q];
+          x[p] -= zj * s0; x[p + 1] -= zj * s1; x[p + 2] -= zj * s2;
+        }
+      }
+      return;
+    }
     for (let c = 0; c < 3; c++) {
       const o = c * m;
       for (let a = 0; a < m; a++) r[o + a] = x[this.nodes[a] * 3 + c];
@@ -227,10 +302,14 @@ export class WoodburyFactor implements Factor {
   }
 }
 
+export const woodStats = { ms: 0, n: 0, cols: 0 };
 function withContact(base: Factor, st: StepState, n: number): Factor {
   const pre = st.contactPre;
   if (!pre || !pre.nodes.length) return base;
-  return new WoodburyFactor(base, pre.nodes, pre.k, n);
+  const t = now();
+  const f = new WoodburyFactor(base, pre.nodes, pre.k, n, pre.cols);
+  woodStats.ms += now() - t; woodStats.n++; woodStats.cols += pre.cols ? pre.cols.start.length - 1 : pre.nodes.length;
+  return f;
 }
 
 // ---------------------------------------------------------------- line search

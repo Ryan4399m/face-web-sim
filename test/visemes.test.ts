@@ -10,7 +10,10 @@ const V = (n: string) => DEFAULT_VISEMES.find((v) => v.name === n)!;
 describe('phonemes and timeline', () => {
   it('spells words into visemes', () => {
     expect(textToVisemes('vote', DEFAULT_VISEMES, false)).toEqual(['F', 'O', 'T']);
-    expect(textToVisemes('the ship', DEFAULT_VISEMES, false)).toEqual(['TH', 'E', 'rest', 'SH', 'I', 'M']);
+    expect(textToVisemes('the ship', DEFAULT_VISEMES, false)).toEqual(['TH', 'E', 'SH', 'I', 'M']);
+    // H takes the next sound's shape; words run together (john, Dec 10)
+    expect(textToVisemes('have a vote', DEFAULT_VISEMES, false)).toEqual(['A', 'F', 'A', 'F', 'O', 'T']);
+    expect(textToVisemes('hi', DEFAULT_VISEMES, false)).toEqual(['I']);
     expect(textToVisemes('t a f', DEFAULT_VISEMES, true)).toEqual(['T', 'A', 'F']);
     expect(() => textToVisemes('T Q9', DEFAULT_VISEMES, true)).toThrow(/unknown phoneme/);
   });
