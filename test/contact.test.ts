@@ -73,12 +73,15 @@ describe('collisions', () => {
   }, 30000);
 
   it('quasi-static pucker converges (Newton) with the lips apart', () => {
-    const s = new FaceSim(obj, { h: Infinity, solver: 'newton', maxIters: 300, gradTol: 1e-7 });
+    // skin bending off: this test is about contact convergence. With bending the solve takes
+    // ~60 s in one synchronous call, which starves vitest's worker RPC ("Timeout calling
+    // onTaskUpdate") on the CI runner (decision log 25)
+    const s = new FaceSim(obj, { h: Infinity, solver: 'newton', maxIters: 300, gradTol: 1e-7, skinBending: 0 });
     s.setPose(PUCKER);
     expect(s.step().converged).toBe(true);
     expect(s.x[13 * 3 + 1] - s.x[14 * 3 + 1]).toBeGreaterThan(0);
     expect(contactReport(s.contact!, s.x).lipMin).toBeGreaterThan(2e-4);
-  }, 180000); // ~60 s here with skin bending (decision log 25), 13 s without
+  }, 60000);
 
   it('Woodbury contact preconditioner equals a refactorised matrix (no truncation)', () => {
     const sim = new FaceSim(obj);
