@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { RigFile } from '../sim/rig';
-import { deformEmbedded, type RenderMesh } from '../sim/layers';
+import { deformRender, type RenderMesh } from '../sim/layers';
 import { deformWrap, wrapPoints, type Wrap } from '../sim/embed';
 import type { FaceSimOptions, Pose } from '../sim/faceSim';
 import { DEFAULT_FACE_OPTIONS, DEFAULT_HEAD } from '../sim/faceMesh';
@@ -65,7 +65,7 @@ let posAttr: THREE.BufferAttribute | undefined;
 const muscleMeshes: THREE.Mesh[] = [];
 let boneMesh: THREE.Mesh | undefined;
 // smooth render meshes embedded in the simulation tets (deformed on this thread)
-interface Embedded { mesh: THREE.Mesh; emb: RenderMesh['emb']; pos: THREE.BufferAttribute }
+interface Embedded { mesh: THREE.Mesh; r: RenderMesh; pos: THREE.BufferAttribute }
 let skinRender: Embedded | undefined;
 const muscleRenders: Embedded[] = [];
 let deformMs = 0;
@@ -289,7 +289,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
       g.computeVertexNormals();
       const mesh = new THREE.Mesh(g, mat);
       scene.add(mesh);
-      return { mesh, emb: r.emb, pos };
+      return { mesh, r, pos };
     };
     skinRender = embedded(m.render.skin, skinMat);
     skinRender.mesh.renderOrder = 2;
@@ -654,7 +654,7 @@ function frame() {
     const td = performance.now();
     for (const e of [skinRender, ...muscleRenders]) {
       if (!e || !(e.mesh.visible || (e === skinRender && skinBacking?.visible))) continue;
-      deformEmbedded(e.emb, latest, e.pos.array as Float32Array);
+      deformRender(e.r, latest, e.pos.array as Float32Array);
       e.pos.needsUpdate = true;
       e.mesh.geometry.computeVertexNormals();
     }

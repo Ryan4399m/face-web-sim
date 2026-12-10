@@ -247,3 +247,61 @@ export function deformWrap(w: Wrap, x: ArrayLike<number>, n: ArrayLike<number>, 
     }
   }
 }
+
+/**
+ * Smoothing of the embedded DISPLACEMENT field (decision log 24). A barycentric tet
+ * embedding moves a render surface piecewise-linearly, so every coarse tet face it crosses
+ * becomes a kink when the tets deform: the "tinfoil" look. Low-pass filtering the
+ * displacement u = x - X (Taubin lambda|mu passes, which do not shrink u the way plain
+ * Laplacian passes do) removes kinks on the scale of a few render edges while keeping the
+ * rest shape's own detail, since X is untouched. Cost: iters * 2 sweeps over the edges.
+ */
+export interface DisplacementSmoother {
+  off: Uint32Array; // CSR offsets into nb
+  nb: Uint32Array;
+  rest: Float32Array;
+  u: Float64Array;
+  t: Float64Array;
+  iters: number;
+}
+
+export function displacementSmoother(rest: ArrayLike<number>, tris: ArrayLike<number>, iters: number): DisplacementSmoother {
+  const n = rest.length / 3;
+  const sets: Set<number>[] = Array.from({ length: n }, () => new Set());
+  for (let f = 0; f < tris.length; f += 3)
+    for (let e = 0; e < 3; e++) {
+      const a = tris[f + e], b = tris[f + ((e + 1) % 3)];
+      sets[a].add(b);
+      sets[b].add(a);
+    }
+  const off = new Uint32Array(n + 1);
+  for (let v = 0; v < n; v++) off[v + 1] = off[v] + sets[v].size;
+  const nb = new Uint32Array(off[n]);
+  for (let v = 0; v < n; v++) nb.set([...sets[v]], off[v]);
+  return { off, nb, rest: Float32Array.from(rest), u: new Float64Array(n * 3), t: new Float64Array(n * 3), iters };
+}
+
+/** In place: out (deformed positions) -> rest + smoothed(out - rest). */
+export function smoothDisplacement(s: DisplacementSmoother, out: Float32Array, lambda = 0.5, mu = -0.53): void {
+  const { off, nb, rest } = s;
+  const n = rest.length / 3;
+  let u = s.u, t = s.t;
+  for (let i = 0; i < n * 3; i++) u[i] = out[i] - rest[i];
+  for (let pass = 0; pass < 2 * s.iters; pass++) {
+    const f = pass & 1 ? mu : lambda;
+    for (let v = 0, a = off[0]; v < n; v++) {
+      const b = off[v + 1], v3 = v * 3;
+      const ux = u[v3], uy = u[v3 + 1], uz = u[v3 + 2];
+      if (a === b) { t[v3] = ux; t[v3 + 1] = uy; t[v3 + 2] = uz; continue; }
+      let sx = 0, sy = 0, sz = 0;
+      for (let k = a; k < b; k++) { const q = nb[k] * 3; sx += u[q]; sy += u[q + 1]; sz += u[q + 2]; }
+      const g = f / (b - a);
+      t[v3] = ux + g * sx - f * ux;
+      t[v3 + 1] = uy + g * sy - f * uy;
+      t[v3 + 2] = uz + g * sz - f * uz;
+      a = b;
+    }
+    const w = u; u = t; t = w;
+  }
+  for (let i = 0; i < n * 3; i++) out[i] = rest[i] + u[i];
+}
