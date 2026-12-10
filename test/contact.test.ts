@@ -75,8 +75,9 @@ describe('collisions', () => {
   it('quasi-static pucker converges (Newton) with the lips apart', () => {
     // skin bending off: this test is about contact convergence. With bending the solve takes
     // ~60 s in one synchronous call, which starves vitest's worker RPC ("Timeout calling
-    // onTaskUpdate") on the CI runner (decision log 25)
-    const s = new FaceSim(obj, { h: Infinity, solver: 'newton', maxIters: 300, gradTol: 1e-7, skinBending: 0 });
+    // onTaskUpdate") on the CI runner (decision log 25). Poisson 0.45 for the same reason: at
+    // the default 0.49 (section 26) Newton needs ~47 s here
+    const s = new FaceSim(obj, { h: Infinity, solver: 'newton', maxIters: 300, gradTol: 1e-7, skinBending: 0, material: { youngs: 15e3, poisson: 0.45, density: 1050 }, skinMaterial: { youngs: 50e3, poisson: 0.45, density: 1100 } });
     s.setPose(PUCKER);
     expect(s.step().converged).toBe(true);
     expect(s.x[13 * 3 + 1] - s.x[14 * 3 + 1]).toBeGreaterThan(0);

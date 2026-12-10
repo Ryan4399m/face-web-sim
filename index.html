@@ -87,6 +87,7 @@
           <label class="check"><input id="showMuscleMesh" type="checkbox" /> Show muscles (red = active)</label>
           <label class="check"><input id="showSkull" type="checkbox" /> Show skull and jaw bones</label>
           <label class="check"><input id="showTeeth" type="checkbox" checked /> Show teeth and tongue</label>
+          <label class="check" title="Edges of the lip tissue tets (skin, muscle and deep layers), drawn through the skin, moving with the simulation."><input id="lipWire" type="checkbox" /> Lip wireframe (simulation tets of the lips)</label>
           <label class="check"><input id="showBone" type="checkbox" /> Show bone attachment surface (deepest tissue layer)</label>
           <label class="check"><input id="smooth" type="checkbox" checked /> Smooth embedded rendering (off = raw simulation mesh)</label>
           <label class="check"><input id="facecap" type="checkbox" /> Optional: Face Cap head as the skin (three.js example model, downloaded from GitHub when ticked)</label>
@@ -139,7 +140,7 @@
           </label>
           <label class="check"><input id="gravity" type="checkbox" checked /> Gravity (9.81 m/s², −y)</label>
           <label class="check" title="Lips against lips, and lip tissue against the teeth and bone (penalty contact, 0.5 mm margin). Costs about 1.5-2.5x per frame while lips touch."><input id="collisions" type="checkbox" checked /> Lip and teeth collisions</label>
-          <label class="check"><input id="showTargets" type="checkbox" checked /> Show target markers</label>
+          <label class="check"><input id="showTargets" type="checkbox" checked /> Show target markers (green: where a preset asks the skin to go; blue: landmark targets on the muscle, after you drag one)</label>
           <label class="check"><input id="wire" type="checkbox" /> Wireframe</label>
         </section>
 

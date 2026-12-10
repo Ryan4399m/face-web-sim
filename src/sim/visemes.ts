@@ -10,10 +10,12 @@
 //   tuck     lower lip raised and pulled back under the upper teeth (F, V), mm
 // The default values are ASSUMPTIONS (rough visual estimates in the spirit of the
 // Preston Blair / MPEG-4 viseme groups), meant to be edited and calibrated against
-// the lab's recordings, not measured data.
+// the lab's recordings, not measured data. The DIRECTION of each landmark's motion
+// for jaw, spread and protrude comes from the Face Cap ARKit shapes (section 26).
 
 import { minJerk, type Pose } from './faceSim';
 import { muscleTargets } from './muscleTargets';
+import { arkitPose, shapeAt, JAW_OPEN_DEG, type Weights } from './arkit';
 
 export interface Viseme {
   name: string;
@@ -79,11 +81,34 @@ export const LIP_LANDMARKS = [...LIP_CORNERS, ...LIP_UPPER, ...LIP_LOWER];
  */
 export function visemeSkinPose(v: Viseme, sideOf: (id: number) => number): Pose {
   const mm = 1e-3;
-  const lm: Pose['landmarks'] = {};
-  for (const id of LIP_CORNERS) lm[id] = [sideOf(id) * v.spread * mm, 0, v.protrude * 0.5 * mm];
-  for (const id of LIP_UPPER) lm[id] = [0, -0.5 * v.close * mm, v.protrude * mm];
-  for (const id of LIP_LOWER) lm[id] = [0, (0.5 * v.close + 0.5 * v.tuck) * mm, (v.protrude - v.tuck) * mm];
+  // Jaw, spread and protrusion move the lips along Face Cap ARKit shapes (section 26):
+  // jaw -> jawOpen (lip motion relative to the jaw), spread -> half mouthStretch + half
+  // mouthSmile, protrude -> mouthPucker, each scaled so the parameter keeps its meaning
+  // in mm (spread = corner motion per side, protrude = lip midline forward).
+  const k = spreadScale(sideOf), w: Weights = {};
+  if (v.jaw) w.jawOpen = v.jaw / JAW_OPEN_DEG;
+  if (v.spread > 0) { const s = v.spread / k.spread; w.mouthStretch_L = s; w.mouthStretch_R = s; w.mouthSmile_L = s; w.mouthSmile_R = s; }
+  if (v.protrude > 0) w.mouthPucker = v.protrude / k.protrude;
+  const p = arkitPose(w, LIP_LANDMARKS);
+  const lm = p.landmarks;
+  // corner narrowing beyond what the pucker gives, and lip closing / tucking: geometric
+  const narrow = Math.max(0, -v.spread - (w.mouthPucker ?? 0) * k.narrow);
+  for (const id of LIP_CORNERS) lm[id][0] -= sideOf(id) * narrow * mm;
+  for (const id of LIP_UPPER) lm[id][1] -= 0.5 * v.close * mm;
+  for (const id of LIP_LOWER) { lm[id][1] += (0.5 * v.close + 0.5 * v.tuck) * mm; lm[id][2] -= v.tuck * mm; }
   return { jaw: (v.jaw * Math.PI) / 180, landmarks: lm, muscles: {} };
+}
+
+/** mm per unit weight: corner lateral motion of (stretch + smile), midline forward and corner inward motion of mouthPucker. */
+function spreadScale(sideOf: (id: number) => number) {
+  const lat = (n: string, id: number) => sideOf(id) * shapeAt(n, id, 0);
+  const side = (id: number, s: 'L' | 'R') => lat(`mouthStretch_${s}`, id) + lat(`mouthSmile_${s}`, id);
+  const L = LIP_CORNERS.map((id) => side(id, sideOf(id) > 0 ? 'L' : 'R'));
+  return {
+    spread: (L[0] + L[1]) / 2,
+    protrude: (shapeAt('mouthPucker', 13, 2) + shapeAt('mouthPucker', 14, 2)) / 2,
+    narrow: -(lat('mouthPucker', LIP_CORNERS[0]) + lat('mouthPucker', LIP_CORNERS[1])) / 2,
+  };
 }
 
 /** Target pose of a viseme for the muscle landmarks (fitted so the skin reaches visemeSkinPose; section 20). */

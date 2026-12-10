@@ -1667,6 +1667,76 @@ lip-blend-bend1e-4 / 3e-4 / 1e-3.
   - Since John's first impression of section 24 was "barely a difference", this needs his eye
     before more tuning.
 
+## 26. Lip volume, presets from artist-made shapes, lip wireframe (Dec 10)
+
+**Request (john).** "The crinkling seems to be fixed but the preset landmarks move unrealistically, and the lips have no volume. Can you add volume preservation and maybe a wireframe for the lips?" His screenshot: mouth open, lower lip a thin flat band, lower-lip markers well below the lip.
+
+### 26.1 Diagnosis
+
+- **Volume.** `bench/lip-volume.ts` measures the lip tets (`lipRegion.lipTets`: an ellipse 30 x 17 mm around the mouth, up to 30 mm deep; 576 upper and 619 lower tets) over the 25 lab poses. Each pose runs a 20-frame min-jerk ramp plus 40 hold frames at 60 Hz with 6 L-BFGS iterations, at app defaults.
+  - At ν 0.45 the total lip volume stays within −10 % / +3 %, and the skin-to-bone thickness at the lips does not drop.
+  - Locally, though, the tissue is badly distorted. Over the 25 poses there are 117 inside-out lip tets (J < 0), 495 squashed (J < 0.5) and 696 swollen (J > 1.5). J ranges from −2.9 to 4.6.
+  - So "no volume" is not lost volume. The causes are tissue redistributing (ν 0.45 is fairly compressible: K/μ = 9.7), the uniform skin colour (the vermilion cannot be seen), and the poses themselves.
+- **Markers.** The landmarks drive the muscle layer, and the fitted targets overshoot the skin goal by about 2x (section 20; up to 27 mm for a 13 mm skin goal). The app drew those targets, so preset markers floated off the lips.
+- **Preset motion.** The offsets were my own estimates (section 15) and moved only along simple axes. For example, a jaw-open viseme moved the lips rigidly with the jaw, and a smile moved the corners out, up and back by fixed mm.
+
+### 26.2 Changes
+
+1. **Nearly incompressible tissue.** Tissue and skin Poisson ratio is now 0.49, up from 0.45: K/μ = 50 (soft tissue is commonly modelled as nearly incompressible). Stable neo-Hookean stays well behaved at this ratio (Smith 2018). Frame cost is unchanged (AU 12+25 hold: 29.9 ms vs 29.9 ms per frame; L-BFGS H0 already scales with 2μ+λ).
+
+   | ν (same old tables, 3 poses) | inverted AU 6+12+25ii / AA / EH | J<0.5 / J>1.5 (6+12+25ii) | upper-lip volume (6+12+25ii) |
+   |---|---|---|---|
+   | 0.45 | 18 / 17 / 9 | 67 / 115 | 0.897 |
+   | 0.48 | 10 / 10 / 5 | 47 / 61 | 0.939 |
+   | 0.49 | 9 / 8 / 2 | 28 / 38 | 0.955 |
+
+2. **Presets from Face Cap's ARKit shapes.** `tools/facecap/arkit-shapes.ts` reads 31 of the 52 ARKit blendshapes of facecap.glb (three.js r187 example, licence unverified, downloaded at run time and not committed). Each shape at weight 1 goes through the same similarity + RBF registration as the Face Cap skin (section 21; landmark RMS 0.49 mm after the warp). The script then samples the shape at the 22 lab landmarks and writes `src/sim/arkitShapes.data.ts` (mm, simulation frame).
+   - **Jaw shapes.** The Face Cap jaw rotates and slides. A least-squares fit to 8 chin points gives a 22.1° hinge about the simulation condyle plus a (−2.4, +15.6) mm slide, with 3.1 mm chin RMS. The simulation jaw is a pure hinge, so lower-face offsets are stored relative to the Face Cap jaw (rotation + slide), i.e. lip motion relative to the lower teeth. The slide is dropped.
+   - **Lab AUs** (`labPoses.ts`) are now blends of ARKit shapes, e.g. AU12 = 0.7 mouthSmile_L/R, AU1 = 0.5 browInnerUp, AU25 = 0.15 jawOpen + 0.3 mouthLowerDown. The shapes fix each landmark's direction and relative size, which is artist data. The weights are ASSUMPTIONS still to be calibrated against the lab recordings.
+   - **Viseme parameters** keep their meaning in mm (spread per corner, protrude at the lip midline) but now move along shapes. jaw → jawOpen (so lips open relative to the teeth as on the artist head), spread → mouthStretch + mouthSmile, protrude → mouthPucker. Narrowing beyond the pucker, close and tuck stay geometric. Tests check that spread 4 mm gives 4.0 mm of corner motion and protrude 6 mm gives 6.0 mm.
+   - Muscle tables re-fitted (`tools/fit-muscle-targets.ts`, ITERS=3, 39 poses, 30 min): mean skin error 1.40 → 0.87 mm, skin follow 0.61 → 0.92 (`bench/results/muscle-targets-fit.json`).
+3. **Markers show the skin goal.** For a viseme or lab pose, the markers (now green) show where the preset asks the SKIN to go. Dragging one switches back to the blue muscle targets.
+4. **Lip wireframe.** A new checkbox draws the edges of the lip tets in all tissue layers (`lipRegion.tetEdges`, a line set on the live node buffer) through the skin.
+5. **Lip colour.** The vermilion (inside the MediaPipe outer lip contour, 1.5 mm fade) is tinted red on the sim skin and the smooth render skin. This changes rendering only, but it makes the lip volume visible.
+
+### 26.3 Results
+
+`bench/results/lip-volume-before.json` (main, ν 0.45, old presets) vs `lip-volume-after.json` (this change), 25 lab poses:
+
+| | before | after |
+|---|---|---|
+| inside-out lip tets (sum over poses) | 117 | 97 |
+| squashed J < 0.5 | 495 | 410 |
+| swollen J > 1.5 | 696 | 274 |
+| J range | −2.86 … 4.61 | −2.14 … 3.28 |
+| lip volume range (ratio to rest) | 0.897 … 1.033 | 0.911 … 1.009 |
+| skin error vs goal, mean of means / worst (mm) | 0.53 / 10.5 | 0.76 / 7.0 |
+
+The skin errors compare different goals. The new presets ask for more (e.g. smile corners 8 mm and pulled back along the teeth), so the mean rises while the worst case falls.
+
+| pose | inverted (before → after) | J>1.5 | lower-lip thickness mm (rest 8.7) | skin error max mm |
+|---|---|---|---|---|
+| Phoneme AA | 17 → 9 | 86 → 20 | 9.6 → 10.0 | 4.83 → 3.34 |
+| Phoneme UW | 20 → 12 | 31 → 15 | 8.3 → 9.9 | 3.63 → 1.83 |
+| Phoneme EH | 9 → 11 | 42 → 13 | 8.7 → 8.8 | 4.34 → 1.88 |
+| AU 22 | 18 → 5 | 38 → 16 | 8.2 → 10.5 | 2.91 → 1.17 |
+| AU 6+12+25ii | 18 → 21 | 115 → 80 | 9.7 → 7.7 | 10.5 → 7.0 |
+
+Crinkle bench (`bench/results/lip-volume26-crinkle.json` vs section 25 `lip-blend-bend-fit.json`):
+- Lip-line roughness 2.26 → 2.29 mm (unchanged).
+- Sim creases > 20° 47 → 54.
+- Drawn smooth-skin creases > 10° 1857 → 1432.
+- **Worse:** render vertices inside the teeth 288 → 942 (sim nodes 0 → 9). This is mostly the spread visemes (IY 1 → 137, Y 5 → 112, EH 0 → 101): the artist shapes pull the corners about 5 mm back along the teeth, and the smoothed render skin dips into the side teeth. Collisions keep the simulation nodes out (at most 2 per pose).
+
+Screenshots: `/mnt/project-files/face-web-sim/screens/lip-volume-before-after.png` (AA, UW, AU 6+12+25ii).
+
+### 26.4 Limits and open points
+
+- About 4 inside-out tets per pose remain. They are sliver tets (0.1–0.4 mm³) at the inner mouth corners (nodes 62/78/191/292/308/415), where the 3-layer extrusion meets the mouth slit. Fixing them needs a remeshed corner or an inversion barrier (IPC-style log barrier, Li 2020), not a material change.
+- In AA the upper lip still sits behind the upper incisors at the sides in profile, as before this change.
+- In the maximum smile the corners stop about 7 mm short of the goal, and the side teeth show through the corners in the render.
+- The ARKit weights per lab pose are assumptions, and the Face Cap asset licence is unverified. Only the derived landmark offsets (22 points x 31 shapes) are committed.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
