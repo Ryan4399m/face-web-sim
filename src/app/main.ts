@@ -17,6 +17,8 @@ import { applyGains } from '../sim/muscleTargets';
 import { crownsOnly, tongueMesh, tongueShape, type TriMesh } from '../sim/teeth';
 import { buildFacecap, hideMouthBag, loadFacecap, weldedNormals, type FacecapScene } from './facecap';
 import { innerLip, mouthBag, nearLipLine } from '../sim/facecapFit';
+import { SkinLook, type LookMode } from './skinLook';
+import { chartMask, delight, demoAlbedo, fitSplats, mediapipeUV, resample, skinRenderUV, unwrapPhoto, type Img } from '../sim/appearance';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const view = $('view');
@@ -70,6 +72,14 @@ interface Embedded { mesh: THREE.Mesh; r: RenderMesh; pos: THREE.BufferAttribute
 let skinRender: Embedded | undefined;
 const muscleRenders: Embedded[] = [];
 let deformMs = 0;
+// skin looks (decision log 29): colour from the demo skin or a photo, carried by a texture or splats
+const look = new SkinLook(renderer);
+scene.add(look.group);
+let lookUV: { uv: Float32Array; tris: Uint32Array } | undefined;
+let skinRUV: Float32Array | undefined;
+let demoImg: Img | undefined;
+let photoImg: Img | undefined;
+let lookReady = false;
 const boneMat = new THREE.MeshStandardMaterial({ color: 0xe8dfc6, roughness: 0.9, side: THREE.DoubleSide });
 const MUSCLE_REST = new THREE.Color(0xb86b6b), MUSCLE_ACTIVE = new THREE.Color(0xe0141e);
 
@@ -322,6 +332,13 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
       return { mesh, r, pos };
     };
     skinRender = embedded(m.render.skin, skinMat);
+    lookReady = false;
+    skinRUV = undefined;
+    if (m.source === 'generic' && genericObj) {
+      lookUV ??= mediapipeUV(genericObj);
+      const r = skinRenderUV(m.rest, m.tris, lookUV.uv);
+      if (r.length === m.render.skin.rest.length) skinRUV = r;
+    }
     skinRender.mesh.geometry.setAttribute('color', new THREE.BufferAttribute(m.source === 'generic' ? lipColours(lipColourWeight(m.rest, m.render.skin.rest)) : new Float32Array(m.render.skin.rest.length).fill(1), 3));
     skinRender.mesh.renderOrder = 2;
     skinRender.mesh.add(new THREE.Mesh(skinRender.mesh.geometry, innerMat));
@@ -359,6 +376,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     skinTris = m.tris;
     setupFacecap(m.rest, m.tris);
     if (m.source === 'generic') goNeutral();
+    if ($<HTMLSelectElement>('skinLook').value !== 'shaded') void rebuildLook();
   } else if (m.type === 'rig') {
     const blob = new Blob([m.json], { type: 'application/json' });
     const a = document.createElement('a');
@@ -373,7 +391,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     updatePlayhead(s.play);
     setSkullJaw(isRig ? 0 : s.jaw);
     $('stats').textContent =
-      `${meshInfo}\n${renderInfo}, deform ${deformMs.toFixed(2)} ms/frame\n` +
+      `${meshInfo}\n${renderInfo}, deform ${deformMs.toFixed(2)} ms/frame${look.mode !== 'shaded' && lookReady ? `, skin look ${look.cpuMs.toFixed(2)} ms` : ''}\n` +
       `t = ${s.t.toFixed(2)} s   transition ${(s.progress * 100).toFixed(0)} %\n` +
       `solve ${s.ms.toFixed(1)} ms, ${s.iters} L-BFGS iters\n` +
       `|grad|∞ = ${s.gradInf.toExponential(1)} N ${s.converged ? '(converged)' : ''}\n` +
@@ -620,6 +638,7 @@ const setOpacity = (v: number) => {
   innerMat.visible = v >= 1; // see-through skin: show the inner layers, not the dark inside
   skinMat.depthWrite = v >= 1;
   skinMat.needsUpdate = true;
+  for (const lm of look.meshMaterials) { lm.opacity = v; lm.transparent = v < 1; lm.depthWrite = v >= 1; lm.needsUpdate = true; }
   if (facecap) {
     const fm = facecap.head.material as THREE.MeshStandardMaterial;
     fm.opacity = v; fm.transparent = v < 1; fm.depthWrite = v >= 1; fm.needsUpdate = true;
@@ -670,6 +689,18 @@ initPhotoPanel(
       refreshMarkers();
       if (solve) send({ type: 'goto', pose: structuredClone(target), duration: duration ?? +dur.value });
     },
+    skin: (photo, lms) => {
+      if (!lookUV) return;
+      const un = unwrapPhoto(photo, lms, lookUV.uv, lookUV.tris, 1024);
+      // remove the photo's own shading so the scene lights do not shade the face twice (decision log 29)
+      photoImg = delight(un, un.seen, 24);
+      const srcSel = $<HTMLSelectElement>('skinSource');
+      srcSel.options[1].disabled = false;
+      srcSel.value = 'photo';
+      const lookSel = $<HTMLSelectElement>('skinLook');
+      if (lookSel.value === 'shaded') lookSel.value = 'baked';
+      void rebuildLook(true);
+    },
   },
   $('go').closest('section')!,
 );
@@ -681,6 +712,36 @@ $<HTMLInputElement>('gravity').onchange = (e) => send({ type: 'params', gravityO
 $<HTMLInputElement>('collisions').onchange = (e) => send({ type: 'params', collisions: (e.target as HTMLInputElement).checked });
 $<HTMLInputElement>('showTargets').onchange = refreshMarkers;
 $<HTMLInputElement>('facecap').onchange = () => rest && skinTris && setupFacecap(rest, skinTris);
+/** (Re)build the skin look's colours and splats for the current skin; cheap when only the mode changes. */
+async function rebuildLook(rebuild = false) {
+  look.mode = $<HTMLSelectElement>('skinLook').value as LookMode;
+  const info = $('lookInfo');
+  if (look.mode === 'shaded') { info.textContent = ''; applyVisibility(); return; }
+  if (!skinRender || !skinRUV || !lookUV) { info.textContent = 'Skin looks need the generic face (a loaded rig has no UV chart).'; applyVisibility(); return; }
+  if (!lookReady || rebuild) {
+    info.textContent = 'Building skin colours and splats...';
+    await new Promise((r) => setTimeout(r, 30)); // let the message paint
+    const t0 = performance.now();
+    const usePhoto = $<HTMLSelectElement>('skinSource').value === 'photo' && photoImg;
+    const src = usePhoto ? photoImg! : (demoImg ??= demoAlbedo(1024, lookUV.uv, lookUV.tris));
+    const tAlb = performance.now() - t0;
+    const FIT = 512;
+    const fit = { ...resample(src, FIT).small, mask: chartMask(FIT, lookUV.uv, lookUV.tris) };
+    const t1 = performance.now();
+    const splats = fitSplats(fit, +$<HTMLSelectElement>('splatK').value, { overlap: 0.4, maxAspect: 4 });
+    const fitMs = performance.now() - t1;
+    look.setSkin(skinRender.mesh.geometry, skinRUV, skinRender.r.tris);
+    look.setAppearance(src, splats, FIT);
+    lookReady = true;
+    info.textContent = `${usePhoto ? 'photo' : 'demo skin'}: ${splats.length} splats (${look.splatCount} on the skin, ${(splats.length * 9 / 1024).toFixed(0)} KB stored); ` +
+      `colours ${tAlb.toFixed(0)} ms, fit ${fitMs.toFixed(0)} ms, bake ${look.bakeMs.toFixed(0)} ms`;
+  }
+  applyVisibility();
+  latest ??= lastX?.slice();
+}
+$<HTMLSelectElement>('skinLook').onchange = () => void rebuildLook();
+$<HTMLSelectElement>('skinSource').onchange = () => void rebuildLook(true);
+$<HTMLSelectElement>('splatK').onchange = () => void rebuildLook(true);
 $<HTMLInputElement>('wire').onchange = (e) => (skinMat.wireframe = (e.target as HTMLInputElement).checked);
 
 // ---------------------------------------------------------------- render loop
@@ -698,7 +759,7 @@ function frame() {
     });
     const td = performance.now();
     for (const e of [skinRender, ...muscleRenders]) {
-      if (!e || !(e.mesh.visible || (e === skinRender && skinBacking?.visible))) continue;
+      if (!e || !(e.mesh.visible || (e === skinRender && (skinBacking?.visible || look.group.visible)))) continue;
       deformRender(e.r, latest, e.pos.array as Float32Array);
       e.pos.needsUpdate = true;
       e.mesh.geometry.computeVertexNormals();
@@ -718,6 +779,11 @@ function frame() {
     latest = undefined;
   }
   controls.update();
+  // per-frame work of the live looks only (texture looks cost nothing extra)
+  if (lookReady && skinRender && (look.mode === 'splats' ? skinRender.mesh.visible : (look.mode === 'dense' || look.mode === 'rects') && look.group.visible)) {
+    look.update(skinRender.pos.array as Float32Array, skinRender.mesh.geometry.attributes.normal.array as Float32Array, camera);
+    look.prepass(camera);
+  }
   renderer.render(scene, camera);
 }
 resize();
@@ -729,7 +795,13 @@ function applyVisibility() {
   const skinOn = +opacity.value > 0;
   const fc = !!facecap && smooth && $<HTMLInputElement>('facecap').checked;
   if (skin) skin.visible = skinOn && !smooth;
-  if (skinRender) skinRender.mesh.visible = skinOn && smooth && !fc;
+  const lookOn = lookReady && look.mode !== 'shaded' && !isRig;
+  if (skinRender) {
+    skinRender.mesh.material = (lookOn && look.material()) || skinMat;
+    skinRender.mesh.visible = skinOn && smooth && !fc && (!lookOn || look.meshVisible);
+  }
+  look.group.visible = lookOn && !look.meshVisible && skinOn && smooth && !fc;
+  if (!look.group.visible) look.syncVisibility();
   if (skinBacking) skinBacking.visible = skinOn && fc && +opacity.value >= 1;
   if (facecap) {
     facecap.head.visible = skinOn && fc;

@@ -92,6 +92,26 @@
           <label class="check"><input id="smooth" type="checkbox" checked /> Smooth embedded rendering (off = raw simulation mesh)</label>
           <label class="check"><input id="facecap" type="checkbox" /> Optional: Face Cap head as the skin (three.js example model, downloaded from GitHub when ticked)</label>
           <div id="facecapInfo" class="hint"></div>
+          <label>Skin look
+            <select id="skinLook" title="How skin colour is drawn on the smooth skin (decision log 29). Shaded is the default; the others take colours from the demo skin or a photo.">
+              <option value="shaded" selected>Shaded colour (default)</option>
+              <option value="baked">Adaptive splats, baked into a texture (recommended)</option>
+              <option value="texture">Full-resolution texture (1024²)</option>
+              <option value="splats">Adaptive splats, live every frame (sort-free)</option>
+              <option value="dense">Dense splats, 3DGS-style (sorted, no mesh)</option>
+              <option value="rects">Tangent rectangles (no mesh)</option>
+            </select>
+          </label>
+          <label>Skin colours from
+            <select id="skinSource">
+              <option value="demo" selected>Demo skin (procedural)</option>
+              <option value="photo" disabled>Photo (press "Use photo as skin colour")</option>
+            </select>
+          </label>
+          <label>Splat budget
+            <select id="splatK"><option>1024</option><option>2048</option><option selected>4096</option><option>16384</option></select>
+          </label>
+          <div id="lookInfo" class="hint"></div>
           <div class="row"><button id="xray">X-ray view</button><button id="skinView">Skin only</button></div>
         </section>
 

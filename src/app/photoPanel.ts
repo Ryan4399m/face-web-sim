@@ -12,6 +12,8 @@ export interface PhotoHost {
   rig(): { rest: ArrayLike<number>; jawPivot: number[]; mouthY: number } | undefined;
   /** replace the jaw and landmark targets; solve = also start the transition */
   apply(pose: Pose, solve: boolean, duration?: number): void;
+  /** use the photo's colours as the skin (decision log 29): pixels + the 478 detected landmarks */
+  skin?(photo: ImageData, lms: NormLandmark[]): void;
 }
 
 const REGION_COLOR: Record<string, string> = { brows: '#7bd88f', eyelids: '#4fc3ff', lips: '#ff6b8a' };
@@ -31,6 +33,7 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
       <button id="phNeutral" title="Store this face as the person's neutral; later photos are measured relative to it">Set as neutral</button>
       <button id="phApply" class="primary">Use as target</button>
     </div>
+    <div class="row"><button id="phSkin" title="Unwraps the photo onto the face's UV chart and switches the skin look to it (Layers panel). Stays in this browser.">Use photo as skin colour</button></div>
     <label>Expression strength <span id="phGainVal">1.50</span>
       <input id="phGain" type="range" min="0" max="2.5" step="0.05" value="1.5" />
     </label>
@@ -49,6 +52,7 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
   let loading: Promise<FaceLandmarker> | undefined;
   let mode: 'IMAGE' | 'VIDEO' = 'IMAGE';
   let lastFit: PhotoFit | undefined;
+  let lastShot: { src: CanvasImageSource; w: number; h: number; lms: NormLandmark[] } | undefined;
   let neutral: Float64Array | undefined;
   let detectMs = 0;
   let stream: MediaStream | undefined;
@@ -166,6 +170,7 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
     detectMs = performance.now() - t;
     const lms = res.faceLandmarks[0];
     lastFit = process(lms, img.width, img.height);
+    lastShot = lms ? { src: img, w: img.width, h: img.height, lms } : undefined;
     draw(img, img.width, img.height, lms);
     report(lastFit, lastFit && toPose(lastFit));
   };
@@ -227,6 +232,7 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
           detectMs = performance.now() - t;
           const lms = res.faceLandmarks[0];
           lastFit = process(lms, video.videoWidth, video.videoHeight);
+          lastShot = lms ? { src: video, w: video.videoWidth, h: video.videoHeight, lms } : undefined;
           draw(video, video.videoWidth, video.videoHeight, lms, true);
           if (neutralCountdown) {
             const left = (neutralCountdown - t) / 1000;
@@ -273,6 +279,16 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
     loop();
   }
 
+  $('phSkin').onclick = () => {
+    if (!lastShot || !host.skin) { stats.textContent = 'Open an image or start the webcam first (a face must be detected).'; return; }
+    // native resolution, at most 1280 px on the long side; not mirrored (landmarks are in source coordinates)
+    const sc = Math.min(1, 1280 / Math.max(lastShot.w, lastShot.h));
+    const c = document.createElement('canvas');
+    c.width = Math.round(lastShot.w * sc); c.height = Math.round(lastShot.h * sc);
+    const g = c.getContext('2d')!;
+    g.drawImage(lastShot.src, 0, 0, c.width, c.height);
+    host.skin(g.getImageData(0, 0, c.width, c.height), lastShot.lms);
+  };
   $('phNeutral').onclick = () => {
     if (!lastFit) return;
     neutral = lastFit.aligned.slice();

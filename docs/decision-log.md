@@ -1852,6 +1852,104 @@ All 76 tests pass. Screenshots: `/mnt/project-files/face-web-sim/screens/head-sh
 - Lumps on the cranium follow the registered skull (BodyParts3D) plus a constant scalp thickness.
 - The head proportions are those of section 16 (GOL 190 / XCB 145 mm).
 
+## 29. A cheap "splatting-style" skin look (Dec 10)
+
+**Request (john).** "Find a very cheap way of doing Gaussian splatting, maybe find some shortcuts to still give a desirable outcome, maybe less Gaussians but larger individual ones for cheeks and forehead? Or maybe instead of ellipsoids they're rectangles tangent to the face to form some cheap mesh. If Gaussian splatting isn't the best for this maybe try that other way. Try to come up with something that is novel from SOTA research."
+
+Splatting here is for **appearance only** (skin colour); the physics, and the surface the splats sit on, stay the FEM skin. The current shaded face stays the default; every new look is an option in Layers → Skin look.
+
+### 29.1 What already exists (brief survey, Dec 10)
+
+| idea | closest published work | what it does |
+|---|---|---|
+| 3D Gaussians, sorted alpha blending | 3DGS (Kerbl et al. 2023) | 100k-1M Gaussians trained by SGD from many photos; depth sort every frame |
+| flat Gaussians on the surface ("surfels") | 2DGS (Huang et al. 2024) | 2D disks, exact ray-disk evaluation; better geometry, same training |
+| fewer, larger Gaussians (john's idea 1) | Textured Gaussians (Chao et al. 2024); "Less Gaussians, Texture More" (2026); GStex (2024) | fewer primitives, each with its own small texture |
+| tangent rectangles (john's idea 2) | BBSplat, billboard splatting (Svitov et al. 2024) | textured planar billboards with learned alpha |
+| Gaussians bound to a face mesh | GaussianAvatars (Qian et al. 2024), SplattingAvatar (Shao et al. 2024), mesh-based GS deformation (Gao et al. 2024) | splats ride on FLAME / mesh triangles; GaussianAvatars uses triangle rotation + one isotropic scale |
+| no sorting | Sort-free GS via weighted-sum rendering (Hou et al. ICLR 2025); Duplex-GS (2025) | learned order-independent weights |
+| normalised splatting with a visibility pass | High-quality surface splatting on today's GPUs (Botsch et al. 2005) | depth pass, additive accumulation of w·c and w, divide |
+| Gaussians fitted to a 2D image | GaussianImage (Zhang et al. ECCV 2024) | thousands of 2D Gaussians fitted by SGD as an image codec |
+
+So both of john's ideas exist in the literature, as trained methods for capture. What we did not find in this brief search (**a search, not proof of novelty**) is the combination we need: no training and no multi-view capture, Gaussians bound to a *physically simulated* skin that deforms with full in-plane strain, and a single photo or webcam frame as the only input.
+
+### 29.2 Method (src/sim/appearance.ts, src/app/skinLook.ts)
+
+1. **One colour chart for everything.** Skin colour lives in the MediaPipe UV chart (the canonical model's `vt`). Each Loop-subdivided render-skin vertex gets (u, v, face weight) by the same subdivision as the render mesh. The head cap has no photo data: its face weight is 0 and it gets the base skin tone.
+2. **Adaptive Gaussians without training** (`fitSplats`). A kd-tree over the chart splits the cell with the largest colour error (sum of squared deviation from its mean, O(1) per cell from summed-area tables) until k cells exist. Cells are split across their long side when needed to keep the aspect ratio ≤ 4. Each cell becomes one axis-aligned 2D Gaussian with σ = 0.4 × cell size and the cell's mean colour. Four Jacobi-style sweeps then correct the colours against the normalised render: c_i += Σ_p w_ip (I_p − R_p) / Σ_p w_ip. This gives large splats on cheeks and forehead and small ones at lips, brows and lash lines (john's idea 1), with no gradient descent: 0.3-0.6 s for 4k splats on a 512² chart.
+3. **Bound to the simulated skin with full strain.** Each Gaussian's centre is stored as barycentric coordinates in the render triangle that contains it in the chart. Its two axes are stored as combinations of that triangle's edges, i.e. the triangle's affine map from chart to 3D. Every frame the splat therefore stretches and shears with the FEM skin's in-plane deformation gradient, not just a rotation and one scale. A unit test checks that this is exact for affine motions.
+4. **Sort-free live splatting on the physics mesh** (look "Adaptive splats, live").
+   - The skin mesh writes depth into a half-float buffer.
+   - Each splat is a tangent quad at ±3σ, pulled 1.5 mm toward the camera, and adds (w·c, w) with w = exp(−r²/2), with no sorting.
+   - The skin's material reads Σw·c / Σw back at its own pixel (Botsch et al. 2005 normalisation, with the simulated mesh as the visibility proxy).
+5. **Bake.** Because the splats carry albedo only and are affinely bound, the live pass equals drawing the same splats once into the chart and texturing the skin with the result. The match is exact up to the per-triangle affine approximation. Look "Adaptive splats, baked" does this. It costs nothing per frame, and the splats remain the compact stored form (9 bytes each when quantised).
+6. **Photo or webcam as the source.**
+   - Photo panel → "Use photo as skin colour": the 468 detected landmarks map every visible face triangle of the photo into the chart (`unwrapPhoto`). Triangles that face away from the camera, or whose image/chart area ratio is < 0.4 × the median, are skipped, and the holes are filled by pull-push.
+   - Then a cheap de-lighting (`delight`, self-quotient image: divide by the photo's own blurred luminance, σ = 24 px of 1024, then rescale to the mean) keeps the scene lights from shading the face twice.
+   - Nothing is uploaded.
+7. **Baselines in the same code.** Full-resolution and low-resolution textures, vertex colours, a 3DGS-style look (one isotropic tangent Gaussian per render vertex, alpha-blended after a CPU 16-bit counting sort, no mesh), and opaque tangent rectangles made of the kd cells ×1.25 with no mesh (john's idea 2).
+
+### 29.3 Benchmark (bench/skin-look.ts; numbers in bench/results/skin-look.md / .json)
+
+**Ground truth** is a procedural demo skin in the 1024² chart. It has smooth cheeks and forehead, sharp lips, brows and lash lines, freckles, and pore noise. The container cannot fetch a photo of a person and none is committed, so **all quality numbers are on this synthetic skin** (flagged).
+
+**A. Texture space** (PSNR / SSIM against the 1024² truth over the face chart). Every representation was decoded, so splats were scored after quantisation to 9 B. BC1 was produced by a simple bounding-box encoder; a production encoder would be ~0.5-1 dB better (estimate, not measured).
+
+| budget | RGB8 texture | BC1 texture | uniform splats | adaptive splats |
+|---|---|---|---|---|
+| ~8-9 KB | (64² = 12 KB) 29.80 / 0.854 | 128²: 31.64 / 0.868 | 932: 28.76 / 0.847 | **1024: 34.31 / 0.878** |
+| ~32-48 KB | 128²: 32.09 / 0.872 | 256²: 33.79 / **0.900** | 3597: 30.77 / 0.856 | **4096: 36.14** / 0.892 |
+| ~128-192 KB | 256²: 34.47 / 0.909 | 512²: **36.96 / 0.956** | 10821 (95 KB): 32.62 / 0.874 | 16384 (144 KB): 36.94 / 0.911 |
+
+- At equal bytes, adaptive splats beat an RGB8 texture by 4.0-4.5 dB and BC1 by 2.3-2.7 dB up to ~36 KB.
+- Adaptivity is what matters: uniform splats of the same count are 5.4-5.6 dB worse.
+- At ≥128 KB, BC1 catches up in PSNR. BC1 wins on SSIM from ~32 KB up, because it keeps pore-scale texture that the kd cells average away.
+- Ablation (4096): colour sweeps +0.8 dB (cell means alone 35.32 dB, fitted in 16 ms); σ = 0.4 of the cell beats 0.3 (−0.1 dB) and 0.55 (−0.6 dB); the aspect cap gains +0.3 dB.
+
+**B. On the simulated face.** The full head was rendered in headless Chromium at 768², with a render skin of 11,047 vertices, under 3 quasi-static poses (neutral; smile with jaw 6°; jaw 14° with brows up) and 3 views (front, yaw 40°, mouth close-up). Scores are PSNR / SSIM against the 1024² textured skin inside the face-chart silhouette. Frame time is the median of 30 frames with the skin moving, in **SwiftShader, a CPU rasteriser**: the absolute times are not GPU times, and only large ratios should be trusted (flagged).
+
+| look | stored | PSNR mean / worst (dB) | SSIM | frame (ms, SwiftShader) | CPU per frame (ms) |
+|---|---|---|---|---|---|
+| texture 256² | 192 KB | 41.15 / 39.76 | 0.967 | 51 | 0 |
+| texture 128² | 48 KB | 37.52 / 36.00 | 0.944 | 52 | 0 |
+| vertex colours | 32 KB | 35.97 / 34.08 | 0.932 | 36 | 0 |
+| **adaptive splats 4096, baked** | **36 KB** | **41.86 / 41.63** | 0.955 | 59 | **0** |
+| adaptive splats 4096, live sort-free | 36 KB | 40.99 / 40.72 | 0.954 | 66 | 0.4 |
+| adaptive splats 16384, live | 144 KB | 42.66 / 42.32 | 0.966 | 92 | 1.7 |
+| uniform splats 3597, baked | 32 KB | 35.76 / 34.07 | 0.931 | 65 | 0 |
+| dense 3DGS-style (11k, sorted, no mesh) | 32 KB | 31.46 / 30.52 | 0.908 | **232** | 2.6 |
+| tangent rectangles 4096 (no mesh) | 36 KB | 25.10 / 23.68 | 0.831 | 43 | 0.4 |
+
+- Baked adaptive splats at 36 KB match a 192 KB texture in PSNR (41.9 vs 41.2 dB) and lose 0.012 in SSIM. Quality does not depend on pose (41.63-42.27 dB over the 9 shots), because the binding follows the skin.
+- Live splats come out 0.9 dB *below* the bake of the same splats. That is the expected "bake = live" result, plus artefacts of the live pass: the depth-proxy test leaves a jagged edge where the lips roll at grazing angles (figure). The live pass also costs ~0.4 ms CPU per frame plus a second render pass, and at 16k splats it costs 1.6× the frame.
+- The 3DGS-style look (no mesh, untrained, one Gaussian per vertex) is the worst smooth look: blurred, with a visible vertex-dot pattern. It is also ~4× slower, from the sort plus alpha overdraw.
+- Tangent rectangles (john's idea 2) crack and z-fight wherever the skin curves (nose, lips, chin), even inflated ×1.25: 25 dB, with 98.6 % coverage. Planar patches cannot meet edge to edge over a curved surface. A triangle mesh is exactly the cheap "tangent patch" surface that does, and the simulation already has one.
+
+**C. Photo loop.** The reference face was rendered as a "photo" (front and yaw 40°). MediaPipe found the landmarks in both, unwrap took 240-255 ms, and the result was compared with the true skin.
+
+- Raw PSNR is only 12-13 dB, because the render's lighting and exposure are baked into the photo: the best uniform gain is 1.33-1.36.
+- With the gain removed (fitted against the truth, so an upper bound) the raw unwrap reaches 17.5 dB on the frontal photo. With `delight` it reaches 21.2 dB, a +3.7 dB shading-removal gain (+1.3 dB at yaw 40°).
+- The remaining error is shading at the nose, a 1-3 px misregistration at brow and lip edges, and background seen through the eye and mouth holes of the rendered face.
+- A frontal photo works well in the app. A 40° photo leaves bright patches on the far cheek after de-lighting (screenshots in the PR).
+- **Not yet tested on a real person's photo** (no photo available here).
+
+### 29.4 Decision
+
+- **Default unchanged** (shaded colour).
+- **Recommended new look: "Adaptive splats, baked".** This is john's idea 1 (fewer, larger Gaussians on cheeks and forehead), fitted in closed form and bound to the FEM skin, then baked once. It gives the best quality per byte of anything tested here and costs nothing per frame. It also costs nothing in pose quality: the colour follows the skin's strain exactly.
+- **"Adaptive splats, live (sort-free)"** stays as an option and as the research variant: no sorting, the physics mesh as the visibility proxy, full-strain binding. It is only worth its cost if splats later carry something a texture cannot: per-frame colour from a live webcam, view-dependent sheen, or splats *off* the surface.
+- **Rejected:** the 3DGS-style dense sorted look (4× slower, worst quality without training) and tangent rectangles instead of a mesh (cracks). Both remain selectable for the report screenshots.
+- **What is plausibly new** (inference from a brief search, to be checked properly before claiming it in the report): training-free adaptive Gaussian albedo for a physically simulated face, bound with full in-plane strain, rendered sort-free against the simulation mesh, and the observation that for surface-bound albedo splats the live pass reduces to a one-time bake.
+
+### 29.5 Limits and next steps
+
+- Ground truth is synthetic. Next: john photographs a real face (webcam, frontal, even light) and the app's photo → skin path is compared against a held-out second photo.
+- Exposure and white balance are not corrected. The gain needed here was 1.35, which a grey-card or skin-tone prior could supply.
+- Single-photo de-lighting removes blush-scale colour variation along with the shading (inherent to the self-quotient method).
+- No specular or subsurface terms yet. Skin sheen is the most likely next "desirable look" win, and it is a shader change, not splats.
+- Plausibly novel next step: **strain-driven wrinkle shading**. The FEM already gives the compression of every skin triangle. Darkening or normal-perturbing compressed regions (forehead lines with frontalis, crow's feet with orbicularis oculi) is physically grounded and costs nothing extra per vertex.
+- Off-surface splats for brows and lashes are the one place splats can add what a mesh texture cannot (3D hair fringe). Not prototyped.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -1887,3 +1985,19 @@ All 76 tests pass. Screenshots: `/mnt/project-files/face-web-sim/screens/head-sh
 - Bridson, Marino, Fedkiw. Simulation of Clothing with Folds and Wrinkles. SCA 2003.
 - Bergou, Wardetzky, Harmon, Zorin, Grinspun. A Quadratic Bending Model for Inextensible Surfaces. SGP 2006.
 - Loop. Smooth Subdivision Surfaces Based on Triangles. M.S. thesis, University of Utah, 1987.
+- Kerbl, Kopanas, Leimkühler, Drettakis. 3D Gaussian Splatting for Real-Time Radiance Field Rendering. ACM TOG (SIGGRAPH) 2023.
+- Huang, Yu, Chen, Geiger, Gao. 2D Gaussian Splatting for Geometrically Accurate Radiance Fields. SIGGRAPH 2024.
+- Qian, Kirschstein, Schoneveld, Davoli, Giebenhain, Nießner. GaussianAvatars: Photorealistic Head Avatars with Rigged 3D Gaussians. CVPR 2024. arXiv:2312.02069.
+- Shao, Wang, et al. SplattingAvatar: Realistic Real-Time Human Avatars with Mesh-Embedded Gaussian Splatting. CVPR 2024. arXiv:2403.05087.
+- Gao, Yang, et al. Mesh-based Gaussian Splatting for Real-time Large-scale Deformation. arXiv:2402.04796, 2024.
+- Svitov, Morerio, Agapito, Del Bue. BillBoard Splatting (BBSplat): Learnable Textured Primitives for Novel View Synthesis. arXiv:2411.08508, 2024.
+- Chao, et al. Textured Gaussians for Enhanced 3D Scene Appearance Modeling. arXiv:2411.18625, 2024.
+- Rong, et al. GStex: Per-Primitive Texturing of 2D Gaussian Splatting. arXiv:2409.12954, 2024.
+- Less Gaussians, Texture More: 4K Feed-Forward Textured Splatting. arXiv:2603.25745, 2026.
+- Hou, et al. Sort-free Gaussian Splatting via Weighted Sum Rendering. ICLR 2025. arXiv:2410.18931.
+- Liu, Li, Li, Yu, Lou. Duplex-GS: Proxy-Guided Weighted Blending for Real-Time Order-Independent Gaussian Splatting. arXiv:2508.03180, 2025.
+- Botsch, Hornung, Zwicker, Kobbelt. High-Quality Surface Splatting on Today's GPUs. Eurographics Symposium on Point-Based Graphics 2005.
+- Zhang, et al. GaussianImage: 1000 FPS Image Representation and Compression by 2D Gaussian Splatting. ECCV 2024. arXiv:2403.08551.
+- Gortler, Grzeszczuk, Szeliski, Cohen. The Lumigraph (pull-push hole filling). SIGGRAPH 1996.
+- Wang, Li, Wang. Face Recognition under Varying Lighting Conditions Using Self Quotient Image. IEEE FG 2004.
+- Wang, Bovik, Sheikh, Simoncelli. Image Quality Assessment: From Error Visibility to Structural Similarity (SSIM). IEEE TIP 13(4), 2004.
