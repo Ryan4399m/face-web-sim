@@ -2,7 +2,7 @@
 // Run: npx tsx bench/speech-rest.ts  (WORDS="a|b|..." OPTS=<FaceSim options JSON> TAG=<label>)
 // For each word: settle the rest pose, play the word's timeline at 60 Hz (6 L-BFGS iterations
 // per frame, as in the app), hold rest for 1 s, then compare the lip nodes with the held rest:
-// max deviation (mm), lateral lower lip height change (mean of inner lower lip 88/178/402/318 minus
+// max deviation (mm; all layers, and the skin layer alone), lateral lower lip height change (mean of inner lower lip 88/178/402/318 minus
 // held, mm), the number of lip nodes more than 2 mm off, the width of the narrowest O
 // (corners 61-291, mm; O keys only) and the mean frame time.
 import { readFileSync } from 'node:fs';
@@ -41,13 +41,13 @@ for (const word of words) {
     if (oKeys.some((k) => Math.abs(t - k) < 0.1)) oMin = Math.min(oMin, (sim.x[291 * 3] - sim.x[61 * 3]) * 1e3);
   }
   const X = sim.x;
-  let dmax = 0, off = 0, worst = -1;
-  for (const v of lip) { const d = Math.hypot(X[v * 3] - held[v * 3], X[v * 3 + 1] - held[v * 3 + 1], X[v * 3 + 2] - held[v * 3 + 2]) * 1e3; if (d > dmax) { dmax = d; worst = v; } if (d > 2) off++; }
+  let dmax = 0, dskin = 0, off = 0, worst = -1;
+  for (const v of lip) { const d = Math.hypot(X[v * 3] - held[v * 3], X[v * 3 + 1] - held[v * 3 + 1], X[v * 3 + 2] - held[v * 3 + 2]) * 1e3; if (d > dmax) { dmax = d; worst = v; } if (v < S) dskin = Math.max(dskin, d); if (d > 2) off++; }
   if (process.env.VERBOSE) console.log(word, 'worst node', worst, 'layer', Math.floor(worst / S), 'id', worst % S, 'rest', [0, 1, 2].map((c) => (R[worst * 3 + c] * 1e3).toFixed(1)).join(','), 'held', [0, 1, 2].map((c) => (held[worst * 3 + c] * 1e3).toFixed(1)).join(','), 'end', [0, 1, 2].map((c) => (X[worst * 3 + c] * 1e3).toFixed(1)).join(','));
   const dy = LOWER.reduce((a, v) => a + (X[v * 3 + 1] - held[v * 3 + 1]) * 1e3, 0) / LOWER.length;
-  rows.push({ word, phonemes: names.join(' '), maxDev: +dmax.toFixed(1), lowerLipDy: +dy.toFixed(1), nodesOff2mm: off, narrowestO: Number.isFinite(oMin) ? +oMin.toFixed(1) : '-' });
+  rows.push({ word, phonemes: names.join(' '), maxDev: +dmax.toFixed(1), maxDevSkin: +dskin.toFixed(1), lowerLipDy: +dy.toFixed(1), nodesOff2mm: off, narrowestO: Number.isFinite(oMin) ? +oMin.toFixed(1) : '-' });
 }
 console.log(process.env.TAG ?? JSON.stringify(opts), `lip nodes ${lip.length}, mean ${(ms / frames).toFixed(1)} ms/frame`);
 console.table(rows);
-const wm = rows.map((r) => r.maxDev as number);
-console.log('summary', JSON.stringify({ tag: process.env.TAG, meanMaxDev: +(wm.reduce((a, b) => a + b) / wm.length).toFixed(2), worst: Math.max(...wm), wordsOff: rows.filter((r) => (r.nodesOff2mm as number) > 0).length, msPerFrame: +(ms / frames).toFixed(1) }));
+const wm = rows.map((r) => r.maxDev as number), ws = rows.map((r) => r.maxDevSkin as number);
+console.log('summary', JSON.stringify({ tag: process.env.TAG, meanMaxDev: +(wm.reduce((a, b) => a + b) / wm.length).toFixed(2), worst: Math.max(...wm), meanMaxDevSkin: +(ws.reduce((a, b) => a + b) / ws.length).toFixed(2), worstSkin: Math.max(...ws), wordsOff: rows.filter((r) => (r.nodesOff2mm as number) > 0).length, msPerFrame: +(ms / frames).toFixed(1) }));
