@@ -2,6 +2,7 @@
 // Coordinates: metres, +y up, +z out of the face (MediaPipe canonical frame).
 
 import { bendingPairs, buildBending, type Bending } from './bending';
+import { teethWallUpdateTags } from './teethWall';
 import { buildContact, contactPreconditioner, DEFAULT_CONTACT, type Contact, type ContactOptions } from './contact';
 import { BONE_FREE, BONE_JAW, buildFaceMesh, DEFAULT_FACE_OPTIONS, type FaceMesh, type FaceMeshOptions } from './faceMesh';
 import { buildTetModel, DEFAULT_MATERIAL, snhParams, type Attachments, type Material, type StepState, type TetModel } from './model';
@@ -484,6 +485,7 @@ export class FaceSim {
     const xt = new Float64Array(this.x.length);
     if (Number.isFinite(h)) for (let i = 0; i < xt.length; i++) xt[i] = this.x[i] + h * this.v[i];
     const c = this.collisionsEnabled ? this.contact : undefined;
+    if (c?.wall) teethWallUpdateTags(c.wall, c.jaw, this.x);
     // dynamic frames: nodes within 1 mm of contact too (the set moves during the frame);
     // quasi-static solves: only active contacts (refreshed every 10 iterations), since a
     // stiff H0 entry on a free node slows its convergence (gravity sag: 55 -> 467 iterations)
@@ -569,6 +571,7 @@ export class FaceSim {
     this.x.set(this.mesh.rest);
     this.v.fill(0);
     this.time = 0;
+    this.contact?.wall?.tag.fill(0);
   }
 }
 

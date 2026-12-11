@@ -2081,6 +2081,81 @@ App: "Show landmark handles" checkbox next to "Show target markers" (john): hide
 - The rest pose still shows a thin slit: the lip contact keeps 0.5 mm clearance. A 0.2 mm margin closes the midline (0.4 → 0.1 mm) but makes crossing in a fast frame more likely; not changed here.
 - O inside a word is 39–41 mm wide, not quite the held 37 mm: within a 0.16 s vowel the pose is reached only at its key.
 
+## 31. V reaches the upper incisors again; how the lower lip landmarks move (Dec 11)
+
+**Feedback (john, after PR 26).** "There's a lot less teeth clipping, but two edge landmarks on the lower lip still move like they're weighted, and in 'have a vote', for the V the lips aren't close enough again: the bottom lip should be touching the top two teeth during V. Is it the simulation movement method? Maybe the weights are too heavy? How do landmarks move right now?"
+
+### 31.1 How landmarks move (answer, unchanged by this section)
+
+Each landmark is a target point on the muscle layer (section 19). A spring of 800 N/m per landmark, spread over the muscle nodes by the blended 8 mm field (section 25), pulls the tissue toward it. During a word the targets follow the timeline with min-jerk blends (section 13) and each pose's fitted activations contract the muscles (section 20). The jaw is a kinematic TMJ hinge. The tissue has mass (1050 kg/m³) and each 1/60 s frame gets 6 L-BFGS iterations of backward Euler; contact (section 18) and the teeth wall (section 30) push back. So nothing moves the skin directly: it is dragged by soft springs through tissue with inertia, and anything the solve cannot reach in a frame shows as lag.
+
+### 31.2 Measurements
+
+Method: "have a vote" (A F A F O T) from settled rest at 60 Hz with app settings; at each key time, distance of the lower-lip landmarks (skin layer) from the pose's skin goal; "held" = the viseme ramped in over 20 frames and held 1.5 s. V contact = inner lower-lip midpoint (MediaPipe 14) minus the lowest point of the upper central incisors (|x| < 5 mm): dy (up +), dz (forward +). Script kept in `/tmp` (as section 30), numbers below.
+
+| (mm) | 91 (outer, right edge) | 178 | 14 (middle) | 402 | 321 (outer, left edge) | V contact dy / dz |
+|---|---|---|---|---|---|---|
+| main before section 30, key F (1st / 2nd) | 5.1 / 4.6 | | | | 4.1 / 3.6 | −0.8 / −0.1, −0.3 / +0.9 |
+| main (section 30), key F | 6.9 / 10.8 | 12.8 / 14.2 | 10.1 / 9.6 | 10.9 / 10.2 | 7.3 / 6.9 | about −9 / −10 below the edge |
+| main (section 30), held F | 4.7 | | | | 4.2 | +3.7 dz (lip in front, not touching) |
+| **this branch**, key F | 5.7 / 5.3 | 2.1 / 2.0 | 2.3 / 3.0 | 3.1 / 6.2 | 6.5 / 6.6 | **−0.1 / −1.3, −0.3 / −1.9** |
+| this branch, held F | 4.8 | 3.4 | 1.3 | 3.1 | 4.3 | −1.1 / +1.3 |
+
+Cause of the V: section 30's wall covers 12 mm below the upper teeth's cusp line. A lower lip coming up for V meets that face from below; the energy ½k s(y) φ² then pushes it down (the ds/dy term) and forbids it from tucking under the edge, so V stopped 9–10 mm low.
+
+"Weighted" edge landmarks (91/321, 11 mm either side of the middle): their error is mostly steady, not lag. Held F still leaves them 4–5 mm from the goal (2.8–4.1 before section 30), and the key-F error is only 1–2 mm more. So the weight john sees is (a) the fitted muscle tables not reaching those two goals in F and (b) section 30's wall pushing the lower lip down, which this change removes. Held for 1.5 s the solve has settled, so that part is not caused by mass or by the 6 iterations per frame.
+
+### 31.3 Fix: the incisors as a solid block, the canines as a front face (`src/sim/teethWall.ts`)
+
+- Middle (|x| < 6 mm, blending to the sides by 10 mm; the central incisors): a solid block. It is the region behind the front face z_f + m and on the crown side of the cusp line y_c.
+  - A node that enters it from the front is pushed forward: e = A² g(B), with A = z_f + m − z and B = side·(y − y_c) + m.
+  - A node that enters past the biting edge is pushed back past the edge: e = B² g(A).
+  - In both, g fades the push out over 1 mm past the other face.
+  - The side a node came from is recorded at the start of each frame (`teethWallUpdateTags`, called in `FaceSim.stepState`), so the block cannot be crossed. The lower lip can tuck under the incisor edge for F/V and leaves the way it came.
+  - Without history (tag 0, e.g. a fresh solver state) the node leaves by the nearer exit: softmin(A, 3B), μ = 0.3 mm.
+- Sides (lateral incisors and canines): section 30's front face only. It acts down to REACH = 12 mm past the cusp line and fades to 0 by 24 mm. For the upper teeth it is on below 4° of jaw opening and off above 10°.
+  - So after an open vowel, closing pushes the lip forward, never down. This keeps section 30's fix for the lip caught behind the canines.
+
+Variants, the 10 words of `bench/speech-rest.ts` (1 s after each word, from settled rest, app settings):
+
+| variant | skin: mean / worst offset from rest (mm) | V contact in "have a vote" |
+|---|---|---|
+| main (section 30) | 0.51 / 0.8 | 9–10 mm low |
+| block everywhere, nearer exit | 3.6 / 10.4 ("yeah", "open": lip hooked at the canines) | at the edge |
+| block in the middle + side faces, nearer exit, edge counted 1× | 1.8 / 9.2 ("yeah": a lip node 1 mm above the cusp pushed down) | dy −0.8 / −1.1 |
+| same, edge counted 3× | 0.63 / 1.1 | dy −0.8 / −0.9 |
+| same, edge counted 6× | 1.02 / 2.1 | dy −0.1 / −1.6 |
+| edge 3×, re-fitted tables | 0.68 / 2.8 ("father": a lip node trapped under the upper incisor, 5 mm medial) | dy −0.2 / −0.1 |
+| **+ the way out is the way in (tags), re-fitted tables** | **0.72 / 1.0** | **dy −0.1 / −0.3** |
+
+### 31.4 Results (this branch vs main)
+
+| measure | main (section 30) | this branch |
+|---|---|---|
+| V contact at the two F keys of "have a vote", inner lower lip vs incisor edge, dy (mm) | about −10 | −0.1 / −0.3 |
+| lower-lip landmark error at the F keys, 178 / 14 / 402 (mm) | 13–14 / 10 / 10–11 | 2 / 2–3 / 3–6 |
+| outer lower-lip landmarks 91 / 321 at the F keys (mm) | 7–11 / 7 | 5–6 / 6.5 |
+| skin, largest offset from rest after a word, mean / worst (mm) | 0.51 / 0.8 | 0.72 / 1.0 |
+| any lip node incl. deep layers, mean / worst (mm) | 4.68 / 7.3 | 5.50 / 7.3 |
+| narrowest O in words (mm; held O 37) | 39.6 | 39.1–40.6 |
+| frame time (ms, this container; it varies ±10%) | 56.3 | 59.1 |
+
+Re-fitted tables (3 shards, ~17 min; fitted without the tags): 39 poses, mean skin error 1.82 → 1.35 mm (section 30: 1.40), follow 0.48 → 0.74. Error at the landmarks of all 48 viseme + lab poses after a 1 s ramp/hold, with the tags: 1.32 mm (section 30: 1.36). Full tables: `bench/results/speech-rest-log31.txt`.
+
+Lip volume bench (`bench/results/lip-volume-log31.json`, 25 lab poses), section 30 → this branch: inside-out lip tets 95 → 100, squashed (J < 0.5) 615 → 549, lip volume 0.894–1.008 → 0.891–1.012 of rest, skin error at the landmarks 1.22 → 1.19 mm.
+
+Tests (87 pass):
+- New: in "have a vote", at both F keys the inner lower lip is within 1.5 mm of the upper incisor edge's height and not in front of it. Main fails this (10.0 mm).
+- Changed: the return-to-rest test now allows 1.0 mm instead of 0.5 mm. After the word the inner lower lip may stay resting on the incisor edge: 88 / 178 end 0.56 / 0.86 mm low (section 30's wall: 0.19 / 0.53 mm; before section 30: up to 3.8 mm).
+- The teeth-wall gradient vs finite differences still passes (relative error < 10⁻⁴, tag 0).
+
+### 31.5 Limits
+
+- The outer lower-lip landmarks 91/321 are still 4–5 mm from their F goals when held. This is a fit limit (the muscle set and the landmark field cannot make that lip shape), not lag. A per-landmark weight in the fit, or more lower-lip muscle (mentalis, depressor labii inferioris) activation freedom in F, are the next things to try.
+- The tags make the wall history-dependent within a run: the same pose can settle a little differently depending on the path (lip resting on the incisor edge or in front of it, ≤ 0.9 mm at the skin). Physically that is what a solid tooth does.
+- Deep (inner) lip nodes behind the upper incisors can stay tucked under the edge after a word (up to 5–7 mm from their held-rest place, inside the mouth). The skin stays within 1 mm.
+- The tables were fitted with the block but without tags. With tags the all-pose error is 1.32 mm, so no re-fit was done.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.

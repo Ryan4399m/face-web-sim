@@ -1,5 +1,5 @@
 {
- "date": "2026-12-11T05:26:31.312Z",
+ "date": "2026-12-11T07:12:35.944Z",
  "node": "v22.23.5",
  "RAMP": 20,
  "HOLD": 40,
@@ -11,14 +11,14 @@
   {
    "pose": "viseme M",
    "before": {
-    "meanErrMm": 1.1798158314041922,
-    "maxErrMm": 2.2032170993518148,
-    "follow": 0.5650239777225832
+    "meanErrMm": 1.1798134267920277,
+    "maxErrMm": 2.203223821778449,
+    "follow": 0.5650285431958179
    },
    "after": {
-    "meanErrMm": 0.9706651973583958,
-    "maxErrMm": 1.8226881057883484,
-    "follow": 0.6567402792898624
+    "meanErrMm": 0.970686941192254,
+    "maxErrMm": 1.8225820526267094,
+    "follow": 0.6567494242314592
    },
    "iters": 3,
    "maxTargetOffsetMm": 7.000000000000006,
@@ -36,170 +36,169 @@
   {
    "pose": "viseme AA",
    "before": {
-    "meanErrMm": 2.5621293432708425,
-    "maxErrMm": 6.409727743795366,
-    "follow": 0.262629664174573
+    "meanErrMm": 2.3726121685761923,
+    "maxErrMm": 6.355400901917252,
+    "follow": 0.40037455791758825
    },
    "after": {
-    "meanErrMm": 1.8291182299025424,
-    "maxErrMm": 4.231245255209853,
-    "follow": 0.5374497051570664
+    "meanErrMm": 1.745357448793001,
+    "maxErrMm": 4.004054488090784,
+    "follow": 0.6626994341746701
    },
    "iters": 3,
    "maxTargetOffsetMm": 16.90501681856653,
    "maxSkinOffsetMm": 7.952508409283268,
    "activations": {
-    "zygomaticus major R": 0.06,
-    "zygomaticus major L": 0.06,
-    "levator labii R": 0.153,
-    "levator labii L": 0.153,
-    "risorius R": 0.264,
-    "risorius L": 0.264,
-    "depressor labii inf. R": 0.234,
-    "depressor labii inf. L": 0.234
+    "levator labii R": 0.148,
+    "levator labii L": 0.148
    }
   },
   {
    "pose": "viseme EH",
    "before": {
-    "meanErrMm": 2.726811065095306,
-    "maxErrMm": 5.8905437831359455,
-    "follow": 0.39950095079339926
+    "meanErrMm": 2.6833932342682227,
+    "maxErrMm": 6.01517335826845,
+    "follow": 0.3946347317708577
    },
    "after": {
-    "meanErrMm": 2.1988440280720996,
-    "maxErrMm": 5.233685151732372,
-    "follow": 0.7243815186171068
+    "meanErrMm": 2.0009457417284793,
+    "maxErrMm": 5.698044494928022,
+    "follow": 0.78911851474001
    },
    "iters": 3,
-   "maxTargetOffsetMm": 20.188901207144525,
+   "maxTargetOffsetMm": 20.934614086004814,
    "maxSkinOffsetMm": 6.199545200672672,
    "activations": {
-    "zygomaticus major R": 0.186,
-    "zygomaticus major L": 0.186,
-    "risorius R": 0.064,
-    "risorius L": 0.064,
-    "depressor anguli oris R": 0.022,
-    "depressor anguli oris L": 0.022,
-    "depressor labii inf. R": 0.184,
-    "depressor labii inf. L": 0.184,
-    "orbicularis oris": 0.017
+    "zygomaticus major R": 0.132,
+    "zygomaticus major L": 0.132,
+    "risorius R": 0.056,
+    "risorius L": 0.056,
+    "depressor anguli oris R": 0.186,
+    "depressor anguli oris L": 0.186,
+    "depressor labii inf. R": 0.074,
+    "depressor labii inf. L": 0.074
    }
   },
   {
    "pose": "viseme IY",
    "before": {
-    "meanErrMm": 2.7595025382626455,
-    "maxErrMm": 5.074010574720266,
-    "follow": 0.35203877234767894
+    "meanErrMm": 2.50983540498373,
+    "maxErrMm": 5.402092081974891,
+    "follow": 0.4539680738356866
    },
    "after": {
-    "meanErrMm": 1.9854768178878914,
-    "maxErrMm": 4.1853594245930825,
-    "follow": 0.6783982272777067
+    "meanErrMm": 1.7367891423425172,
+    "maxErrMm": 4.476151570423027,
+    "follow": 0.7990273956816696
    },
    "iters": 3,
-   "maxTargetOffsetMm": 18.770506957713632,
+   "maxTargetOffsetMm": 19.60197057749127,
    "maxSkinOffsetMm": 7.020715816978739,
    "activations": {
-    "zygomaticus major R": 0.428,
-    "zygomaticus major L": 0.428,
-    "risorius R": 0.521,
-    "risorius L": 0.521,
-    "depressor anguli oris R": 0.295,
-    "depressor anguli oris L": 0.295,
-    "depressor labii inf. R": 0.446,
-    "depressor labii inf. L": 0.446
+    "zygomaticus major R": 0.406,
+    "zygomaticus major L": 0.406,
+    "risorius R": 0.36,
+    "risorius L": 0.36,
+    "depressor anguli oris R": 0.168,
+    "depressor anguli oris L": 0.168,
+    "depressor labii inf. R": 0.389,
+    "depressor labii inf. L": 0.389
    }
   },
   {
    "pose": "viseme O",
    "before": {
-    "meanErrMm": 2.8647812995920225,
-    "maxErrMm": 6.703970053287438,
-    "follow": 0.5759528857950906
+    "meanErrMm": 2.84988568718702,
+    "maxErrMm": 6.600649613710075,
+    "follow": 0.5906745127357962
    },
    "after": {
-    "meanErrMm": 2.015817447985469,
-    "maxErrMm": 4.923876101811917,
-    "follow": 0.8348361323652466
+    "meanErrMm": 1.9990589034579749,
+    "maxErrMm": 4.9247642269776115,
+    "follow": 0.8427400977074434
    },
    "iters": 3,
-   "maxTargetOffsetMm": 19.1794629671543,
+   "maxTargetOffsetMm": 19.179462967154304,
    "maxSkinOffsetMm": 9.089731483577152,
    "activations": {
-    "depressor labii inf. R": 0.271,
-    "depressor labii inf. L": 0.271,
-    "orbicularis oris": 0.429
+    "depressor labii inf. R": 0.012,
+    "depressor labii inf. L": 0.012,
+    "orbicularis oris": 0.359
    }
   },
   {
    "pose": "viseme UW",
    "before": {
-    "meanErrMm": 3.2045848978827136,
-    "maxErrMm": 6.343879660839367,
-    "follow": 0.5434761781682292
+    "meanErrMm": 3.1877516877704095,
+    "maxErrMm": 6.312046769158984,
+    "follow": 0.5554993752902672
    },
    "after": {
-    "meanErrMm": 2.282652630327822,
-    "maxErrMm": 6.242071691535869,
-    "follow": 0.8620734331997835
+    "meanErrMm": 2.284186824233046,
+    "maxErrMm": 6.248666081674297,
+    "follow": 0.866012546296614
    },
    "iters": 3,
    "maxTargetOffsetMm": 20.120820230530683,
    "maxSkinOffsetMm": 9.560410115265341,
    "activations": {
-    "levator labii R": 0.011,
-    "levator labii L": 0.011,
-    "depressor labii inf. R": 0.062,
-    "depressor labii inf. L": 0.062,
-    "orbicularis oris": 0.475
+    "levator labii R": 0.009,
+    "levator labii L": 0.009,
+    "depressor labii inf. R": 0.073,
+    "depressor labii inf. L": 0.073,
+    "orbicularis oris": 0.488
    }
   },
   {
    "pose": "viseme V",
    "before": {
-    "meanErrMm": 2.0867549490602033,
-    "maxErrMm": 5.041104671680894,
-    "follow": 0.45116076197419724
+    "meanErrMm": 1.86899798435214,
+    "maxErrMm": 5.233140631287945,
+    "follow": 0.48764624130461537
    },
    "after": {
-    "meanErrMm": 1.7951726856995867,
-    "maxErrMm": 4.643723773508905,
-    "follow": 0.58826270833078
+    "meanErrMm": 1.5059612655209376,
+    "maxErrMm": 4.900223358205079,
+    "follow": 0.721744579724437
    },
    "iters": 3,
-   "maxTargetOffsetMm": 15.331050886985546,
+   "maxTargetOffsetMm": 14.233161282224694,
    "maxSkinOffsetMm": 5.4455453165205965,
    "activations": {
-    "zygomaticus major R": 0.121,
-    "zygomaticus major L": 0.121,
-    "levator labii R": 0.052,
-    "levator labii L": 0.052,
-    "risorius R": 0.253,
-    "risorius L": 0.253,
-    "depressor labii inf. R": 0.255,
-    "depressor labii inf. L": 0.255
+    "zygomaticus major R": 0.118,
+    "zygomaticus major L": 0.118,
+    "levator labii R": 0.046,
+    "levator labii L": 0.046,
+    "risorius R": 0.213,
+    "risorius L": 0.213,
+    "depressor anguli oris R": 0.272,
+    "depressor anguli oris L": 0.272,
+    "depressor labii inf. R": 0.313,
+    "depressor labii inf. L": 0.313
    }
   },
   {
    "pose": "viseme TH",
    "before": {
-    "meanErrMm": 1.3365259964676717,
-    "maxErrMm": 2.798246594936079,
-    "follow": 0.37163058389833525
+    "meanErrMm": 1.2642372379588638,
+    "maxErrMm": 2.7926743334206217,
+    "follow": 0.31219244184226125
    },
    "after": {
-    "meanErrMm": 0.9327650201013488,
-    "maxErrMm": 2.14707695735362,
-    "follow": 0.5882076506227979
+    "meanErrMm": 0.9216801659400539,
+    "maxErrMm": 2.4255424732039628,
+    "follow": 0.5647185850112738
    },
    "iters": 3,
-   "maxTargetOffsetMm": 8.031443354232648,
+   "maxTargetOffsetMm": 8.462060075035952,
    "maxSkinOffsetMm": 2.763915544922758,
    "activations": {
-    "levator labii R": 0.087,
-    "levator labii L": 0.087,
+    "zygomaticus major R": 0.104,
+    "zygomaticus major L": 0.104,
+    "levator labii R": 0.093,
+    "levator labii L": 0.093,
+    "risorius R": 0.067,
+    "risorius L": 0.067,
     "depressor labii inf. R": 0.215,
     "depressor labii inf. L": 0.215
    }
@@ -207,133 +206,134 @@
   {
    "pose": "viseme N",
    "before": {
-    "meanErrMm": 1.3125703837160212,
-    "maxErrMm": 2.760279087596903,
-    "follow": 0.414274505719655
+    "meanErrMm": 1.2338505442255119,
+    "maxErrMm": 2.914300914178162,
+    "follow": 0.40312010398762715
    },
    "after": {
-    "meanErrMm": 0.9590338945717156,
-    "maxErrMm": 2.183937135850859,
-    "follow": 0.6602802451093804
+    "meanErrMm": 0.9146938323749408,
+    "maxErrMm": 2.445361926661708,
+    "follow": 0.714759931776136
    },
    "iters": 3,
-   "maxTargetOffsetMm": 8.244178403056555,
+   "maxTargetOffsetMm": 8.810588131575429,
    "maxSkinOffsetMm": 2.763915544922758,
    "activations": {
-    "zygomaticus major R": 0.05,
-    "zygomaticus major L": 0.05,
-    "levator labii R": 0.033,
-    "levator labii L": 0.033,
-    "depressor labii inf. R": 0.208,
-    "depressor labii inf. L": 0.208
+    "zygomaticus major R": 0.16,
+    "zygomaticus major L": 0.16,
+    "levator labii R": 0.043,
+    "levator labii L": 0.043,
+    "risorius R": 0.098,
+    "risorius L": 0.098,
+    "depressor labii inf. R": 0.181,
+    "depressor labii inf. L": 0.181
    }
   },
   {
    "pose": "viseme K",
    "before": {
-    "meanErrMm": 1.9549665515386732,
-    "maxErrMm": 3.913984483859506,
-    "follow": 0.10500546054879571
+    "meanErrMm": 2.017858207249046,
+    "maxErrMm": 4.172487075612554,
+    "follow": 0.15328496076779569
    },
    "after": {
-    "meanErrMm": 1.5647669520515632,
-    "maxErrMm": 3.581235153963849,
-    "follow": 0.4624402753874206
+    "meanErrMm": 1.5717869458801312,
+    "maxErrMm": 4.122677004058135,
+    "follow": 0.3043649657942196
    },
    "iters": 3,
-   "maxTargetOffsetMm": 11.835142498497182,
+   "maxTargetOffsetMm": 9.031508520083912,
    "maxSkinOffsetMm": 3.9988504728359953,
    "activations": {
-    "levator labii R": 0.058,
-    "levator labii L": 0.058,
-    "depressor anguli oris R": 0.043,
-    "depressor anguli oris L": 0.043,
-    "depressor labii inf. R": 0.312,
-    "depressor labii inf. L": 0.312,
-    "orbicularis oris": 0.028
+    "levator labii R": 0.069,
+    "levator labii L": 0.069,
+    "depressor labii inf. R": 0.134,
+    "depressor labii inf. L": 0.134
    }
   },
   {
    "pose": "viseme S",
    "before": {
-    "meanErrMm": 1.5975932301182743,
-    "maxErrMm": 2.8319109843690495,
-    "follow": 0.5583877491102796
+    "meanErrMm": 1.522637423853289,
+    "maxErrMm": 2.9144778333215506,
+    "follow": 0.5853289871484157
    },
    "after": {
-    "meanErrMm": 1.153557401002804,
-    "maxErrMm": 1.923660680020106,
-    "follow": 0.7813896045933119
+    "meanErrMm": 1.0366501863711273,
+    "maxErrMm": 2.022701874473182,
+    "follow": 0.8172995649888961
    },
    "iters": 3,
-   "maxTargetOffsetMm": 10.16916999261175,
+   "maxTargetOffsetMm": 10.251297701981096,
    "maxSkinOffsetMm": 4.1795868366044795,
    "activations": {
-    "zygomaticus major R": 0.427,
-    "zygomaticus major L": 0.427,
-    "risorius R": 0.362,
-    "risorius L": 0.362,
-    "depressor anguli oris R": 0.135,
-    "depressor anguli oris L": 0.135,
-    "depressor labii inf. R": 0.084,
-    "depressor labii inf. L": 0.084
+    "zygomaticus major R": 0.405,
+    "zygomaticus major L": 0.405,
+    "risorius R": 0.345,
+    "risorius L": 0.345,
+    "depressor anguli oris R": 0.148,
+    "depressor anguli oris L": 0.148,
+    "depressor labii inf. R": 0.101,
+    "depressor labii inf. L": 0.101
    }
   },
   {
    "pose": "viseme SH",
    "before": {
-    "meanErrMm": 2.243857509235652,
-    "maxErrMm": 4.497185920702371,
-    "follow": 0.5434625742819731
+    "meanErrMm": 2.2555864548839075,
+    "maxErrMm": 4.459865461494639,
+    "follow": 0.5500934906021164
    },
    "after": {
-    "meanErrMm": 1.626367811020089,
-    "maxErrMm": 3.9843305079869227,
-    "follow": 0.8259619095284012
+    "meanErrMm": 1.6371375206358052,
+    "maxErrMm": 3.987056820363704,
+    "follow": 0.8269531940941539
    },
    "iters": 3,
-   "maxTargetOffsetMm": 11.951607940098949,
+   "maxTargetOffsetMm": 11.951607940098947,
    "maxSkinOffsetMm": 5.4758039700494745,
    "activations": {
-    "depressor labii inf. R": 0.078,
-    "depressor labii inf. L": 0.078,
-    "orbicularis oris": 0.174
+    "depressor labii inf. R": 0.049,
+    "depressor labii inf. L": 0.049,
+    "orbicularis oris": 0.242
    }
   },
   {
    "pose": "viseme R",
    "before": {
-    "meanErrMm": 1.7876607422483046,
-    "maxErrMm": 4.332521378114112,
-    "follow": 0.6361068145532496
+    "meanErrMm": 1.7435263453610117,
+    "maxErrMm": 4.1652640352678505,
+    "follow": 0.6574185648211305
    },
    "after": {
-    "meanErrMm": 1.1862836174749425,
-    "maxErrMm": 3.280447775760245,
-    "follow": 0.893801403767615
+    "meanErrMm": 1.3354118266417323,
+    "maxErrMm": 3.1682376064969597,
+    "follow": 0.8729810709051244
    },
    "iters": 3,
    "maxTargetOffsetMm": 10.271792133687542,
    "maxSkinOffsetMm": 4.63589606684377,
    "activations": {
-    "levator labii R": 0.069,
-    "levator labii L": 0.069,
-    "depressor labii inf. R": 0.216,
-    "depressor labii inf. L": 0.216,
-    "orbicularis oris": 0.193
+    "levator labii R": 0.044,
+    "levator labii L": 0.044,
+    "risorius R": 0.117,
+    "risorius L": 0.117,
+    "depressor labii inf. R": 0.299,
+    "depressor labii inf. L": 0.299,
+    "orbicularis oris": 0.158
    }
   },
   {
    "pose": "viseme W",
    "before": {
-    "meanErrMm": 3.3122406165132574,
-    "maxErrMm": 6.151381466654785,
-    "follow": 0.5889087203145412
+    "meanErrMm": 3.3123633855453343,
+    "maxErrMm": 6.15140549265328,
+    "follow": 0.5887625387439276
    },
    "after": {
-    "meanErrMm": 2.5241540204062964,
-    "maxErrMm": 5.463027186875074,
-    "follow": 0.8547061824162973
+    "meanErrMm": 2.52616255793945,
+    "maxErrMm": 5.465081693258582,
+    "follow": 0.854371143931478
    },
    "iters": 3,
    "maxTargetOffsetMm": 21.542394559456127,
@@ -341,55 +341,55 @@
    "activations": {
     "depressor labii inf. R": 0.048,
     "depressor labii inf. L": 0.048,
-    "orbicularis oris": 0.395
+    "orbicularis oris": 0.397
    }
   },
   {
    "pose": "viseme Y",
    "before": {
-    "meanErrMm": 2.1422946167383046,
-    "maxErrMm": 3.5869390286351055,
-    "follow": 0.3785611193812092
+    "meanErrMm": 1.9718955031863385,
+    "maxErrMm": 3.8244834508562384,
+    "follow": 0.4552249771028435
    },
    "after": {
-    "meanErrMm": 1.5593216280590836,
-    "maxErrMm": 3.0940478754219467,
-    "follow": 0.6567241124464328
+    "meanErrMm": 1.3654527328839634,
+    "maxErrMm": 3.163477537527263,
+    "follow": 0.7844208011932506
    },
    "iters": 3,
-   "maxTargetOffsetMm": 13.643722092156018,
+   "maxTargetOffsetMm": 14.22511693275141,
    "maxSkinOffsetMm": 5.597438284447376,
    "activations": {
-    "zygomaticus major R": 0.276,
-    "zygomaticus major L": 0.276,
-    "risorius R": 0.436,
-    "risorius L": 0.436,
-    "depressor anguli oris R": 0.054,
-    "depressor anguli oris L": 0.054,
-    "depressor labii inf. R": 0.276,
-    "depressor labii inf. L": 0.276
+    "zygomaticus major R": 0.529,
+    "zygomaticus major L": 0.529,
+    "risorius R": 0.343,
+    "risorius L": 0.343,
+    "depressor anguli oris R": 0.147,
+    "depressor anguli oris L": 0.147,
+    "depressor labii inf. R": 0.108,
+    "depressor labii inf. L": 0.108
    }
   },
   {
    "pose": "lab AU 0",
    "before": {
-    "meanErrMm": 0.6523295103253817,
-    "maxErrMm": 2.2034252325009422,
-    "follow": 0.5649507424055483
+    "meanErrMm": 0.6522182898481272,
+    "maxErrMm": 2.2032630853149344,
+    "follow": 0.5650648773980039
    },
    "after": {
-    "meanErrMm": 0.5368949722933183,
-    "maxErrMm": 1.8178672604751314,
-    "follow": 0.6554748957802558
+    "meanErrMm": 0.5370490658735778,
+    "maxErrMm": 1.8205213276203471,
+    "follow": 0.6553636864175751
    },
    "iters": 3,
-   "maxTargetOffsetMm": 7.000000000000006,
+   "maxTargetOffsetMm": 7.000000000000005,
    "maxSkinOffsetMm": 3,
    "activations": {
     "zygomaticus major R": 0.23,
     "zygomaticus major L": 0.23,
-    "depressor anguli oris R": 0.157,
-    "depressor anguli oris L": 0.157,
+    "depressor anguli oris R": 0.154,
+    "depressor anguli oris L": 0.154,
     "depressor labii inf. R": 0.026,
     "depressor labii inf. L": 0.026
    }
@@ -397,14 +397,14 @@
   {
    "pose": "lab AU 6",
    "before": {
-    "meanErrMm": 1.0843854646876199,
-    "maxErrMm": 2.676527225777624,
-    "follow": 0.4872980683345555
+    "meanErrMm": 1.0844869408637956,
+    "maxErrMm": 2.676534155543753,
+    "follow": 0.48723833987373943
    },
    "after": {
-    "meanErrMm": 0.8305075429640355,
-    "maxErrMm": 1.8724719931215326,
-    "follow": 0.7214128764313877
+    "meanErrMm": 0.8304676249405977,
+    "maxErrMm": 1.8724282051040537,
+    "follow": 0.7214289352268877
    },
    "iters": 3,
    "maxTargetOffsetMm": 7.988453047706618,
@@ -412,8 +412,8 @@
    "activations": {
     "zygomaticus major R": 0.12,
     "zygomaticus major L": 0.12,
-    "risorius R": 0.018,
-    "risorius L": 0.018,
+    "risorius R": 0.019,
+    "risorius L": 0.019,
     "depressor anguli oris R": 0.084,
     "depressor anguli oris L": 0.084,
     "depressor labii inf. R": 0.023,
@@ -425,93 +425,95 @@
   {
    "pose": "lab AU 12",
    "before": {
-    "meanErrMm": 2.320084729484258,
-    "maxErrMm": 8.234551860033255,
-    "follow": 0.4888403965187795
+    "meanErrMm": 2.319488119665419,
+    "maxErrMm": 8.234742729715954,
+    "follow": 0.4886630598367507
    },
    "after": {
-    "meanErrMm": 1.704751422340983,
-    "maxErrMm": 5.1161511487556135,
-    "follow": 0.6764614353464626
+    "meanErrMm": 1.7029618279484315,
+    "maxErrMm": 5.111422771522775,
+    "follow": 0.6695429029428817
    },
    "iters": 3,
-   "maxTargetOffsetMm": 23.92580258137106,
+   "maxTargetOffsetMm": 23.92580258137105,
    "maxSkinOffsetMm": 11.46290129068553,
    "activations": {
-    "zygomaticus major R": 0.889,
-    "zygomaticus major L": 0.889,
-    "risorius R": 0.59,
-    "risorius L": 0.59,
-    "depressor labii inf. R": 0.207,
-    "depressor labii inf. L": 0.207,
-    "orbicularis oculi R": 0.043,
-    "orbicularis oculi L": 0.043,
-    "frontalis R": 0.058,
-    "frontalis L": 0.058
+    "zygomaticus major R": 0.854,
+    "zygomaticus major L": 0.854,
+    "risorius R": 0.424,
+    "risorius L": 0.424,
+    "depressor labii inf. R": 0.216,
+    "depressor labii inf. L": 0.216,
+    "corrugator R": 0.057,
+    "corrugator L": 0.057,
+    "orbicularis oculi R": 0.026,
+    "orbicularis oculi L": 0.026
    }
   },
   {
    "pose": "lab AU 12L",
    "before": {
-    "meanErrMm": 1.4314306573830433,
-    "maxErrMm": 7.994718851084567,
-    "follow": 0.5494950343142333
+    "meanErrMm": 1.431051590320539,
+    "maxErrMm": 7.9965388880254125,
+    "follow": 0.549505546955131
    },
    "after": {
-    "meanErrMm": 1.0683312333177286,
-    "maxErrMm": 4.899365670965013,
-    "follow": 0.6269128293587288
+    "meanErrMm": 1.072900296264857,
+    "maxErrMm": 4.888070892087107,
+    "follow": 0.6295798409427793
    },
    "iters": 3,
    "maxTargetOffsetMm": 23.572993244140225,
    "maxSkinOffsetMm": 11.28649662207011,
    "activations": {
-    "zygomaticus major R": 0.081,
-    "zygomaticus major L": 0.971,
-    "risorius R": 0.024,
-    "risorius L": 0.581,
-    "depressor anguli oris R": 0.086,
-    "depressor labii inf. R": 0.045,
-    "depressor labii inf. L": 0.09,
-    "orbicularis oculi L": 0.039,
-    "frontalis R": 0.012,
-    "frontalis L": 0.036
+    "zygomaticus major R": 0.116,
+    "zygomaticus major L": 0.939,
+    "risorius R": 0.02,
+    "risorius L": 0.609,
+    "depressor anguli oris R": 0.085,
+    "depressor labii inf. R": 0.036,
+    "depressor labii inf. L": 0.176,
+    "corrugator R": 0.007,
+    "orbicularis oculi R": 0.011,
+    "orbicularis oculi L": 0.047,
+    "frontalis R": 0.014,
+    "frontalis L": 0.047
    }
   },
   {
    "pose": "lab AU 22",
    "before": {
-    "meanErrMm": 1.9278438816284704,
-    "maxErrMm": 4.808951757380971,
-    "follow": 0.4923588389068203
+    "meanErrMm": 1.927964684642671,
+    "maxErrMm": 4.809542344161745,
+    "follow": 0.4922852646354366
    },
    "after": {
-    "meanErrMm": 1.418586899990991,
-    "maxErrMm": 6.508346290531652,
-    "follow": 0.7329503683651841
+    "meanErrMm": 1.4197873925313578,
+    "maxErrMm": 6.507804296278884,
+    "follow": 0.7332891244383235
    },
    "iters": 3,
    "maxTargetOffsetMm": 16.995897599072087,
    "maxSkinOffsetMm": 8.392346096295121,
    "activations": {
-    "zygomaticus major R": 0.012,
-    "zygomaticus major L": 0.012,
-    "orbicularis oris": 0.193,
-    "frontalis R": 0.007,
-    "frontalis L": 0.007
+    "zygomaticus major R": 0.022,
+    "zygomaticus major L": 0.022,
+    "orbicularis oris": 0.198,
+    "frontalis R": 0.013,
+    "frontalis L": 0.013
    }
   },
   {
    "pose": "lab AU 7",
    "before": {
-    "meanErrMm": 1.0086662732320564,
-    "maxErrMm": 2.3956552555146158,
-    "follow": 0.5132428030646354
+    "meanErrMm": 1.0087149239705135,
+    "maxErrMm": 2.395654488628098,
+    "follow": 0.5132034454008522
    },
    "after": {
-    "meanErrMm": 0.7262826182681896,
-    "maxErrMm": 1.8656039445165857,
-    "follow": 0.6969057984850364
+    "meanErrMm": 0.7263235899291258,
+    "maxErrMm": 1.865456749820621,
+    "follow": 0.6968224119929745
    },
    "iters": 3,
    "maxTargetOffsetMm": 7.949398822919864,
@@ -523,8 +525,8 @@
     "risorius L": 0.019,
     "depressor anguli oris R": 0.093,
     "depressor anguli oris L": 0.093,
-    "depressor labii inf. R": 0.023,
-    "depressor labii inf. L": 0.023,
+    "depressor labii inf. R": 0.024,
+    "depressor labii inf. L": 0.024,
     "orbicularis oculi R": 0.156,
     "orbicularis oculi L": 0.156,
     "frontalis R": 0.103,
@@ -534,23 +536,23 @@
   {
    "pose": "lab AU 25",
    "before": {
-    "meanErrMm": 0.7896269340361729,
-    "maxErrMm": 3.0643561902933296,
-    "follow": 0.7610173817601575
+    "meanErrMm": 0.7773947516169674,
+    "maxErrMm": 2.5498034581415796,
+    "follow": 0.7501185717437657
    },
    "after": {
-    "meanErrMm": 0.5290090530092043,
-    "maxErrMm": 1.8562053064969086,
-    "follow": 0.8356948554405534
+    "meanErrMm": 0.555882274425094,
+    "maxErrMm": 2.014946265089989,
+    "follow": 0.8073260340611341
    },
    "iters": 3,
-   "maxTargetOffsetMm": 11.535451850323405,
+   "maxTargetOffsetMm": 10.63488602543313,
    "maxSkinOffsetMm": 5.125307283470914,
    "activations": {
-    "levator labii R": 0.036,
-    "levator labii L": 0.036,
-    "depressor labii inf. R": 0.051,
-    "depressor labii inf. L": 0.051,
+    "levator labii R": 0.034,
+    "levator labii L": 0.034,
+    "depressor labii inf. R": 0.043,
+    "depressor labii inf. L": 0.043,
     "orbicularis oculi R": 0.006,
     "orbicularis oculi L": 0.006,
     "frontalis R": 0.012,
@@ -560,42 +562,42 @@
   {
    "pose": "lab AU 4",
    "before": {
-    "meanErrMm": 1.7556567993761012,
-    "maxErrMm": 5.289249203903919,
-    "follow": 0.5204839219163884
+    "meanErrMm": 1.7555288484478433,
+    "maxErrMm": 5.289244614965547,
+    "follow": 0.5205580081734638
    },
    "after": {
-    "meanErrMm": 1.1753220343374875,
-    "maxErrMm": 3.4782685455027456,
-    "follow": 0.757118193668588
+    "meanErrMm": 1.1757861983064277,
+    "maxErrMm": 3.4789098223919708,
+    "follow": 0.756729945134729
    },
    "iters": 3,
-   "maxTargetOffsetMm": 14.507772873423653,
+   "maxTargetOffsetMm": 14.507772873423654,
    "maxSkinOffsetMm": 6.753886436711829,
    "activations": {
-    "zygomaticus major R": 0.16,
-    "zygomaticus major L": 0.16,
+    "zygomaticus major R": 0.159,
+    "zygomaticus major L": 0.159,
     "depressor anguli oris R": 0.089,
     "depressor anguli oris L": 0.089,
-    "depressor labii inf. R": 0.016,
-    "depressor labii inf. L": 0.016,
-    "corrugator R": 0.562,
-    "corrugator L": 0.562,
-    "orbicularis oculi R": 0.034,
-    "orbicularis oculi L": 0.034
+    "depressor labii inf. R": 0.014,
+    "depressor labii inf. L": 0.014,
+    "corrugator R": 0.561,
+    "corrugator L": 0.561,
+    "orbicularis oculi R": 0.033,
+    "orbicularis oculi L": 0.033
    }
   },
   {
    "pose": "lab AU 1",
    "before": {
-    "meanErrMm": 1.281141664846182,
-    "maxErrMm": 7.2101269023110035,
-    "follow": 0.5040190673757121
+    "meanErrMm": 1.2809968698470011,
+    "maxErrMm": 7.210059284046398,
+    "follow": 0.5041350019524736
    },
    "after": {
-    "meanErrMm": 1.1093069799000534,
-    "maxErrMm": 4.289582750367483,
-    "follow": 0.8152362400250222
+    "meanErrMm": 1.1096125743433474,
+    "maxErrMm": 4.289581361240695,
+    "follow": 0.815038598932655
    },
    "iters": 3,
    "maxTargetOffsetMm": 18.35893429908645,
@@ -603,8 +605,8 @@
    "activations": {
     "zygomaticus major R": 0.206,
     "zygomaticus major L": 0.206,
-    "depressor anguli oris R": 0.093,
-    "depressor anguli oris L": 0.093,
+    "depressor anguli oris R": 0.094,
+    "depressor anguli oris L": 0.094,
     "depressor labii inf. R": 0.013,
     "depressor labii inf. L": 0.013,
     "orbicularis oculi R": 0.134,
@@ -616,31 +618,31 @@
   {
    "pose": "lab AU 2",
    "before": {
-    "meanErrMm": 1.9938804830239594,
-    "maxErrMm": 8.034977805768182,
-    "follow": 0.5015776874708969
+    "meanErrMm": 1.9939390442961116,
+    "maxErrMm": 8.03497861215686,
+    "follow": 0.5015310805115465
    },
    "after": {
-    "meanErrMm": 1.636943374528434,
-    "maxErrMm": 5.347680777109114,
-    "follow": 0.9082055947180288
+    "meanErrMm": 1.636619525083936,
+    "maxErrMm": 5.345176516211525,
+    "follow": 0.908042497763197
    },
    "iters": 3,
-   "maxTargetOffsetMm": 22.39307831986786,
+   "maxTargetOffsetMm": 22.393078319867858,
    "maxSkinOffsetMm": 10.696539159933929,
    "activations": {
-    "zygomaticus major R": 0.152,
-    "zygomaticus major L": 0.152,
+    "zygomaticus major R": 0.144,
+    "zygomaticus major L": 0.144,
     "levator labii R": 0.007,
     "levator labii L": 0.007,
-    "risorius R": 0.021,
-    "risorius L": 0.021,
+    "risorius R": 0.022,
+    "risorius L": 0.022,
     "depressor anguli oris R": 0.095,
     "depressor anguli oris L": 0.095,
-    "depressor labii inf. R": 0.021,
-    "depressor labii inf. L": 0.021,
-    "orbicularis oculi R": 0.143,
-    "orbicularis oculi L": 0.143,
+    "depressor labii inf. R": 0.023,
+    "depressor labii inf. L": 0.023,
+    "orbicularis oculi R": 0.141,
+    "orbicularis oculi L": 0.141,
     "frontalis R": 0.757,
     "frontalis L": 0.757
    }
@@ -648,14 +650,14 @@
   {
    "pose": "lab AU 2L",
    "before": {
-    "meanErrMm": 1.319957631327393,
-    "maxErrMm": 7.874484929607608,
-    "follow": 0.5218643811096187
+    "meanErrMm": 1.3199239081373655,
+    "maxErrMm": 7.874478664033822,
+    "follow": 0.5218902032637516
    },
    "after": {
-    "meanErrMm": 1.087225806211317,
-    "maxErrMm": 5.130352078582567,
-    "follow": 0.789857138304335
+    "meanErrMm": 1.0872428684855462,
+    "maxErrMm": 5.130283612070297,
+    "follow": 0.7898266528571938
    },
    "iters": 3,
    "maxTargetOffsetMm": 21.99350613880397,
@@ -665,10 +667,10 @@
     "zygomaticus major L": 0.133,
     "risorius R": 0.006,
     "risorius L": 0.018,
-    "depressor anguli oris R": 0.079,
-    "depressor anguli oris L": 0.093,
+    "depressor anguli oris R": 0.078,
+    "depressor anguli oris L": 0.092,
     "depressor labii inf. R": 0.015,
-    "depressor labii inf. L": 0.008,
+    "depressor labii inf. L": 0.009,
     "corrugator R": 0.01,
     "orbicularis oculi L": 0.147,
     "frontalis L": 0.778
@@ -677,26 +679,26 @@
   {
    "pose": "lab AU 2R",
    "before": {
-    "meanErrMm": 1.3332122246458975,
-    "maxErrMm": 8.033256536889338,
-    "follow": 0.5302935802872638
+    "meanErrMm": 1.333071833495045,
+    "maxErrMm": 8.03324918896332,
+    "follow": 0.5304078178197343
    },
    "after": {
-    "meanErrMm": 1.0987440292566324,
-    "maxErrMm": 5.322728170551022,
-    "follow": 0.7933664146243145
+    "meanErrMm": 1.0986715867366734,
+    "maxErrMm": 5.32268063305459,
+    "follow": 0.793362895730958
    },
    "iters": 3,
-   "maxTargetOffsetMm": 22.39307831986786,
+   "maxTargetOffsetMm": 22.393078319867858,
    "maxSkinOffsetMm": 10.696539159933929,
    "activations": {
-    "zygomaticus major R": 0.148,
-    "zygomaticus major L": 0.122,
-    "risorius R": 0.023,
-    "risorius L": 0.007,
-    "depressor anguli oris R": 0.084,
-    "depressor anguli oris L": 0.085,
-    "depressor labii inf. R": 0.016,
+    "zygomaticus major R": 0.147,
+    "zygomaticus major L": 0.121,
+    "risorius R": 0.021,
+    "risorius L": 0.008,
+    "depressor anguli oris R": 0.085,
+    "depressor anguli oris L": 0.086,
+    "depressor labii inf. R": 0.015,
     "depressor labii inf. L": 0.009,
     "corrugator L": 0.032,
     "orbicularis oculi R": 0.139,
@@ -706,29 +708,29 @@
   {
    "pose": "lab AU 1+2",
    "before": {
-    "meanErrMm": 2.584727142323946,
-    "maxErrMm": 8.089045807572896,
-    "follow": 0.4585291865812597
+    "meanErrMm": 2.5846604913132367,
+    "maxErrMm": 8.089054628762302,
+    "follow": 0.4585723837863738
    },
    "after": {
-    "meanErrMm": 1.8524944215578798,
-    "maxErrMm": 5.0760350935123855,
-    "follow": 0.6299816964914664
+    "meanErrMm": 1.8523883610387544,
+    "maxErrMm": 5.076010617341939,
+    "follow": 0.6299021630321694
    },
    "iters": 3,
-   "maxTargetOffsetMm": 22.900490862078858,
+   "maxTargetOffsetMm": 22.90049086207886,
    "maxSkinOffsetMm": 10.950245431039436,
    "activations": {
-    "zygomaticus major R": 0.189,
-    "zygomaticus major L": 0.189,
-    "levator labii R": 0.024,
-    "levator labii L": 0.024,
-    "risorius R": 0.015,
-    "risorius L": 0.015,
-    "depressor anguli oris R": 0.102,
-    "depressor anguli oris L": 0.102,
-    "depressor labii inf. R": 0.024,
-    "depressor labii inf. L": 0.024,
+    "zygomaticus major R": 0.19,
+    "zygomaticus major L": 0.19,
+    "levator labii R": 0.025,
+    "levator labii L": 0.025,
+    "risorius R": 0.017,
+    "risorius L": 0.017,
+    "depressor anguli oris R": 0.101,
+    "depressor anguli oris L": 0.101,
+    "depressor labii inf. R": 0.025,
+    "depressor labii inf. L": 0.025,
     "orbicularis oculi R": 0.205,
     "orbicularis oculi L": 0.205,
     "frontalis R": 1,
@@ -738,53 +740,55 @@
   {
    "pose": "lab AU 12+25",
    "before": {
-    "meanErrMm": 2.1284224664122715,
-    "maxErrMm": 6.503520815230294,
-    "follow": 0.2905217720990045
+    "meanErrMm": 2.0486941497097684,
+    "maxErrMm": 6.613264247413265,
+    "follow": 0.36807181654498305
    },
    "after": {
-    "meanErrMm": 1.7346137932681003,
-    "maxErrMm": 4.876249312244057,
-    "follow": 0.5513875784537311
+    "meanErrMm": 1.5518248464315445,
+    "maxErrMm": 4.7643154263638605,
+    "follow": 0.6632817728633393
    },
    "iters": 3,
-   "maxTargetOffsetMm": 19.738563125277235,
+   "maxTargetOffsetMm": 19.73856312527723,
    "maxSkinOffsetMm": 9.369281562638621,
    "activations": {
-    "zygomaticus major R": 0.891,
-    "zygomaticus major L": 0.891,
-    "risorius R": 0.451,
-    "risorius L": 0.451,
-    "depressor labii inf. R": 0.027,
-    "depressor labii inf. L": 0.027,
-    "corrugator R": 0.03,
-    "corrugator L": 0.03,
-    "orbicularis oculi R": 0.048,
-    "orbicularis oculi L": 0.048,
-    "frontalis R": 0.049,
-    "frontalis L": 0.049
+    "zygomaticus major R": 0.616,
+    "zygomaticus major L": 0.616,
+    "risorius R": 0.448,
+    "risorius L": 0.448,
+    "depressor anguli oris R": 0.031,
+    "depressor anguli oris L": 0.031,
+    "depressor labii inf. R": 0.134,
+    "depressor labii inf. L": 0.134,
+    "corrugator R": 0.018,
+    "corrugator L": 0.018,
+    "orbicularis oculi R": 0.029,
+    "orbicularis oculi L": 0.029,
+    "frontalis R": 0.031,
+    "frontalis L": 0.031
    }
   },
   {
    "pose": "lab AU 1+2+25",
    "before": {
-    "meanErrMm": 2.7201658319848177,
-    "maxErrMm": 8.08019905940931,
-    "follow": 0.5400214948112482
+    "meanErrMm": 2.707294131926322,
+    "maxErrMm": 8.080000204947211,
+    "follow": 0.5337817152427137
    },
    "after": {
-    "meanErrMm": 1.8113766351581346,
-    "maxErrMm": 5.060002657494926,
-    "follow": 0.7164795662954242
+    "meanErrMm": 1.8392004709261482,
+    "maxErrMm": 5.059508655550109,
+    "follow": 0.7009980750882775
    },
    "iters": 3,
    "maxTargetOffsetMm": 22.90049086207886,
    "maxSkinOffsetMm": 10.950245431039436,
    "activations": {
-    "levator labii R": 0.149,
-    "levator labii L": 0.149,
-    "depressor labii inf. R": 0.056,
-    "depressor labii inf. L": 0.056,
+    "levator labii R": 0.145,
+    "levator labii L": 0.145,
+    "depressor labii inf. R": 0.048,
+    "depressor labii inf. L": 0.048,
     "orbicularis oculi R": 0.212,
     "orbicularis oculi L": 0.212,
     "frontalis R": 1,
@@ -794,231 +798,239 @@
   {
    "pose": "lab AU 12L+2L",
    "before": {
-    "meanErrMm": 2.096185178272209,
-    "maxErrMm": 7.9864702136070616,
-    "follow": 0.5240678462773419
+    "meanErrMm": 2.0961242983052926,
+    "maxErrMm": 7.993109765651993,
+    "follow": 0.524061721451901
    },
    "after": {
-    "meanErrMm": 1.5913375202165714,
-    "maxErrMm": 5.155005865247171,
-    "follow": 0.7929668034380317
+    "meanErrMm": 1.5895596800890666,
+    "maxErrMm": 5.159821149507712,
+    "follow": 0.7942285109202968
    },
    "iters": 3,
-   "maxTargetOffsetMm": 23.57299324414023,
+   "maxTargetOffsetMm": 23.572993244140225,
    "maxSkinOffsetMm": 11.28649662207011,
    "activations": {
-    "zygomaticus major R": 0.102,
-    "zygomaticus major L": 0.991,
-    "risorius L": 0.535,
-    "depressor anguli oris R": 0.086,
-    "depressor labii inf. R": 0.029,
-    "depressor labii inf. L": 0.149,
-    "corrugator R": 0.009,
-    "orbicularis oculi L": 0.173,
+    "zygomaticus major R": 0.131,
+    "zygomaticus major L": 0.974,
+    "risorius R": 0.009,
+    "risorius L": 0.61,
+    "depressor anguli oris R": 0.085,
+    "depressor labii inf. R": 0.042,
+    "depressor labii inf. L": 0.175,
+    "corrugator R": 0.012,
+    "orbicularis oculi L": 0.179,
     "frontalis L": 0.805
    }
   },
   {
    "pose": "lab AU 6+12+25ii",
    "before": {
-    "meanErrMm": 3.828775593919228,
-    "maxErrMm": 9.830740138336454,
-    "follow": 0.3408386772382388
+    "meanErrMm": 3.8094629824000807,
+    "maxErrMm": 9.503515012832596,
+    "follow": 0.3488939241618532
    },
    "after": {
-    "meanErrMm": 3.119108540161591,
-    "maxErrMm": 7.838117662816982,
-    "follow": 0.7129017338093546
+    "meanErrMm": 2.9601231365395573,
+    "maxErrMm": 7.915344518835443,
+    "follow": 0.7227992974233809
    },
    "iters": 3,
-   "maxTargetOffsetMm": 26.751785336166495,
+   "maxTargetOffsetMm": 26.843068548452212,
    "maxSkinOffsetMm": 12.921534274226108,
    "activations": {
-    "zygomaticus major R": 0.523,
-    "zygomaticus major L": 0.523,
-    "risorius R": 0.338,
-    "risorius L": 0.338,
-    "depressor labii inf. R": 0.126,
-    "depressor labii inf. L": 0.126,
-    "orbicularis oculi R": 0.155,
-    "orbicularis oculi L": 0.155,
-    "frontalis R": 0.023,
-    "frontalis L": 0.023
+    "zygomaticus major R": 0.683,
+    "zygomaticus major L": 0.683,
+    "levator labii R": 0.181,
+    "levator labii L": 0.181,
+    "risorius R": 0.585,
+    "risorius L": 0.585,
+    "depressor anguli oris R": 0.149,
+    "depressor anguli oris L": 0.149,
+    "depressor labii inf. R": 0.272,
+    "depressor labii inf. L": 0.272,
+    "corrugator R": 0.264,
+    "corrugator L": 0.264,
+    "orbicularis oris": 0.058,
+    "orbicularis oculi R": 0.107,
+    "orbicularis oculi L": 0.107,
+    "frontalis R": 0.076,
+    "frontalis L": 0.076
    }
   },
   {
    "pose": "lab Phoneme N",
    "before": {
-    "meanErrMm": 0.732432397469319,
-    "maxErrMm": 2.760197813931044,
-    "follow": 0.41428020982862773
+    "meanErrMm": 0.6897987568179096,
+    "maxErrMm": 2.9143807391300727,
+    "follow": 0.40314453417114143
    },
    "after": {
-    "meanErrMm": 0.527706953783918,
-    "maxErrMm": 2.1856516344607573,
-    "follow": 0.6631668971381696
+    "meanErrMm": 0.508044849322875,
+    "maxErrMm": 2.446774515112239,
+    "follow": 0.7151032723124001
    },
    "iters": 3,
-   "maxTargetOffsetMm": 8.270831426572324,
+   "maxTargetOffsetMm": 8.848894460242631,
    "maxSkinOffsetMm": 2.763915544922758,
    "activations": {
-    "zygomaticus major R": 0.027,
-    "zygomaticus major L": 0.027,
-    "levator labii R": 0.023,
-    "levator labii L": 0.023,
-    "depressor labii inf. R": 0.176,
-    "depressor labii inf. L": 0.176
+    "zygomaticus major R": 0.126,
+    "zygomaticus major L": 0.126,
+    "levator labii R": 0.029,
+    "levator labii L": 0.029,
+    "risorius R": 0.095,
+    "risorius L": 0.095,
+    "depressor labii inf. R": 0.161,
+    "depressor labii inf. L": 0.161
    }
   },
   {
    "pose": "lab Phoneme AA",
    "before": {
-    "meanErrMm": 1.4173724530160923,
-    "maxErrMm": 6.295381732146525,
-    "follow": 0.2989072579810017
+    "meanErrMm": 1.356411401050388,
+    "maxErrMm": 6.449042366387154,
+    "follow": 0.35995196202141705
    },
    "after": {
-    "meanErrMm": 1.0186756549523897,
-    "maxErrMm": 4.328390445015788,
-    "follow": 0.5412072751418419
+    "meanErrMm": 0.9799427234135126,
+    "maxErrMm": 4.1144629215831605,
+    "follow": 0.6132301104394278
    },
    "iters": 3,
    "maxTargetOffsetMm": 16.905016818566526,
    "maxSkinOffsetMm": 7.952508409283268,
    "activations": {
-    "zygomaticus major R": 0.077,
-    "zygomaticus major L": 0.077,
-    "levator labii R": 0.199,
-    "levator labii L": 0.199,
-    "risorius R": 0.046,
-    "risorius L": 0.046,
-    "depressor labii inf. R": 0.229,
-    "depressor labii inf. L": 0.229
+    "levator labii R": 0.175,
+    "levator labii L": 0.175,
+    "depressor labii inf. R": 0.006,
+    "depressor labii inf. L": 0.006
    }
   },
   {
    "pose": "lab Phoneme IY",
    "before": {
-    "meanErrMm": 1.5108415535288615,
-    "maxErrMm": 5.074038970061174,
-    "follow": 0.352081337465462
+    "meanErrMm": 1.3749878933074724,
+    "maxErrMm": 5.389645865481728,
+    "follow": 0.4495910996283648
    },
    "after": {
-    "meanErrMm": 1.098921184042159,
-    "maxErrMm": 4.336095053805355,
-    "follow": 0.6647135738271506
+    "meanErrMm": 0.9982711806798245,
+    "maxErrMm": 4.5301586843061346,
+    "follow": 0.7825852803952668
    },
    "iters": 3,
-   "maxTargetOffsetMm": 19.01399617497249,
+   "maxTargetOffsetMm": 19.547292340822153,
    "maxSkinOffsetMm": 7.020715816978739,
    "activations": {
-    "zygomaticus major R": 0.292,
-    "zygomaticus major L": 0.292,
-    "risorius R": 0.403,
-    "risorius L": 0.403,
-    "depressor anguli oris R": 0.197,
-    "depressor anguli oris L": 0.197,
-    "depressor labii inf. R": 0.335,
-    "depressor labii inf. L": 0.335
+    "zygomaticus major R": 0.406,
+    "zygomaticus major L": 0.406,
+    "risorius R": 0.553,
+    "risorius L": 0.553,
+    "depressor anguli oris R": 0.442,
+    "depressor anguli oris L": 0.442,
+    "depressor labii inf. R": 0.096,
+    "depressor labii inf. L": 0.096
    }
   },
   {
    "pose": "lab Phoneme V",
    "before": {
-    "meanErrMm": 1.1433699152371768,
-    "maxErrMm": 5.041088828345556,
-    "follow": 0.45114688799106717
+    "meanErrMm": 1.026276016050065,
+    "maxErrMm": 5.233102776758332,
+    "follow": 0.4876227227462218
    },
    "after": {
-    "meanErrMm": 0.9672255631005283,
-    "maxErrMm": 4.558250981702639,
-    "follow": 0.5863924200812956
+    "meanErrMm": 0.8289278219011209,
+    "maxErrMm": 4.85620235569422,
+    "follow": 0.6856549667982759
    },
    "iters": 3,
-   "maxTargetOffsetMm": 15.331050886985548,
+   "maxTargetOffsetMm": 14.233161282224692,
    "maxSkinOffsetMm": 5.4455453165205965,
    "activations": {
-    "zygomaticus major R": 0.111,
-    "zygomaticus major L": 0.111,
-    "levator labii R": 0.029,
-    "levator labii L": 0.029,
-    "risorius R": 0.242,
-    "risorius L": 0.242,
-    "depressor labii inf. R": 0.249,
-    "depressor labii inf. L": 0.249
+    "zygomaticus major R": 0.092,
+    "zygomaticus major L": 0.092,
+    "levator labii R": 0.026,
+    "levator labii L": 0.026,
+    "risorius R": 0.205,
+    "risorius L": 0.205,
+    "depressor anguli oris R": 0.049,
+    "depressor anguli oris L": 0.049,
+    "depressor labii inf. R": 0.216,
+    "depressor labii inf. L": 0.216
    }
   },
   {
    "pose": "lab Phoneme Y",
    "before": {
-    "meanErrMm": 1.1752304739617074,
-    "maxErrMm": 3.5868552571156775,
-    "follow": 0.3785882664213022
+    "meanErrMm": 1.0876492348150297,
+    "maxErrMm": 3.827465438346781,
+    "follow": 0.44834172025761976
    },
    "after": {
-    "meanErrMm": 0.8516722941700109,
-    "maxErrMm": 3.0962012115803663,
-    "follow": 0.6632685141359793
+    "meanErrMm": 0.7680970844978271,
+    "maxErrMm": 3.1691239758267065,
+    "follow": 0.7845598111379883
    },
    "iters": 3,
-   "maxTargetOffsetMm": 13.67536922203262,
+   "maxTargetOffsetMm": 14.173944645185973,
    "maxSkinOffsetMm": 5.597438284447376,
    "activations": {
-    "zygomaticus major R": 0.224,
-    "zygomaticus major L": 0.224,
+    "zygomaticus major R": 0.512,
+    "zygomaticus major L": 0.512,
     "risorius R": 0.382,
     "risorius L": 0.382,
-    "depressor anguli oris R": 0.05,
-    "depressor anguli oris L": 0.05,
-    "depressor labii inf. R": 0.198,
-    "depressor labii inf. L": 0.198
+    "depressor anguli oris R": 0.177,
+    "depressor anguli oris L": 0.177,
+    "depressor labii inf. R": 0.06,
+    "depressor labii inf. L": 0.06
    }
   },
   {
    "pose": "lab Phoneme UW",
    "before": {
-    "meanErrMm": 1.746406514403803,
-    "maxErrMm": 6.344137709590604,
-    "follow": 0.5434796453977012
+    "meanErrMm": 1.737485896105607,
+    "maxErrMm": 6.312056665739846,
+    "follow": 0.5554901016063182
    },
    "after": {
-    "meanErrMm": 1.2389020754025306,
-    "maxErrMm": 6.249559527738964,
-    "follow": 0.8639277521843883
+    "meanErrMm": 1.23632782274747,
+    "maxErrMm": 6.240852655144777,
+    "follow": 0.8669094316505346
    },
    "iters": 3,
-   "maxTargetOffsetMm": 20.120820230530683,
+   "maxTargetOffsetMm": 20.120820230530686,
    "maxSkinOffsetMm": 9.560410115265341,
    "activations": {
-    "depressor labii inf. R": 0.063,
-    "depressor labii inf. L": 0.063,
-    "orbicularis oris": 0.449
+    "depressor labii inf. R": 0.052,
+    "depressor labii inf. L": 0.052,
+    "orbicularis oris": 0.46
    }
   },
   {
    "pose": "lab Phoneme EH",
    "before": {
-    "meanErrMm": 1.5014242036591707,
-    "maxErrMm": 5.853935005208429,
-    "follow": 0.3831678759351617
+    "meanErrMm": 1.4773160278795423,
+    "maxErrMm": 6.014877665895121,
+    "follow": 0.3945695836846522
    },
    "after": {
-    "meanErrMm": 1.2134521080073808,
-    "maxErrMm": 5.214541970182012,
-    "follow": 0.7668793155347652
+    "meanErrMm": 1.1333325396998617,
+    "maxErrMm": 5.693058081307609,
+    "follow": 0.751200073002628
    },
    "iters": 3,
-   "maxTargetOffsetMm": 20.2789800331639,
+   "maxTargetOffsetMm": 20.944281918968915,
    "maxSkinOffsetMm": 6.199545200672672,
    "activations": {
-    "zygomaticus major R": 0.2,
-    "zygomaticus major L": 0.2,
-    "risorius R": 0.092,
-    "risorius L": 0.092,
-    "depressor anguli oris R": 0.033,
-    "depressor anguli oris L": 0.033,
-    "depressor labii inf. R": 0.218,
-    "depressor labii inf. L": 0.218
+    "zygomaticus major R": 0.162,
+    "zygomaticus major L": 0.162,
+    "risorius R": 0.1,
+    "risorius L": 0.1,
+    "depressor anguli oris R": 0.186,
+    "depressor anguli oris L": 0.186,
+    "depressor labii inf. R": 0.219,
+    "depressor labii inf. L": 0.219
    }
   }
  ],
@@ -1030,27 +1042,27 @@
   ],
   "13": [
    1,
-   1.77,
+   1.85,
    1.84
   ],
   "14": [
    1,
-   1.77,
-   2
+   1.85,
+   1.98
   ],
   "17": [
    1,
-   1.45,
+   1.52,
    2
   ],
   "40": [
-   1.79,
+   1.78,
    2,
    2
   ],
   "61": [
    1.79,
-   1.89,
+   1.94,
    1.54
   ],
   "63": [
@@ -1064,8 +1076,8 @@
    1
   ],
   "91": [
-   1.24,
-   2,
+   1.21,
+   1.96,
    2
   ],
   "105": [
@@ -1079,7 +1091,7 @@
    2
   ],
   "145": [
-   1.99,
+   2,
    1,
    1
   ],
@@ -1090,7 +1102,7 @@
   ],
   "178": [
    1,
-   1.46,
+   1.48,
    2
   ],
   "230": [
@@ -1099,13 +1111,13 @@
    1
   ],
   "270": [
-   1.81,
+   1.8,
    2,
    2
   ],
   "291": [
-   1.82,
-   1.91,
+   1.85,
+   1.9,
    1.5
   ],
   "293": [
@@ -1119,8 +1131,8 @@
    1
   ],
   "321": [
-   1.51,
-   2,
+   1.19,
+   1.92,
    2
   ],
   "334": [
@@ -1145,7 +1157,7 @@
   ],
   "402": [
    1,
-   1.33,
+   1.35,
    2
   ],
   "450": [

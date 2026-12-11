@@ -1,4 +1,4 @@
-// Solid front faces of the upper and lower front teeth for the lips (decision log 30).
+// Solid front faces of the upper and lower front teeth for the lips (decision log 30, 31).
 //
 // The teeth contact of contact.ts is an unsigned distance to the crown triangles: it
 // keeps tissue t away from the surface but cannot tell in front from behind. The crowns
@@ -9,16 +9,26 @@
 // unsigned penalty: after a word the lower lip stayed hooked behind the teeth, low at the
 // sides and the mouth open (john, Dec 10).
 //
-// Each wall is one-sided: for lip tissue nodes that lie in front of the front teeth at
-// rest, a penalty on how far a node is behind the front face,
-//   E = 1/2 k s(y) w(x) phi^2,  phi = zf(x) + m - z  (phi > 0 only),
-// with zf(x) = the most forward point of the crowns at that x (the 6 mm nearest the
-// biting edge), s(y) = 1 on the crown side of the cusp line, fading to 0 over WALL_RAMP
-// off it (the lips may pass freely under the upper teeth or over the lower teeth when the
-// mouth is open), w(x) = 1 for |x| <= 18 mm fading to 0 at 22 mm (beyond the canines the
-// arch turns back and a forward-facing wall no longer describes it). The lower wall lives
-// in the jaw's frame. zf, the cusp line and the ramps are C1 (Catmull-Rom splines,
-// smoothsteps), so the energy is C1 like the rest of the contact model.
+// Each wall acts only on lip tissue nodes that lie in front of the front teeth at rest.
+// Two shapes, blended in x (decision log 31):
+//  - middle (|x| < 6 mm, fading to the sides by 10 mm; the central incisors): a solid
+//    block. A node inside it (behind the front face zf(x) + m AND on the crown side of the
+//    cusp line yc(x)) pays e = d^2, d = softmin(zf + m - z, BOTTOM_BIAS (side (y - yc) + m)),
+//    so it leaves by the nearer exit, front or past the biting edge. The lower lip can thus
+//    tuck under the upper incisor edge for F/V (the PR 26 ramp pushed it 9-10 mm down).
+//    The way out is the way in: teethWallUpdateTags records at the start of each frame
+//    which side of the block every node is on (in front -> pushed forward, past the edge ->
+//    pushed back past it), so a node can never cross the block. Without history (tag 0,
+//    e.g. a solve from an arbitrary state) it leaves by the nearer exit, the edge exit
+//    counted BOTTOM_BIAS = 3 times (bias 1 pushed a lip node down after "yeah"; the nearer
+//    exit alone left a lip node 2.8 mm low after "father").
+//  - sides (the lateral incisors and canines): a front face only,
+//    e = s(y) sj(jaw) A^2 with A = zf + m - z > 0, where s(y) = 1 up to REACH past the
+//    cusp line and fades to 0 at 2 REACH, and for the upper wall sj = 1 below JAW_ON of
+//    opening, 0 above JAW_OFF (open mouth: lips may pass under the upper teeth).
+// w(x) = 1 for |x| <= 18 mm fading to 0 at 22 mm (beyond the canines the arch turns back).
+// The lower wall lives in the jaw's frame. zf, yc and the ramps are C1 (Catmull-Rom
+// splines, smoothsteps), so the energy is C1 like the rest of the contact model.
 // ASSUMPTION (anatomy): the lips never lie behind the front teeth (they stay in the
 // vestibule); the tongue is not simulated.
 
@@ -30,7 +40,7 @@ interface Wall {
   /** spline samples every DX from X0: front face z and cusp line y (bone frame) */
   zf: Float64Array;
   yc: Float64Array;
-  /** +1: upper teeth (active above the cusp line - WALL_RAMP); -1: lower teeth (below the cusp line + WALL_RAMP) */
+  /** +1: upper teeth (crown side = above the cusp line); -1: lower teeth (below it) */
   side: 1 | -1;
 }
 
@@ -40,12 +50,28 @@ export interface TeethWall {
   margin: number;
   walls: Wall[];
   jawPivot: [number, number, number];
+  /**
+   * per wall and node (index wall * nodes.length + j): the side a node entered the middle
+   * block from, set by teethWallUpdateTags at the start of each frame. 0 = unknown (nearest
+   * exit, softmin), 1 = front (pushed forward), 2 = biting edge (pushed past the edge)
+   */
+  tag: Int8Array;
 }
 
 const DX = 0.001, X0 = -0.026, NX = 53; // samples x = -26 .. +26 mm
-/** m: each wall fades out over this distance beyond its cusp line */
-export const WALL_RAMP = 0.012;
+/** m: softness of the block's corner (smooth minimum of the two exit depths) */
+const SOFT = 0.0003;
+/** m: |x| over which the middle (block) blends into the sides (front face) */
+const MID_IN = 0.006, MID_OUT = 0.01;
+/** the block's depth past the biting edge counts this many times (a lip inside the crown leaves through the front unless it is within ~1/BOTTOM_BIAS of the depth from the edge) */
+const BOTTOM_BIAS = 3;
+/** m: side faces reach this far past the cusp line, then fade out over the same distance */
+const REACH = 0.012;
+/** rad: the upper side faces are on below JAW_ON and off above JAW_OFF */
+const JAW_ON = (4 * Math.PI) / 180, JAW_OFF = (10 * Math.PI) / 180;
 const W_IN = 0.018, W_OUT = 0.022;
+/** m: a tagged node's push fades out over this distance past the other face of the block */
+const FADE = 0.001;
 
 /** Catmull-Rom value and derivative of samples f at x */
 function spline(f: Float64Array, x: number): [number, number] {
@@ -95,31 +121,87 @@ export function buildTeethWall(mesh: FaceMesh, skull: SkullGeometry, k: number, 
     if (mesh.bone[v] || Math.abs(x) >= W_OUT || y < my - 0.025 || y > my + 0.02) continue;
     if (walls.every((w) => z > spline(w.zf, x)[0] + margin + 0.0003)) nodes.push(v);
   }
-  return { nodes: Uint32Array.from(nodes), k, margin, walls, jawPivot: mesh.jawPivot };
+  return { nodes: Uint32Array.from(nodes), k, margin, walls, jawPivot: mesh.jawPivot, tag: new Int8Array(walls.length * nodes.length) };
 }
 
 /**
- * One node against one wall, in the wall's bone frame: out = [phi, dphi/dx, sw, dsw/dx, dsw/dy]
- * (dphi/dz = -1, sw = s(y) w(x)); false if the wall exerts nothing.
+ * One node against one wall, in the wall's bone frame; jaw = jaw angle (rad).
+ * Returns the energy factor e and its bone-frame gradient (E = 1/2 k e): out = [e, de/dx, de/dy, de/dz].
+ *
+ * Middle (|x| < 6 mm, incisors): the crowns are a solid block, behind the front face
+ * (a = zf(x) + m - z > 0) AND on the crown side of the cusp line (b = side (y - yc(x)) + m > 0);
+ * penetration d = softmin(a, b), the shorter way out (through the front, or past the biting
+ * edge), e = d^2. So the lower lip may tuck under the incisors' edge (V, F).
+ * Sides (|x| > 10 mm, canines; blended in between): a front face e = s phi^2,
+ * phi = a > 0, over the crown height and REACH beyond the cusp line (fading out over
+ * another REACH, which a lip never reaches with the jaw nearly closed, so the fade adds
+ * no force in practice). The upper side face is on while the jaw is nearly closed
+ * (<= 4 deg) and off from 10 deg: an open vowel can swing the lip behind the canines'
+ * front plane, and closing pushes it forward again, never down. That is what keeps the
+ * lip from hooking behind the canines (section 30) without pulling it down (section 31).
  */
-function evalNode(w: Wall, margin: number, x: number, y: number, z: number, out: Float64Array): boolean {
-  if (Math.abs(x) >= W_OUT) return false;
+function evalNode(w: Wall, margin: number, jaw: number, tag: number, x: number, y: number, z: number, out: Float64Array): boolean {
+  const ax = Math.abs(x);
+  if (ax >= W_OUT) return false;
   const [zf, dzf] = spline(w.zf, x);
-  const phi = zf + margin - z;
-  if (phi <= 0) return false;
+  const A = zf + margin - z;
+  if (A <= (tag === 2 ? -FADE : -4 * SOFT)) return false;
   const [yc, dyc] = spline(w.yc, x);
-  // u = 0 at WALL_RAMP off the cusp line (outside the crowns), 1 at the cusp line
-  const [s, ds] = smooth((w.side * (y - yc) + WALL_RAMP) / WALL_RAMP);
-  if (s === 0) return false;
-  const [f, df] = smooth((W_OUT - Math.abs(x)) / (W_OUT - W_IN));
-  out[0] = phi; out[1] = dzf;
-  out[2] = s * f;
-  out[3] = ((ds * -w.side * dyc) / WALL_RAMP) * f + (s * df * -Math.sign(x)) / (W_OUT - W_IN);
-  out[4] = ((ds * w.side) / WALL_RAMP) * f;
+  const Bv = w.side * (y - yc) + margin;
+  const [f, df0] = smooth((W_OUT - ax) / (W_OUT - W_IN));
+  const df = (df0 * -Math.sign(x)) / (W_OUT - W_IN);
+  const [beta, db0] = smooth((ax - MID_IN) / (MID_OUT - MID_IN));
+  const dbeta = (db0 * Math.sign(x)) / (MID_OUT - MID_IN);
+  let e = 0, ex = 0, ey = 0, ez = 0;
+  const w1 = (1 - beta) * f, dw1x = -dbeta * f + (1 - beta) * df;
+  if (beta < 1 && tag === 1 && A > 0 && Bv > -FADE) {
+    // entered from the front: pushed forward, fading out just past the biting edge
+    const [g, dg0] = smooth((Bv + FADE) / FADE), dg = dg0 / FADE;
+    e += w1 * g * A * A;
+    ex += w1 * (2 * A * dzf * g + A * A * dg * -w.side * dyc) + dw1x * g * A * A;
+    ey += w1 * A * A * dg * w.side;
+    ez += w1 * 2 * A * g * -1;
+  } else if (beta < 1 && tag === 2 && Bv > 0) {
+    // entered past the biting edge: pushed back past it, fading out just in front of the face
+    const [g, dg0] = smooth((A + FADE) / FADE), dg = dg0 / FADE;
+    e += w1 * g * Bv * Bv;
+    ex += w1 * (2 * Bv * -w.side * dyc * g + Bv * Bv * dg * dzf) + dw1x * g * Bv * Bv;
+    ey += w1 * 2 * Bv * w.side * g;
+    ez += w1 * Bv * Bv * dg * -1;
+  } else if (beta < 1 && tag === 0 && A > -4 * SOFT && Bv > -4 * SOFT) {
+    // unknown history: softmin(A, K B) = -mu ln(exp(-A/mu) + exp(-K B/mu)), computed stably;
+    // K > 1 prefers the way out through the front unless the node is just past the biting edge
+    const KB = BOTTOM_BIAS * Bv;
+    const m0 = Math.min(A, KB), ea = Math.exp(-(A - m0) / SOFT), eb = Math.exp(-(KB - m0) / SOFT);
+    const d = m0 - SOFT * Math.log(ea + eb);
+    if (d > 0) {
+      const sa = ea / (ea + eb), sb = (BOTTOM_BIAS * eb) / (ea + eb);
+      e += w1 * d * d;
+      ex += w1 * 2 * d * (sa * dzf - sb * w.side * dyc) + dw1x * d * d;
+      ey += w1 * 2 * d * sb * w.side;
+      ez += w1 * 2 * d * -sa;
+    }
+  }
+  if (beta > 0 && A > 0) {
+    // side face: s(y) = 1 to REACH past the cusp line, 0 at 2 REACH; on/off with the jaw (upper only)
+    const [sy, dsy0] = smooth((w.side * (y - yc) + 2 * REACH) / REACH);
+    const sj = w.side > 0 ? smooth((JAW_OFF - jaw) / (JAW_OFF - JAW_ON))[0] : 1;
+    const sw = sy * sj;
+    if (sw > 0) {
+      const dsdy = (dsy0 * w.side) / REACH, dsdx = (dsy0 * -w.side * dyc) / REACH;
+      const w2 = beta * f, dw2x = dbeta * f + beta * df;
+      e += w2 * sw * A * A;
+      ex += w2 * sw * 2 * A * dzf + (dw2x * sw + w2 * sj * dsdx) * A * A;
+      ey += w2 * sj * dsdy * A * A;
+      ez += w2 * sw * 2 * A * -1;
+    }
+  }
+  if (e <= 0) return false;
+  out[0] = e; out[1] = ex; out[2] = ey; out[3] = ez;
   return true;
 }
 
-const tmp = new Float64Array(5);
+const tmp = new Float64Array(4);
 const B = [0, 0, 0];
 
 /** node position in the wall's bone frame (the jaw: rotated back by the jaw angle about the pivot) into B; returns [cos, sin] */
@@ -136,45 +218,72 @@ function toBone(tw: TeethWall, w: Wall, jaw: number, x: ArrayLike<number>, i: nu
 
 export function teethWallEnergy(tw: TeethWall, jaw: number, x: ArrayLike<number>, g?: Float64Array): number {
   let E = 0;
-  for (const w of tw.walls)
-    for (const v of tw.nodes) {
-      const i = v * 3;
+  const nN = tw.nodes.length;
+  tw.walls.forEach((w, wi) => {
+    for (let j = 0; j < nN; j++) {
+      const i = tw.nodes[j] * 3;
       const [c, s] = toBone(tw, w, jaw, x, i);
-      if (!evalNode(w, tw.margin, B[0], B[1], B[2], tmp)) continue;
-      const [phi, dphidx, sw, dswdx, dswdy] = tmp;
-      E += 0.5 * tw.k * sw * phi * phi;
+      if (!evalNode(w, tw.margin, jaw, tw.tag[wi * nN + j], B[0], B[1], B[2], tmp)) continue;
+      E += 0.5 * tw.k * tmp[0];
       if (!g) continue;
       // gradient in the bone frame, rotated to the world frame (g_world = Rot(jaw) g_bone)
-      const gy = 0.5 * tw.k * phi * phi * dswdy, gz = -tw.k * sw * phi;
-      g[i] += tw.k * sw * phi * dphidx + 0.5 * tw.k * phi * phi * dswdx;
+      const h = 0.5 * tw.k, gy = h * tmp[2], gz = h * tmp[3];
+      g[i] += h * tmp[1];
       g[i + 1] += c * gy - s * gz;
       g[i + 2] += s * gy + c * gz;
     }
+  });
   return E;
 }
 
-/** Gauss-Newton Hessian-vector product: k sw J J^T, J = grad phi (world frame) */
+/**
+ * Gauss-Newton Hessian-vector product. For e = w d^2 (one term), 1/2 k e has the
+ * Gauss-Newton Hessian k w J J^T = k (grad e)(grad e)^T / (4 e) (weights' gradients
+ * ignored); used for both kinds of face and their blend.
+ */
 export function teethWallHessVec(tw: TeethWall, jaw: number, x: ArrayLike<number>, v: ArrayLike<number>, y: Float64Array): void {
-  for (const w of tw.walls)
-    for (const n of tw.nodes) {
-      const i = n * 3;
+  const nN = tw.nodes.length;
+  tw.walls.forEach((w, wi) => {
+    for (let j = 0; j < nN; j++) {
+      const i = tw.nodes[j] * 3;
       const [c, s] = toBone(tw, w, jaw, x, i);
-      if (!evalNode(w, tw.margin, B[0], B[1], B[2], tmp)) continue;
-      // J_bone = (dzf, 0, -1); in the world frame (dzf, s, -c)
-      const J0 = tmp[1], J1 = s, J2 = -c;
-      const jv = J0 * v[i] + J1 * v[i + 1] + J2 * v[i + 2], f = tw.k * tmp[2] * jv;
+      if (!evalNode(w, tw.margin, jaw, tw.tag[wi * nN + j], B[0], B[1], B[2], tmp)) continue;
+      const J0 = tmp[1], J1 = c * tmp[2] - s * tmp[3], J2 = s * tmp[2] + c * tmp[3];
+      const jv = J0 * v[i] + J1 * v[i + 1] + J2 * v[i + 2], f = (tw.k * jv) / (4 * tmp[0]);
       y[i] += f * J0; y[i + 1] += f * J1; y[i + 2] += f * J2;
     }
+  });
 }
 
-/** nodes within `band` of a wall (or behind it), with the unit direction of grad phi (world), for the L-BFGS H0 */
+/** nodes within `band` of a face (or past it), with the unit direction of the energy's gradient (world), for the L-BFGS H0 */
 export function teethWallColumns(tw: TeethWall, jaw: number, x: ArrayLike<number>, band: number, push: (node: number, u: [number, number, number]) => void): void {
-  for (const w of tw.walls)
-    for (const n of tw.nodes) {
-      const i = n * 3;
+  const nN = tw.nodes.length;
+  tw.walls.forEach((w, wi) => {
+    for (let j = 0; j < nN; j++) {
+      const i = tw.nodes[j] * 3;
       const [c, s] = toBone(tw, w, jaw, x, i);
-      if (!evalNode(w, tw.margin + band, B[0], B[1], B[2], tmp) || tmp[2] < 0.5) continue;
-      const L = Math.hypot(tmp[1], 1);
-      push(n, [tmp[1] / L, s / L, -c / L]);
+      if (!evalNode(w, tw.margin + band, jaw, tw.tag[wi * nN + j], B[0], B[1], B[2], tmp)) continue;
+      const J0 = tmp[1], J1 = c * tmp[2] - s * tmp[3], J2 = s * tmp[2] + c * tmp[3], L = Math.hypot(J0, J1, J2);
+      if (L > 0) push(tw.nodes[j], [J0 / L, J1 / L, J2 / L]);
     }
+  });
+}
+
+/**
+ * Record, at the start of a frame, which side of each wall's middle block every node is on:
+ * in front of the front face -> 1, past the biting edge -> 2; a node inside the block keeps
+ * its tag, so it is pushed back out the way it came in (a solid block cannot be crossed).
+ */
+export function teethWallUpdateTags(tw: TeethWall, jaw: number, x: ArrayLike<number>): void {
+  const nN = tw.nodes.length;
+  tw.walls.forEach((w, wi) => {
+    for (let j = 0; j < nN; j++) {
+      toBone(tw, w, jaw, x, tw.nodes[j] * 3);
+      if (Math.abs(B[0]) >= W_OUT) continue;
+      const A = spline(w.zf, B[0])[0] + tw.margin - B[2];
+      const Bv = w.side * (B[1] - spline(w.yc, B[0])[0]) + tw.margin;
+      if (A <= 0) tw.tag[wi * nN + j] = 1;
+      else if (Bv <= 0) tw.tag[wi * nN + j] = 2;
+    }
+  });
 }
