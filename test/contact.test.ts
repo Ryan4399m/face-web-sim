@@ -164,7 +164,7 @@ describe('collisions', () => {
     expect(err / mx).toBeLessThan(1e-4);
   });
 
-  it('V in a word: the lower lip touches the upper incisor edge (decision log 31)', () => {
+  it('V in a word: the lower lip touches the upper incisor edge (decision log 32)', () => {
     const sim = new FaceSim(obj, { h: 1 / 60, maxIters: 6, mesh: headMesh, muscles: GENERIC_MUSCLES });
     const R = sim.mesh.rest, side = (id: number) => Math.sign(R[id * 3]) || 1;
     let edge = [0, 1, 0];
@@ -201,7 +201,7 @@ describe('collisions', () => {
     for (let i = 0; i < 30; i++) { sim.setPose(rest); sim.step(); }
     for (let f = 0; f / 60 <= T + 0.7; f++) { sim.setPose(poseAt(keys, f / 60, lerpPose)); sim.step(); }
     // inner lower lip at the sides and middle (main before decision log 30: 0.6-3.8 mm low at the
-    // sides). Since log 31 the lip may tuck under the upper incisor edge (V) and can stay resting
+    // sides). Since log 32 the lip may tuck under the upper incisor edge (V) and can stay resting
     // on it after the word: 0.56 / 0.86 mm low at 88 / 178 (log 30 wall: 0.19 / 0.53 mm)
     for (const id of [88, 178, 14, 402, 318]) expect(Math.abs(sim.x[id * 3 + 1] - held[id * 3 + 1])).toBeLessThan(1e-3);
   }, 180000);

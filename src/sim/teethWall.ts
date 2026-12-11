@@ -1,4 +1,4 @@
-// Solid front faces of the upper and lower front teeth for the lips (decision log 30, 31).
+// Solid front faces of the upper and lower front teeth for the lips (decision log 30, 32).
 //
 // The teeth contact of contact.ts is an unsigned distance to the crown triangles: it
 // keeps tissue t away from the surface but cannot tell in front from behind. The crowns
@@ -10,7 +10,7 @@
 // sides and the mouth open (john, Dec 10).
 //
 // Each wall acts only on lip tissue nodes that lie in front of the front teeth at rest.
-// Two shapes, blended in x (decision log 31):
+// Two shapes, blended in x (decision log 32):
 //  - middle (|x| < 6 mm, fading to the sides by 10 mm; the central incisors): a solid
 //    block. A node inside it (behind the front face zf(x) + m AND on the crown side of the
 //    cusp line yc(x)) pays e = d^2, d = softmin(zf + m - z, BOTTOM_BIAS (side (y - yc) + m)),
@@ -138,7 +138,7 @@ export function buildTeethWall(mesh: FaceMesh, skull: SkullGeometry, k: number, 
  * no force in practice). The upper side face is on while the jaw is nearly closed
  * (<= 4 deg) and off from 10 deg: an open vowel can swing the lip behind the canines'
  * front plane, and closing pushes it forward again, never down. That is what keeps the
- * lip from hooking behind the canines (section 30) without pulling it down (section 31).
+ * lip from hooking behind the canines (section 30) without pulling it down (section 32).
  */
 function evalNode(w: Wall, margin: number, jaw: number, tag: number, x: number, y: number, z: number, out: Float64Array): boolean {
   const ax = Math.abs(x);
