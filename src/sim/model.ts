@@ -51,7 +51,7 @@ export interface TetModel {
 }
 
 /** Number of tets to loop over and the tet at loop position q. */
-import { contactEnergy, type Contact } from './contact';
+import { contactEnergy, type Contact, type ContactPre } from './contact';
 import { bendingEnergy, type Bending } from './bending';
 
 export const tetCount = (m: TetModel) => (m.active ? m.active.length : m.nt);
@@ -173,9 +173,9 @@ export interface StepState {
    * initial Hessian as diagonal stiffness k on `nodes`; `key` names the set
    * (factor cache key).
    */
-  contactPre?: { nodes: Uint32Array; k: number; key: string };
+  contactPre?: ContactPre;
   /** recompute contactPre at x (long solves refresh the initial Hessian when the set changes) */
-  contactPreAt?: (x: ArrayLike<number>) => { nodes: Uint32Array; k: number; key: string };
+  contactPreAt?: (x: ArrayLike<number>) => ContactPre;
   /** limit each step so no contact node can reach the other surface (quasi-static solves) */
   contactStepFilter?: boolean;
 }
