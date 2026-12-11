@@ -2095,5 +2095,5 @@ Yes, it is effectively an image laid on the face: section 29's splats carry colo
 - Wuu, Zheng, Ardisson, et al. Multiface: A Dataset for Neural Face Rendering. arXiv:2207.11243, 2022 (data CC BY-NC 4.0).
 - Casiez, Roussel, Vogel. 1 € Filter: A Simple Speed-based Low-pass Filter for Noisy Input in Interactive Systems. CHI 2012.
 - Carr, Beatson, Cherrie, Mitchell, Fright, McCallum, Evans. Reconstruction and Representation of 3D Objects with Radial Basis Functions. SIGGRAPH 2001.
-- Grishchenko, Ablavatski, Kartynnik, Raveendran, Grundmann. Attention Mesh / MediaPipe Face Landmarker with blendshape scores (Google model card, 2023).
+- Google. MediaPipe Face Landmarker (with 52 blendshape scores), model card, 2023.
 - Farkas. Anthropometry of the Head and Face, 2nd ed. Raven Press, 1994 (ear dimensions).
