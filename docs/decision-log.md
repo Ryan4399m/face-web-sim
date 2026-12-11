@@ -2104,22 +2104,22 @@ All 70 photos (bench/results/real-faces.md; explained = share of the true motion
 
 | method | target error (mm, mean RMS) | explained, target | simulated, per-landmark gains | simulated, fitted muscle basis |
 |---|---|---|---|---|
-| do nothing (neutral face) | 2.18 | 0.00 | - | - |
-| **A old app: landmark offsets × 1.5** | 2.53 | **−0.37** | **−0.05** | - |
+| do nothing (neutral face) | 2.16 | 0.00 | - | - |
+| **A old app: landmark offsets × 1.5** | 2.53 | **−0.37** | **−0.25** | - |
 | A landmark offsets × 1.0 | 1.85 | 0.30 | - | - |
 | B0 MediaPipe scores, raw | 4.05 | −2.47 | - | - |
-| B scores relative to the neutral's scores | 2.36 | −0.26 | −0.02 | 0.08 |
-| **C shapes fitted to landmarks, scores as prior (new default)** | **1.75** | **0.38** | 0.21 | **0.30** |
+| B scores relative to the neutral's scores | 2.36 | −0.26 | −0.07 | 0.08 |
+| **C shapes fitted to landmarks, scores as prior (new default)** | **1.75** | **0.38** | 0.18 | **0.32** |
 | C, landmarks only (no prior) | 1.73 | 0.39 | - | - |
 
 Per person (target / simulated; A simulated with gains, B and C with the muscle basis). Person 6795937 was used to choose the fit settings; 7889059 and 2183941 are held out:
 
 | method | 6795937 (34 photos) | 7889059 (20) | 2183941 (16) |
 |---|---|---|---|
-| A old app (× 1.5) | −0.29 / −0.04 | −0.42 / 0.02 | −0.36 / −0.18 |
+| A old app (× 1.5) | −0.29 / −0.29 | −0.42 / −0.12 | −0.36 / −0.41 |
 | A × 1.0 | 0.42 / - | 0.24 / - | 0.24 / - |
-| B scores − neutral | 0.25 / 0.20 | −0.10 / 0.10 | −1.16 / −0.09 |
-| **C new default** | **0.48 / 0.39** | **0.37 / 0.28** | **0.28 / 0.25** |
+| B scores − neutral | 0.25 / 0.20 | −0.10 / 0.09 | −1.16 / −0.10 |
+| **C new default** | **0.48 / 0.39** | **0.37 / 0.29** | **0.28 / 0.27** |
 
 Errors are mm at generic face size over the 22 lab landmarks. The simulated numbers are lower than the target numbers because the simulator does not reach every target exactly (tissue, contact, 1 s ramp).
 
@@ -2132,7 +2132,7 @@ Errors are mm at generic face size over the 22 lab landmarks. The simulated numb
 ### 31.3 New method (default in the app)
 
 1. **Shape weights fitted to landmarks** (src/sim/blendshapeFit.ts): measured motion u_i = aligned_i − neutral_i of the 464 landmarks some shape moves; linear model u ≈ Σ_k w_k D_k (D = Face Cap ARKit shape offsets at every landmark, now extracted for all landmarks: arkitShapesFull.data.ts, 300 KB, loaded with the face model; jaw carry linearised at rest); depth residual weighted 0.25 (MediaPipe depth is the weakest axis, 31.5); prior α = 0.005 toward MediaPipe's neutral-relative scores (chosen on person 1: α 0 / 0.005 / 0.02 gave explained 0.50 / 0.50 / 0.48); 0 ≤ w ≤ 1; projected coordinate descent, **3 ms per frame**. Nine more ARKit shapes were extracted for this (frown, dimple, sneer, mouthLeft/Right, cheekPuff); the existing 31 are bit-identical.
-2. **Muscle basis** (src/sim/arkitMuscle.ts, arkitMuscleBasis.data.ts, 23 KB): each of the 40 shapes was fitted once offline with tools/fit-muscle-targets.ts (SHAPES=1, weight 0.6, 3 outer iterations, ~17 min on 3 cores) to muscle-landmark targets + Hill activations, like the presets (section 20); skin error at the lab landmarks 0.58 → 0.35 mm mean, 3.74 → 2.22 mm max (bench/results/arkit-muscle-basis.md). A webcam frame's weights combine the basis linearly (activations clamped to [0, 1]). This is superposition on a nonlinear simulator; the simulation-stage numbers above include that error. It beats the per-landmark gain conversion for both B and C (table).
+2. **Muscle basis** (src/sim/arkitMuscle.ts, arkitMuscleBasis.data.ts, 23 KB): each of the 40 shapes was fitted once offline with tools/fit-muscle-targets.ts (SHAPES=1, weight 0.6, 3 outer iterations, ~17 min on 3 cores) to muscle-landmark targets + Hill activations, like the presets (section 20); skin error at the lab landmarks 0.67 → 0.47 mm mean, 4.33 → 3.33 mm max on the section-30 contact physics (bench/results/arkit-muscle-basis.md; 0.58 → 0.35 / 3.74 → 2.22 mm before section 30). A webcam frame's weights combine the basis linearly (activations clamped to [0, 1]). This is superposition on a nonlinear simulator; the simulation-stage numbers above include that error. It beats the per-landmark gain conversion for both B and C (table).
 3. **One-Euro filter** (Casiez et al. 2012) on the shape weights and jaw in live follow (min cutoff 1 Hz, β 0.05 per unit/s): no jitter when still, little lag when moving. Not separately benchmarked (peak frames have no time axis).
 4. The old landmark method and scores-only stay selectable (Method menu). Expression strength default 1.0 (was 1.5).
 
@@ -2170,7 +2170,7 @@ Yes, it is effectively an image laid on the face: section 29's splats carry colo
 
 - Validation on a real webcam (wide lens, motion blur, auto exposure) and on more people; john recording himself doing the 25 lab poses would give a lab-specific test (landmarks only need to be kept, not video).
 - Depth of the face shape (31.4).
-- Muscle basis is fitted on the generic head and main's contact physics; refit (17 min) after the speech/teeth fix (section 30) merges.
+- Muscle basis is fitted on the generic head; refit (`SHAPES=1`, ~17 min on 3 shards, then tools/merge-arkit-basis.ts) whenever the contact physics or lip landmarks change again. Numbers above are after the section-30 refit; before it the simulated explained were A −0.05, C 0.30.
 
 ## References
 
