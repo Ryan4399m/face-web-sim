@@ -13,6 +13,8 @@ import { LAB_POSES, labPose, labSkinPose, route, transition } from '../sim/labPo
 import { DEFAULT_VISEMES, visemeSkinPose, makeTimeline, textToVisemes, timelineKeys, timelineLength, VISEME_PARAMS, visemePose, type TimelineItem, type Viseme } from '../sim/visemes';
 import type { FromWorker, ToWorker } from './sim.worker';
 import { initPhotoPanel } from './photoPanel';
+import { fitShapeWarp, landmarkNeighbours, mirrorMap, shapeOffsets, warpSkull, type ShapeWarp } from '../sim/headShape';
+import { canalPoint, earMesh, placeEar } from '../sim/ear';
 import { applyGains } from '../sim/muscleTargets';
 import { crownsOnly, tongueMesh, tongueShape, type TriMesh } from '../sim/teeth';
 import { buildFacecap, hideMouthBag, loadFacecap, weldedNormals, type FacecapScene } from './facecap';
@@ -94,6 +96,10 @@ const teethMeshes: THREE.Mesh[] = [], skullBoneMeshes: THREE.Mesh[] = [];
 let upperTeeth: THREE.Mesh | undefined, tongue: THREE.Mesh | undefined;
 scene.add(skullGroup);
 skullGroup.add(jawGroup);
+function clearSkullMeshes() {
+  for (const m of [...teethMeshes, ...skullBoneMeshes, ...(tongue ? [tongue] : [])]) { m.parent?.remove(m); m.geometry.dispose(); }
+  teethMeshes.length = 0; skullBoneMeshes.length = 0; tongue = undefined; upperTeeth = undefined;
+}
 function buildSkullMeshes(g: SkullGeometry) {
   const meshOf = (m: TriMesh) => {
     const geo = new THREE.BufferGeometry();
@@ -138,6 +144,34 @@ const markerGeo = new THREE.SphereGeometry(0.0018, 12, 8);
 const markerMat = new THREE.MeshBasicMaterial({ color: 0x4fc3ff, depthTest: false, transparent: true });
 const goalMat = new THREE.MeshBasicMaterial({ color: 0x5ee07a, depthTest: false, transparent: true });
 const skinMat = new THREE.MeshStandardMaterial({ color: 0xe0b49a, vertexColors: true, roughness: 0.7, metalness: 0, side: THREE.FrontSide, flatShading: false });
+// ---------------------------------------------------------------- ears (display only, rigid on the skull; src/sim/ear.ts)
+const earMat = new THREE.MeshStandardMaterial({ color: 0xe0b49a, roughness: 0.7, metalness: 0, side: THREE.DoubleSide });
+const ears: THREE.Mesh[] = [];
+function buildEars(restAll: Float32Array) {
+  for (const e of ears) { scene.remove(e); e.geometry.dispose(); }
+  ears.length = 0;
+  if (!skullGeo || isRig) return;
+  const g = headShape ? warpSkull(headShape, skullGeo, shapeStrength) : skullGeo;
+  const local = earMesh();
+  for (const c of g.meta.condyles) {
+    const side = (Math.sign(c[0]) || 1) as 1 | -1;
+    // orbitale ~ 6 mm below the lower-lid landmarks (230 / 450)
+    const orbY = (restAll[230 * 3 + 1] + restAll[450 * 3 + 1]) / 2 - 0.006;
+    const m = placeEar(local, canalPoint(c, restAll, restAll.length / 3, orbY), side);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+    geo.setIndex(new THREE.BufferAttribute(m.indices, 1));
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, earMat);
+    ears.push(mesh);
+    scene.add(mesh);
+  }
+}
+// ---------------------------------------------------------------- head fitted to a person (src/sim/headShape.ts)
+let headShape: ShapeWarp | undefined;
+let shapeStrength = 1;
+let genericRest: Float32Array | undefined; // 468 landmark rest points of the generic head
+let shapeNb: number[][] | undefined, shapeMirror: Int32Array | undefined;
 // inside of the head (seen through the mouth and eye openings): dark, drawn on back faces
 const innerMat = new THREE.MeshBasicMaterial({ color: 0x2a1616, side: THREE.BackSide });
 // vermilion: skin colour multiplier on the red of the lips (section 26)
@@ -280,6 +314,13 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     handles.clear();
     target.jaw = 0; target.landmarks = {}; target.muscles = {};
     rest = m.rest;
+    if (!headShape && m.source === 'generic') genericRest = m.rest.slice(0, 468 * 3);
+    shapeStrength = m.shapeFit?.strength ?? 1;
+    if (headShape && m.shapeFit && skullGeo) {
+      clearSkullMeshes();
+      buildSkullMeshes(warpSkull(headShape, skullGeo, m.shapeFit.strength));
+      if (m.shapeFit.relaxed || m.shapeFit.strength < 1) console.info(`head fit: ${m.shapeFit.relaxed} nodes relaxed, strength ${m.shapeFit.strength.toFixed(2)}`);
+    }
     jawPivot = m.jawPivot;
     mouthY = m.mouthCenter[1];
     for (const mm of muscleMeshes) { scene.remove(mm); mm.geometry.dispose(); (mm.material as THREE.Material).dispose(); }
@@ -374,6 +415,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     setJawLabel();
     refreshMarkers();
     skinTris = m.tris;
+    buildEars(m.rest);
     setupFacecap(m.rest, m.tris);
     if (m.source === 'generic') goNeutral();
     if ($<HTMLSelectElement>('skinLook').value !== 'shaded') void rebuildLook();
@@ -406,7 +448,7 @@ let meshInfo = '';
 function genericOpts(): Partial<FaceSimOptions> {
   const mode = (document.getElementById('headMode') as HTMLSelectElement | null)?.value ?? 'rigid';
   const base = { ...DEFAULT_FACE_OPTIONS, skull: skullGeo };
-  return { mesh: mode === 'face' ? base : { ...base, head: { ...DEFAULT_HEAD, scalp: mode === 'simulate' ? 'simulate' : 'rigid' } } };
+  return { shape: headShape, mesh: mode === 'face' ? base : { ...base, head: { ...DEFAULT_HEAD, scalp: mode === 'simulate' ? 'simulate' : 'rigid' } } };
 }
 let isRig = false;
 let renderInfo = '';
@@ -657,6 +699,7 @@ $<HTMLInputElement>('showMuscleMesh').onchange = (e) => setLayer('showMuscleMesh
 $<HTMLInputElement>('showBone').onchange = (e) => setLayer('showBone', (e.target as HTMLInputElement).checked);
 $<HTMLInputElement>('showSkull').onchange = () => applyVisibility();
 $<HTMLInputElement>('showTeeth').onchange = () => applyVisibility();
+$<HTMLInputElement>('showEars').onchange = () => applyVisibility();
 $<HTMLInputElement>('lipWire').onchange = () => applyVisibility();
 $('xray').onclick = () => { setOpacity(0.25); setLayer('showMuscleMesh', true); $<HTMLInputElement>('showSkull').checked = true; applyVisibility(); };
 $('skinView').onclick = () => { setOpacity(1); setLayer('showMuscleMesh', false); setLayer('showBone', false); $<HTMLInputElement>('showSkull').checked = false; applyVisibility(); };
@@ -678,16 +721,45 @@ $<HTMLSelectElement>('headMode').onchange = () => genericObj && send({ type: 'in
 initPhotoPanel(
   {
     rig: () => (rest ? { rest, jawPivot, mouthY } : undefined),
-    apply: (skinPose, solve, duration) => {
-      // the photo gives skin positions; landmarks drive the muscle, so scale (section 20)
-      const pose = applyGains(skinPose);
+    apply: (skinPose, solve, duration, muscle) => {
+      // a skin pose (old landmark method) gets the per-landmark gains (section 20); the shape
+      // methods already come as muscle targets + activations from the fitted basis (section 31)
+      const pose = muscle ? skinPose : applyGains(skinPose);
+      target.muscles = { ...(pose.muscles ?? {}) };
       target.jaw = pose.jaw;
       target.landmarks = pose.landmarks;
       jaw.value = String((pose.jaw * 180) / Math.PI);
       setJawLabel();
       $<HTMLSelectElement>('preset').value = '';
+      syncMuscleSliders();
       refreshMarkers();
       if (solve) send({ type: 'goto', pose: structuredClone(target), duration: duration ?? +dur.value });
+    },
+    fitHead: (aligned) => {
+      if (!genericObj || !skullGeo) return 'The generic head is still loading.';
+      let msg: string;
+      if (aligned) {
+        if (!genericRest) return 'The generic head is still loading.';
+        const t = performance.now();
+        shapeNb ??= landmarkNeighbours(skinTris!);
+        shapeMirror ??= mirrorMap(genericRest);
+        const off = shapeOffsets(aligned, genericRest, shapeNb, {}, shapeMirror);
+        headShape = fitShapeWarp(Float64Array.from(genericRest), off);
+        let mx = 0, ms = 0;
+        for (let i = 0; i < 468; i++) { const d = Math.hypot(off[i * 3], off[i * 3 + 1], off[i * 3 + 2]); mx = Math.max(mx, d); ms += d * d / 468; }
+        msg = `Head fitted to the face: landmark shift RMS ${(Math.sqrt(ms) * 1e3).toFixed(1)} mm, max ${(mx * 1e3).toFixed(1)} mm (fit ${(performance.now() - t).toFixed(0)} ms). Front-view proportions only: a single photo does not measure depth (decision log 31).`;
+      } else {
+        headShape = undefined;
+        msg = 'Generic head restored.';
+      }
+      if (!headShape) { clearSkullMeshes(); buildSkullMeshes(skullGeo); applyVisibility(); }
+      // with a shape, the skull display is rebuilt when the worker reports the warp strength it used
+      send({ type: 'init', obj: genericObj, opts: genericOpts() });
+      return msg;
+    },
+    tone: (t) => {
+      skinMat.color.setRGB(...t.albedo);
+      earMat.color.copy(skinMat.color);
     },
     skin: (photo, lms) => {
       if (!lookUV) return;
@@ -823,6 +895,8 @@ function applyVisibility() {
   teethMeshes.forEach((m) => (m.visible = showTeeth && !(fcTeeth && m === upperTeeth)));
   if (facecap?.teeth) facecap.teeth.visible = showTeeth && fcTeeth;
   if (tongue) tongue.visible = showTeeth;
+  const showEars = $<HTMLInputElement>('showEars').checked && skinOn && !isRig;
+  ears.forEach((e) => (e.visible = showEars));
 }
 
 // ---------------------------------------------------------------- phonemes, words and timeline
