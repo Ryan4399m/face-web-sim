@@ -2081,6 +2081,97 @@ App: "Show landmark handles" checkbox next to "Show target markers" (john): hide
 - The rest pose still shows a thin slit: the lip contact keeps 0.5 mm clearance. A 0.2 mm margin closes the midline (0.4 → 0.1 mm) but makes crossing in a fast frame more likely; not changed here.
 - O inside a word is 39–41 mm wide, not quite the held 37 mm: within a 0.16 s vowel the pose is reached only at its key.
 
+## 31. Webcam matching on real faces, head fitted to the user, skin colour, ears, teeth hidden (Dec 11)
+
+**Request (john, Dec 11).** "The camera thing is still really bad, what is the method you're using to match face to the landmarks on the muscles? Also the Gaussian splatting is really poor, it just overlays an image on top of the face? Is there any way to dynamically change jaw and nose size etc. to match? And the skin colour guess is off, there's also no ears. Since teeth aren't attached to anything they look awkward so I think default should have no teeth."
+
+(Section 30 is the speech / lip-teeth fix, PR 26.)
+
+### 31.1 Real faces with measured 3-D motion (new benchmark)
+
+Until now the webcam pipeline (section 14) was only tested on rendered sim faces, and its 1.5x gain was a guess for real faces. **bench/real-faces.ts** measures it on real photos with ground truth:
+
+- **Data:** Multiface (Wuu et al. 2022, CC BY-NC 4.0, *not committed*; tools/multiface/ fetches the subset with HTTP range requests). Three people, per expression the peak frame (largest mean vertex motion), its tracked mesh (7306 vertices, mm, head pose removed) and photos from the two most frontal cameras, downscaled to 1280 px (webcam-like). 70 expression photos (34 / 20 / 16): neutral, eyes closed/wide, relaxed mouth open, jaw drop + brows up, smiles, frown, lowered/raised brows, kiss, "Oooo", lips forward, raise cheeks, one-sided brow.
+- **Truth:** each of the 468 landmarks detected on that camera's *neutral* photo is ray-cast onto the tracked neutral mesh; the same barycentric point on the expression mesh gives the true 3-D motion (so detector error is not in the truth). Expression points are re-aligned to the neutral on the same 22 bony points the app uses (rigid), then mapped into the sim frame with the person-to-generic similarity (motion normalised to generic face size).
+- **Metric:** RMS over the 22 lab landmarks (lips, brows, eyelids, cheeks) of |predicted − true| skin displacement, and **explained = 1 − Σerror² / Σtrue²** over all photos (0 = no better than leaving the face neutral, negative = worse). Simulation stage: the predicted pose is converted to muscle targets as the app does and simulated (full head, collisions, 1 s from neutral); the simulated skin is scored the same way.
+- **Limits (flagged):** 3 people, studio lighting, near-frontal cameras, long lenses (a webcam is wider-angle and noisier); peak frames, not live video; fit settings chosen on person 1 only, persons 2-3 held out.
+
+### 31.2 What was wrong with the old method (measured)
+
+Old method (section 14): landmark offsets of 20 brow/eyelid/lip points from the person's neutral, × 1.5, used as muscle targets through per-landmark gains (no muscle activations).
+
+All 70 photos (bench/results/real-faces.md; explained = share of the true motion recovered, target / after simulation):
+
+| method | target error (mm, mean RMS) | explained, target | simulated, per-landmark gains | simulated, fitted muscle basis |
+|---|---|---|---|---|
+| do nothing (neutral face) | 2.16 | 0.00 | - | - |
+| **A old app: landmark offsets × 1.5** | 2.53 | **−0.37** | **−0.25** | - |
+| A landmark offsets × 1.0 | 1.85 | 0.30 | - | - |
+| B0 MediaPipe scores, raw | 4.05 | −2.47 | - | - |
+| B scores relative to the neutral's scores | 2.36 | −0.26 | −0.07 | 0.08 |
+| **C shapes fitted to landmarks, scores as prior (new default)** | **1.75** | **0.38** | 0.18 | **0.32** |
+| C, landmarks only (no prior) | 1.73 | 0.39 | - | - |
+
+Per person (target / simulated; A simulated with gains, B and C with the muscle basis). Person 6795937 was used to choose the fit settings; 7889059 and 2183941 are held out:
+
+| method | 6795937 (34 photos) | 7889059 (20) | 2183941 (16) |
+|---|---|---|---|
+| A old app (× 1.5) | −0.29 / −0.29 | −0.42 / −0.12 | −0.36 / −0.41 |
+| A × 1.0 | 0.42 / - | 0.24 / - | 0.24 / - |
+| B scores − neutral | 0.25 / 0.20 | −0.10 / 0.09 | −1.16 / −0.10 |
+| **C new default** | **0.48 / 0.39** | **0.37 / 0.29** | **0.28 / 0.27** |
+
+Errors are mm at generic face size over the 22 lab landmarks. The simulated numbers are lower than the target numbers because the simulator does not reach every target exactly (tissue, contact, 1 s ramp).
+
+- The **1.5x gain makes it worse than doing nothing** (explained −0.36 / −0.42 on persons 1-2): the "detector under-reads motion" slope 0.61 measured on rendered faces (section 14) does not hold on real faces. Gain 1.0 alone turns it positive.
+- **Raw expression scores without the person's neutral are much worse than nothing** (B0): resting faces have large non-zero scores (eyeSquint, mouthPress, eyeBlink from downcast eyes).
+- **Neutral-relative scores alone (B)** help on person 1 but not on the held-out people: the scores are trained on real faces but are not calibrated motion amounts.
+- **Fitting the 40 ARKit expression shapes to the measured landmark motion (C)** is best on every person.
+- Side check: swapping MediaPipe's Left/Right in B changes explained by ≤ 0.13 and not in a consistent direction (0.25→0.23, −0.10→−0.10, −1.16→−1.03), so the side convention (Left = subject's left = ARKit _L) is ASSUMED, not proven by this set (mostly symmetric expressions). C uses the scores only as a weak prior.
+
+### 31.3 New method (default in the app)
+
+1. **Shape weights fitted to landmarks** (src/sim/blendshapeFit.ts): measured motion u_i = aligned_i − neutral_i of the 464 landmarks some shape moves; linear model u ≈ Σ_k w_k D_k (D = Face Cap ARKit shape offsets at every landmark, now extracted for all landmarks: arkitShapesFull.data.ts, 300 KB, loaded with the face model; jaw carry linearised at rest); depth residual weighted 0.25 (MediaPipe depth is the weakest axis, 31.5); prior α = 0.005 toward MediaPipe's neutral-relative scores (chosen on person 1: α 0 / 0.005 / 0.02 gave explained 0.50 / 0.50 / 0.48); 0 ≤ w ≤ 1; projected coordinate descent, **3 ms per frame**. Nine more ARKit shapes were extracted for this (frown, dimple, sneer, mouthLeft/Right, cheekPuff); the existing 31 are bit-identical.
+2. **Muscle basis** (src/sim/arkitMuscle.ts, arkitMuscleBasis.data.ts, 23 KB): each of the 40 shapes was fitted once offline with tools/fit-muscle-targets.ts (SHAPES=1, weight 0.6, 3 outer iterations, ~17 min on 3 cores) to muscle-landmark targets + Hill activations, like the presets (section 20); skin error at the lab landmarks 0.67 → 0.47 mm mean, 4.33 → 3.33 mm max on the section-30 contact physics (bench/results/arkit-muscle-basis.md; 0.58 → 0.35 / 3.74 → 2.22 mm before section 30). A webcam frame's weights combine the basis linearly (activations clamped to [0, 1]). This is superposition on a nonlinear simulator; the simulation-stage numbers above include that error. It beats the per-landmark gain conversion for both B and C (table).
+3. **One-Euro filter** (Casiez et al. 2012) on the shape weights and jaw in live follow (min cutoff 1 Hz, β 0.05 per unit/s): no jitter when still, little lag when moving. Not separately benchmarked (peak frames have no time axis).
+4. The old landmark method and scores-only stay selectable (Method menu). Expression strength default 1.0 (was 1.5).
+
+### 31.4 Head fitted to the user (jaw, nose, face proportions)
+
+src/sim/headShape.ts. From the person's neutral (468 landmarks aligned into the sim frame): displacement from the generic face, mirror-averaged (default; one frame's asymmetry is mostly pose/lighting error), 2 umbrella smoothing passes, capped at 15 mm; then a 3-D biharmonic RBF + affine warp (kernel |r|, Carr et al. 2001; regulariser 1e-4) applied to **every tet node, the skull, jaw, teeth and TMJ hinge** (FaceSimOptions.shape). Muscle regions are assigned on the generic mesh first, then carried. The generic mesh has slivers (smallest tet 0.01 mm³ vs median 60 mm³) that a smooth warp can flip (seen on the first real photo: inverted tet); tets that would keep < 25 % of their volume get their nodes' warp replaced by the neighbour mean, else the warp is scaled down. Fit 0.1-0.2 s, then the head is rebuilt (same cost as switching head mode). App: "Fit head to this face" / "Generic head".
+
+Measured against each person's tracked neutral (RMS over 468 points after similarity alignment; truth points from the *other* camera's detection so the fit is not scored against its own points):
+
+| person (2 cameras each) | generic head: total (front view x,y / depth z) | fitted head (default: mirror-averaged, smoothed) | fitted, no mirror averaging | raw detection, no warp |
+|---|---|---|---|---|
+| 6795937 | 6.36 (2.53 / 5.83) | 6.17 (1.87 / 5.87) | 6.17 (1.88 / 5.87) | 6.22 (1.89 / 5.92) |
+| 7889059 | 8.45 (5.37 / 6.52) | 7.22 (3.03 / 6.54) | 7.29 (3.20 / 6.55) | 7.28 (3.21 / 6.53) |
+| 2183941 | 7.71 (3.90 / 6.66) | 6.75 (1.95 / 6.46) | 6.76 (2.00 / 6.46) | 6.72 (1.98 / 6.42) |
+| **mean** | **7.51 (3.94 / 6.33)** | **6.71 (2.28 / 6.29)** | 6.74 (2.36 / 6.29) | 6.74 (2.36 / 6.29) |
+
+(mm, generic size.) Front-view shape error **3.94 → 2.28 mm (−42 %)**.
+
+**Front-view proportions improve a lot, depth does not change:** a single photo's MediaPipe depth carries almost no identity information beyond its canonical face prior (raw detection depth error equals the generic head's). Getting nose projection or face depth right would need a statistical 3-D face model fitted to the 2-D landmarks (e.g. FLAME/BFM; licences restrict use) or a second view; not done. Mirror averaging vs not made no consistent difference.
+
+### 31.5 Skin colour
+
+src/sim/skinTone.ts. Cheek and forehead discs around 9 landmarks (radius 6 % of the eye-corner distance), linear RGB, middle 30-70 % of luminance (drops shadow, stubble, highlights). **White balance and exposure from the whites of the eyes**: sclera pixels inside the lid contour and outside the iris circle (× 1.2), brightest quarter; skin / sclera removes the camera's colour cast and exposure (sclera assumed grey with reflectance 0.7, white balance at 70 % strength because sclera is slightly yellow; both ASSUMPTIONS). Used only when the lit sclera is at least as bright as the skin (else shaded or hidden: raw colour, said in the status). Brightness clamped to linear luminance 0.04-0.6. On Multiface (raw, strongly green camera colours) it turned a green-grey sample (sRGB 84, 81, 46) into a tan (196, 171, 128 and 188, 161, 118 from two cameras, eyes wide open); with eyes half-closed it correctly refused. No ground-truth albedo exists in the data, so the colour is not scored; a colour picker next to the button lets the user correct it. Unit test: a synthetic face under a green cast × 0.3 exposure is recovered within 25 % luminance with the hue order restored.
+
+### 31.6 Ears and teeth
+
+- **Ears** (src/sim/ear.ts): procedural, display-only, rigid on the skull (ears barely move in expressions; the scalp is rigid by default). Bean outline with a narrower lobe, helix rim, antihelix, concha bowl, tragus, front and back sheets joined at the rim. Assumed adult sizes: length 62 mm, width 34 mm, protrusion 28°, axis tilted 17° back (Farkas 1994 / Brucker et al. 2003 ranges). Ear canal 12 mm behind the condyle at the height of the lower orbital rim (Frankfort horizontal), on the head surface; follows the head fit. Layers → "Show ears".
+- **Teeth and tongue hidden by default** (Layers → "Show teeth and tongue"). Teeth collisions in the simulation are unchanged.
+
+### 31.7 The Gaussian / splat skin look (no rework)
+
+Yes, it is effectively an image laid on the face: section 29's splats carry colour only, baked from one photo, so the photo's lighting and any misregistration ride along. Making it read as skin needs relightable, view-dependent appearance learned from multi-view video (e.g. GaussianAvatars, Qian et al. 2024: a capture rig and GPU training per person). Not cheap, so not reworked; the default stays the shaded skin, now with the matched skin colour. The splat looks stay as options.
+
+### 31.8 Not done / next
+
+- Validation on a real webcam (wide lens, motion blur, auto exposure) and on more people; john recording himself doing the 25 lab poses would give a lab-specific test (landmarks only need to be kept, not video).
+- Depth of the face shape (31.4).
+- Muscle basis is fitted on the generic head; refit (`SHAPES=1`, ~17 min on 3 shards, then tools/merge-arkit-basis.ts) whenever the contact physics or lip landmarks change again. Numbers above are after the section-30 refit; before it the simulated explained were A −0.05, C 0.30.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -2132,3 +2223,8 @@ App: "Show landmark handles" checkbox next to "Show target markers" (john): hide
 - Gortler, Grzeszczuk, Szeliski, Cohen. The Lumigraph (pull-push hole filling). SIGGRAPH 1996.
 - Wang, Li, Wang. Face Recognition under Varying Lighting Conditions Using Self Quotient Image. IEEE FG 2004.
 - Wang, Bovik, Sheikh, Simoncelli. Image Quality Assessment: From Error Visibility to Structural Similarity (SSIM). IEEE TIP 13(4), 2004.
+- Wuu, Zheng, Ardisson, et al. Multiface: A Dataset for Neural Face Rendering. arXiv:2207.11243, 2022 (data CC BY-NC 4.0).
+- Casiez, Roussel, Vogel. 1 € Filter: A Simple Speed-based Low-pass Filter for Noisy Input in Interactive Systems. CHI 2012.
+- Carr, Beatson, Cherrie, Mitchell, Fright, McCallum, Evans. Reconstruction and Representation of 3D Objects with Radial Basis Functions. SIGGRAPH 2001.
+- Google. MediaPipe Face Landmarker (with 52 blendshape scores), model card, 2023.
+- Farkas. Anthropometry of the Head and Face, 2nd ed. Raven Press, 1994 (ear dimensions).

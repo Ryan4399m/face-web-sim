@@ -3,6 +3,7 @@
 
 import { bendingPairs, buildBending, type Bending } from './bending';
 import { buildContact, contactPreconditioner, DEFAULT_CONTACT, type Contact, type ContactOptions } from './contact';
+import { warpMesh, warpSkull, type ShapeWarp } from './headShape';
 import { BONE_FREE, BONE_JAW, buildFaceMesh, DEFAULT_FACE_OPTIONS, type FaceMesh, type FaceMeshOptions } from './faceMesh';
 import { buildTetModel, DEFAULT_MATERIAL, snhParams, type Attachments, type Material, type StepState, type TetModel } from './model';
 import { buildFibers, LAB_MUSCLES, type MuscleDef } from './anatomy';
@@ -17,6 +18,8 @@ export interface FaceSimOptions {
   skinMaterial: Material | null;
   /** muscle definitions; [] disables muscles */
   muscles: MuscleDef[];
+  /** fit the generic head to a person before building (headShape.ts); generic anatomy only */
+  shape?: ShapeWarp;
   /** geodesic Gaussian width (m) over which each landmark pull is spread; 0 => single node */
   landmarkSpread: number;
   /**
@@ -159,13 +162,22 @@ export class FaceSim {
   last?: SolveResult;
 
   private rigFibers?: Fibers;
+  /** when fitted to a person: nodes whose warp was relaxed to keep tets valid, and the warp strength used */
+  shapeFit?: { relaxed: number; strength: number };
   private fixed?: Uint8Array;
 
   /** source: MediaPipe-topology OBJ text (generic anatomy) or a loaded rig file. */
   constructor(source: string | LoadedRig, opts: Partial<FaceSimOptions> = {}) {
     this.opts = { ...DEFAULT_SIM_OPTIONS, ...opts };
-    if (typeof source === 'string') this.mesh = buildFaceMesh(source, this.opts.mesh);
-    else {
+    if (typeof source === 'string') {
+      this.mesh = buildFaceMesh(source, this.opts.mesh);
+      if (this.opts.shape) {
+        // fit to a person (headShape.ts): muscle regions are assigned on the generic face, then carried by the warp
+        if (this.opts.muscles.length) this.rigFibers = buildFibers(this.mesh, this.opts.muscles);
+        this.shapeFit = warpMesh(this.opts.shape, this.mesh);
+        if (this.opts.mesh.skull) this.opts.mesh = { ...this.opts.mesh, skull: warpSkull(this.opts.shape, this.opts.mesh.skull, this.shapeFit.strength) };
+      }
+    } else {
       this.mesh = source.mesh;
       this.rigFibers = source.fibers;
     }

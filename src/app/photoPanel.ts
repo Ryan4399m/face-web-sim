@@ -6,17 +6,34 @@
 import type { FaceLandmarker } from '@mediapipe/tasks-vision';
 import type { Pose } from '../sim/faceSim';
 import { alignDetection, photoToPose, PHOTO_REGIONS, RIGID_IDS, IRIS_DIAMETER_M, type NormLandmark, type PhotoFit } from '../sim/photoPose';
+import { blendshapePose, scoresToWeights } from '../sim/blendshapePose';
+import { LAB_LANDMARKS } from '../sim/labPoses';
+import { OneEuro } from '../sim/oneEuro';
+import { skinTone, type SkinTone } from '../sim/skinTone';
 
 export interface PhotoHost {
   /** current rig: rest positions (m), TMJ pivot, mouth-line height; undefined while loading */
   rig(): { rest: ArrayLike<number>; jawPivot: number[]; mouthY: number } | undefined;
-  /** replace the jaw and landmark targets; solve = also start the transition */
-  apply(pose: Pose, solve: boolean, duration?: number): void;
+  /** replace the jaw and landmark targets; solve = also start the transition. muscle = the pose already holds
+   *  muscle-layer targets and activations (else it is a skin pose and gets the per-landmark gains) */
+  apply(pose: Pose, solve: boolean, duration?: number, muscle?: boolean): void;
   /** use the photo's colours as the skin (decision log 29): pixels + the 478 detected landmarks */
   skin?(photo: ImageData, lms: NormLandmark[]): void;
+  /** reshape the head to this person's aligned neutral face (468 points, sim frame); undefined = generic head */
+  fitHead?(alignedNeutral: Float64Array | undefined): string;
+  /** set the skin colour from the photo (linear RGB albedo estimate) */
+  tone?(t: SkinTone): void;
 }
 
 const REGION_COLOR: Record<string, string> = { brows: '#7bd88f', eyelids: '#4fc3ff', lips: '#ff6b8a' };
+
+function scoresOf(res: { faceBlendshapes?: { categories: { categoryName: string; score: number }[] }[] }): Record<string, number> | undefined {
+  const cats = res.faceBlendshapes?.[0]?.categories;
+  if (!cats?.length) return undefined;
+  const o: Record<string, number> = {};
+  for (const c of cats) o[c.categoryName] = c.score;
+  return o;
+}
 
 export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
   const sec = document.createElement('section');
@@ -33,11 +50,26 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
       <button id="phNeutral" title="Store this face as the person's neutral; later photos are measured relative to it">Set as neutral</button>
       <button id="phApply" class="primary">Use as target</button>
     </div>
-    <div class="row"><button id="phSkin" title="Unwraps the photo onto the face's UV chart and switches the skin look to it (Layers panel). Stays in this browser.">Use photo as skin colour</button></div>
-    <label>Expression strength <span id="phGainVal">1.50</span>
-      <input id="phGain" type="range" min="0" max="2.5" step="0.05" value="1.5" />
+    <div class="row">
+      <button id="phHead" title="Reshape the simulated head (face proportions, jaw, nose; skull, jaw and muscles follow) to the neutral face. Uses the neutral if set, else this photo.">Fit head to this face</button>
+      <button id="phHeadReset" title="Back to the generic head">Generic head</button>
+    </div>
+    <div class="row">
+      <button id="phTone" title="Skin colour from the cheeks and forehead, white-balanced on the whites of the eyes (look at the camera with eyes open)">Match skin colour</button>
+      <input id="phToneCol" type="color" value="#e0b49a" title="Skin colour (adjust by hand)" style="width:44px;padding:0;border:none;background:none" />
+      <button id="phSkin" title="Unwraps the photo onto the face's UV chart and switches the skin look to it (Layers panel). Stays in this browser.">Photo as skin texture</button>
+    </div>
+    <label>Method
+      <select id="phMethod">
+        <option value="fit" selected>Expression shapes fitted to landmarks + scores (best)</option>
+        <option value="scores">Expression scores only (MediaPipe blendshapes)</option>
+        <option value="landmarks">Landmark offsets (old method)</option>
+      </select>
     </label>
-    <p class="hint">The detector reports about 60 % of the true motion (measured on rendered faces, decision log 14), so 1.5 is the default. For best results take a neutral photo first, with the same camera and head angle.</p>
+    <label>Expression strength <span id="phGainVal">1.00</span>
+      <input id="phGain" type="range" min="0" max="2.5" step="0.05" value="1" />
+    </label>
+    <p class="hint">Everything is measured from your neutral (captured 3 s after the webcam starts, or "Set as neutral"). The default fits 40 ARKit-style expression shapes to how your landmarks moved, guided by MediaPipe's expression scores; on real faces with measured 3-D motion it recovered about half the motion, the old method made it worse (decision log 31). Live follow is smoothed with a One-Euro filter.</p>
     <label class="check"><input id="phSolve" type="checkbox" checked /> Solve immediately</label>
     <label class="check"><input id="phLive" type="checkbox" checked /> Live follow (webcam drives the face, ~10 targets/s)</label>
     <pre id="phStats">Open an image or start the webcam.</pre>`;
@@ -54,6 +86,19 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
   let lastFit: PhotoFit | undefined;
   let lastShot: { src: CanvasImageSource; w: number; h: number; lms: NormLandmark[] } | undefined;
   let neutral: Float64Array | undefined;
+  let neutralScores: Record<string, number> | undefined;
+  // the fitted-shape method needs a 300 KB shape table: loaded with the face model
+  let fitMod: typeof import('../sim/blendshapeFit') | undefined;
+  let basis: import('../sim/blendshapeFit').ShapeBasis | undefined;
+  let basisRest: ArrayLike<number> | undefined;
+  let lastScores: Record<string, number> | undefined;
+  // jitter filter on the pose (per value); reset when the stream restarts
+  let filt = new Map<string, OneEuro>();
+  const smooth = (key: string, v: number, t: number) => {
+    let f = filt.get(key);
+    if (!f) filt.set(key, (f = new OneEuro(1.0, 0.05)));
+    return f.filter(v, t);
+  };
   let detectMs = 0;
   let stream: MediaStream | undefined;
   let lastLive = 0;
@@ -67,10 +112,11 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
     loading ??= (async () => {
       stats.textContent = 'Loading face landmark model…';
       const t = performance.now();
-      const { FaceLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision');
+      const [{ FaceLandmarker, FilesetResolver }, fm] = await Promise.all([import('@mediapipe/tasks-vision'), import('../sim/blendshapeFit')]);
+      fitMod = fm;
       const base = new URL('./', document.baseURI).href; // relative: works on Pages or a lab server sub-path
       const files = await FilesetResolver.forVisionTasks(base + 'mediapipe');
-      const opts = { runningMode: 'IMAGE' as const, numFaces: 1, outputFaceBlendshapes: false, outputFacialTransformationMatrixes: false };
+      const opts = { runningMode: 'IMAGE' as const, numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: false };
       let lm: FaceLandmarker;
       try {
         if (forceCpu) throw new Error('CPU requested');
@@ -131,7 +177,11 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
       `pose-removal fit residual (RMS, ${RIGID_IDS.length} bony points): ${(fit.sim.rms * 1000).toFixed(2)} mm`,
     ];
     if (fit.irisDiameter) lines.push(`iris ${(fit.irisDiameter * 1000).toFixed(1)} mm in mesh units (adult mean ${(IRIS_DIAMETER_M * 1000).toFixed(1)} mm)`);
-    lines.push(neutral ? 'relative to: your neutral photo' : 'relative to: generic mesh (set a neutral for better results)');
+    lines.push(neutral ? 'relative to: your neutral photo' : 'relative to: generic face (set a neutral: the default method needs one, scores are used until then)');
+    if (lastScores) {
+      const top = Object.entries(scoresToWeights(lastScores, neutralScores)).filter(([, v]) => v > 0.05).sort((a, b) => b[1] - a[1]).slice(0, 4);
+      lines.push('scores: ' + (top.length ? top.map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', ') : 'neutral'));
+    }
     if (pose) {
       const mags = Object.values(pose.landmarks).map((d) => Math.hypot(...d) * 1000);
       lines.push(`jaw ${(pose.jaw * deg).toFixed(1)}°, ${mags.length} targets, offset mean ${(mags.reduce((a, b) => a + b, 0) / mags.length).toFixed(1)} mm, max ${Math.max(...mags).toFixed(1)} mm`);
@@ -140,10 +190,45 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
     stats.textContent = lines.join('\n');
   }
 
-  function toPose(fit: PhotoFit): Pose | undefined {
+  /** last pose's ARKit weights (fit / scores methods): drive the muscle basis */
+  let lastWeights: Record<string, number> | undefined;
+  function musclePose(pose: Pose): { pose: Pose; muscle: boolean } {
+    if (!lastWeights || !fitMod) return { pose, muscle: false };
+    return { pose: fitMod.arkitMusclePose(lastWeights, pose.jaw, LAB_LANDMARKS), muscle: true };
+  }
+  function toPose(fit: PhotoFit, tSec?: number): Pose | undefined {
     const rig = host.rig();
     if (!rig) return undefined;
-    return photoToPose(fit, rig.rest, rig.jawPivot, rig.mouthY, { neutral, gain: +$<HTMLInputElement>('phGain').value });
+    const gain = +$<HTMLInputElement>('phGain').value;
+    let pose: Pose;
+    const method = $<HTMLSelectElement>('phMethod').value;
+    if (method === 'fit' && neutral && fitMod) {
+      // expression shapes fitted to the measured landmark motion, MediaPipe scores as prior (blendshapeFit.ts)
+      if (!basis || basisRest !== rig.rest) { basis = fitMod.shapeBasis(rig.rest, rig.jawPivot, rig.mouthY); basisRest = rig.rest; }
+      const u = new Float64Array(468 * 3);
+      for (let i = 0; i < u.length; i++) u[i] = fit.aligned[i] - neutral[i];
+      const prior = lastScores ? scoresToWeights(lastScores, neutralScores) : {};
+      const w = fitMod.fitWeights(basis, u, prior);
+      if (gain !== 1) for (const k of Object.keys(w)) w[k] = Math.min(1, w[k] * gain);
+      lastWeights = w;
+      pose = fitMod.fittedPose(w, LAB_LANDMARKS);
+    } else if (method !== 'landmarks' && lastScores) {
+      lastWeights = scoresToWeights(lastScores, neutralScores, gain);
+      pose = blendshapePose(lastWeights, LAB_LANDMARKS);
+    } else {
+      lastWeights = undefined;
+      pose = photoToPose(fit, rig.rest, rig.jawPivot, rig.mouthY, { neutral, gain });
+    }
+    if (tSec === undefined) return pose;
+    // live: One-Euro filter every value (Casiez et al. 2012): shape weights (x100), else landmark offsets (mm), jaw (deg);
+    // min cutoff 1 Hz, rising 0.05 Hz per unit/s
+    pose.jaw = (smooth('jaw', (pose.jaw * 180) / Math.PI, tSec) * Math.PI) / 180;
+    if (lastWeights) {
+      for (const k of Object.keys(lastWeights)) lastWeights[k] = Math.min(1, Math.max(0, smooth('w:' + k, lastWeights[k] * 100, tSec) / 100));
+      return { ...fitMod!.fittedPose(lastWeights, LAB_LANDMARKS), jaw: pose.jaw };
+    }
+    for (const [id, d] of Object.entries(pose.landmarks)) for (let c = 0; c < 3; c++) d[c] = smooth(id + ':' + c, d[c] * 1e3, tSec) * 1e-3;
+    return pose;
   }
 
   function process(lms: NormLandmark[] | undefined, w: number, h: number): PhotoFit | undefined {
@@ -169,6 +254,7 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
     }
     detectMs = performance.now() - t;
     const lms = res.faceLandmarks[0];
+    lastScores = scoresOf(res);
     lastFit = process(lms, img.width, img.height);
     lastShot = lms ? { src: img, w: img.width, h: img.height, lms } : undefined;
     draw(img, img.width, img.height, lms);
@@ -219,6 +305,8 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
     }
     // capture this person's neutral with this camera (a neutral from another camera/view adds error, decision log 14.3)
     neutral = undefined;
+    neutralScores = undefined;
+    filt = new Map();
     neutralCountdown = performance.now() + 3000;
     let lastTs = 0;
     const loop = async () => {
@@ -231,6 +319,7 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
           const res = landmarker!.detectForVideo(video, ts);
           detectMs = performance.now() - t;
           const lms = res.faceLandmarks[0];
+          lastScores = scoresOf(res);
           lastFit = process(lms, video.videoWidth, video.videoHeight);
           lastShot = lms ? { src: video, w: video.videoWidth, h: video.videoHeight, lms } : undefined;
           draw(video, video.videoWidth, video.videoHeight, lms, true);
@@ -238,6 +327,7 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
             const left = (neutralCountdown - t) / 1000;
             if (left <= 0 && lastFit) {
               neutral = lastFit.aligned.slice();
+              neutralScores = lastScores;
               neutralCountdown = 0;
             } else {
               report(lastFit);
@@ -245,11 +335,12 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
             }
           }
           if (!neutralCountdown) {
-            const pose = lastFit && toPose(lastFit);
+            const pose = lastFit && toPose(lastFit, t / 1000);
             report(lastFit, pose);
             if (pose && $<HTMLInputElement>('phLive').checked && t - lastLive > 100) {
               lastLive = t;
-              host.apply(pose, true, 0.1);
+              const mp = musclePose(pose);
+              host.apply(mp.pose, true, 0.1, mp.muscle);
             }
           }
         }
@@ -289,14 +380,38 @@ export function initPhotoPanel(host: PhotoHost, after: HTMLElement): void {
     g.drawImage(lastShot.src, 0, 0, c.width, c.height);
     host.skin(g.getImageData(0, 0, c.width, c.height), lastShot.lms);
   };
+  $('phHead').onclick = () => {
+    if (!lastFit || !host.fitHead) { stats.textContent = 'Open an image or start the webcam first (a face must be detected).'; return; }
+    stats.textContent = host.fitHead(neutral ?? lastFit.aligned);
+  };
+  $('phHeadReset').onclick = () => { if (host.fitHead) stats.textContent = host.fitHead(undefined); };
+  $('phTone').onclick = () => {
+    if (!lastShot || !host.tone) { stats.textContent = 'Open an image or start the webcam first (a face must be detected).'; return; }
+    const sc = Math.min(1, 1280 / Math.max(lastShot.w, lastShot.h));
+    const c = document.createElement('canvas');
+    c.width = Math.round(lastShot.w * sc); c.height = Math.round(lastShot.h * sc);
+    const g = c.getContext('2d')!;
+    g.drawImage(lastShot.src, 0, 0, c.width, c.height);
+    const t = skinTone(g.getImageData(0, 0, c.width, c.height), lastShot.lms);
+    host.tone(t);
+    const hex = (c: number) => { const v = c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055; return Math.round(255 * Math.min(1, v)).toString(16).padStart(2, '0'); };
+    $<HTMLInputElement>('phToneCol').value = '#' + t.albedo.map(hex).join('');
+    stats.textContent = t.note;
+  };
+  $<HTMLInputElement>('phToneCol').oninput = (e) => {
+    const h = (e.target as HTMLInputElement).value;
+    const lin = (i: number) => { const v = parseInt(h.slice(i, i + 2), 16) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    host.tone?.({ albedo: [lin(1), lin(3), lin(5)], skin: [lin(1), lin(3), lin(5)], pixels: 0, note: 'set by hand' });
+  };
   $('phNeutral').onclick = () => {
     if (!lastFit) return;
     neutral = lastFit.aligned.slice();
+    neutralScores = lastScores;
     report(lastFit, toPose(lastFit));
   };
   $('phApply').onclick = () => {
     const pose = lastFit && toPose(lastFit);
-    if (pose) host.apply(pose, $<HTMLInputElement>('phSolve').checked);
+    if (pose) { const mp = musclePose(pose); host.apply(mp.pose, $<HTMLInputElement>('phSolve').checked, undefined, mp.muscle); }
   };
   const gain = $<HTMLInputElement>('phGain');
   gain.oninput = () => {
