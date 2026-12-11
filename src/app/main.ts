@@ -360,6 +360,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
       h.renderOrder = 10;
       const v = lmNode(l.id);
       h.position.set(rest[v * 3], rest[v * 3 + 1], rest[v * 3 + 2]);
+      h.visible = $<HTMLInputElement>('showHandles').checked;
       handles.set(l.id, h);
       scene.add(h);
     }
@@ -445,7 +446,7 @@ function pick(ev: PointerEvent): number | undefined {
   const r = renderer.domElement.getBoundingClientRect();
   ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const objs = [...handles.values(), ...markers.values()];
+  const objs = [...handles.values(), ...markers.values()].filter((o) => o.visible);
   const hits = ray.intersectObjects(objs, false);
   if (!hits.length) return undefined;
   const o = hits[0].object as THREE.Mesh;
@@ -711,6 +712,7 @@ k.onchange = () => send({ type: 'params', landmarkK: +k.value });
 $<HTMLInputElement>('gravity').onchange = (e) => send({ type: 'params', gravityOn: (e.target as HTMLInputElement).checked });
 $<HTMLInputElement>('collisions').onchange = (e) => send({ type: 'params', collisions: (e.target as HTMLInputElement).checked });
 $<HTMLInputElement>('showTargets').onchange = refreshMarkers;
+$<HTMLInputElement>('showHandles').onchange = (e) => { for (const h of handles.values()) h.visible = (e.target as HTMLInputElement).checked; };
 $<HTMLInputElement>('facecap').onchange = () => rest && skinTris && setupFacecap(rest, skinTris);
 /** (Re)build the skin look's colours and splats for the current skin; cheap when only the mode changes. */
 async function rebuildLook(rebuild = false) {

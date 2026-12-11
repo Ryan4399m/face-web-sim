@@ -56,6 +56,13 @@ export interface FaceSimOptions {
    */
   contactH0: number;
   /**
+   * direction of that stiffness (decision log 30): 'normal' = only along each contact's
+   * normal (k n n^T), so touching lips still slide along each other at the tissue's own
+   * stiffness; 'iso' = k in every direction (sections 18-28), which held touching lip
+   * nodes nearly still within the few iterations of a frame
+   */
+  contactH0Dir: 'normal' | 'iso';
+  /**
    * Landmark targets (decision log 25): 'blend' = one smooth displacement field over each
    * control region, the landmark offsets blended with weights that sum to 1 (linear-blend-
    * skinning style, as in the lab rig); 'gaussian' = each landmark's own Gaussian patch
@@ -98,6 +105,7 @@ export const DEFAULT_SIM_OPTIONS: FaceSimOptions = {
   gradTol: 1e-5,
   collision: DEFAULT_CONTACT,
   contactH0: 1,
+  contactH0Dir: 'normal',
   landmarkBlend: 'blend',
   skinBending: SKIN_BENDING,
   jawWarmStart: true,
@@ -480,13 +488,13 @@ export class FaceSim {
     // quasi-static solves: only active contacts (refreshed every 10 iterations), since a
     // stiff H0 entry on a free node slows its convergence (gravity sag: 55 -> 467 iterations)
     const band = Number.isFinite(h) ? 0.001 : 0;
-    const pre = c && this.opts.contactH0 ? contactPreconditioner(c, this.x, this.opts.contactH0, band) : undefined;
+    const pre = c && this.opts.contactH0 ? contactPreconditioner(c, this.x, this.opts.contactH0, band, this.opts.contactH0Dir) : undefined;
     return {
       h, xt, gravity: this.opts.gravity, att: this.att, fixed: this.opts.boneMode === 'hard' ? this.fixed : undefined,
       contact: c, contactPre: pre, bend: this.bend,
       // long (quasi-static) solves refresh it every 10 iterations
       contactStepFilter: !!c && !Number.isFinite(h),
-      contactPreAt: pre && !Number.isFinite(h) ? (x) => contactPreconditioner(c!, x, this.opts.contactH0, band) : undefined,
+      contactPreAt: pre && !Number.isFinite(h) ? (x) => contactPreconditioner(c!, x, this.opts.contactH0, band, this.opts.contactH0Dir) : undefined,
     };
   }
 
@@ -525,7 +533,7 @@ export class FaceSim {
     for (let k = 0; k < 200 && iters < o.maxIters; k++) {
       const xk = this.x.slice();
       const c = this.contact!;
-      const sp: StepState = { ...st, h: PROX_H, xt: xk, contactPre: this.opts.contactH0 ? contactPreconditioner(c, xk, this.opts.contactH0, 0.001) : undefined, contactPreAt: undefined, contactStepFilter: true };
+      const sp: StepState = { ...st, h: PROX_H, xt: xk, contactPre: this.opts.contactH0 ? contactPreconditioner(c, xk, this.opts.contactH0, 0.001, this.opts.contactH0Dir) : undefined, contactPreAt: undefined, contactStepFilter: true };
       const r = solve(sp, { maxIters: Math.min(20, o.maxIters - iters), gradTol: o.gradTol });
       iters += r.iters;
       let mv = 0;

@@ -56,7 +56,6 @@ export const DEFAULT_VISEMES: Viseme[] = [
   { name: 'W', jaw: 0, spread: -8, protrude: 6, close: 5, tuck: 0, kind: 'c' }, // Dec 9: nearly closed (john)
   { name: 'K', jaw: 6, spread: 1, protrude: 0, close: 0, tuck: 0, kind: 'c' }, // also G, NG
   { name: 'Y', jaw: 3, spread: 4, protrude: 0, close: 0, tuck: 0, kind: 'c' },
-  { name: 'H', jaw: 7, spread: 0, protrude: 0, close: 0, tuck: 0, kind: 'c' },
   // The lab's phoneme poses (ARPAbet names, lab paper Table 1); start as copies of
   // the matching rows above so they can be tuned separately.
   { name: 'N', jaw: 4, spread: 1, protrude: 0, close: 1, tuck: 0, kind: 'c' },
@@ -74,12 +73,18 @@ export const GRAPHEMES: Record<string, string[]> = {
   a: ['A'], e: ['E'], i: ['I'], o: ['O'], u: ['U'],
   b: ['M'], p: ['M'], m: ['M'], f: ['F'], v: ['F'],
   t: ['T'], d: ['T'], n: ['T'], l: ['L'], s: ['S'], z: ['S'], c: ['K'], k: ['K'], g: ['K'], q: ['K'], x: ['K', 'S'],
-  j: ['SH'], r: ['R'], w: ['W'], y: ['Y'], h: ['H'],
+  j: ['SH'], r: ['R'], w: ['W'], y: ['Y'],
+  // H is breath, not a mouth shape: the lips already take the next sound's shape while it
+  // is voiced, so it adds no pose of its own ("have a vote" -> A V A V O T; john, Dec 10)
+  h: [],
 };
 
 /** Lip landmarks driven by visemes (MediaPipe ids). Always all present, so the attachment set never changes during playback. */
-export const LIP_UPPER = [0, 13, 40, 270];
-export const LIP_LOWER = [14, 17, 91, 321];
+// 81/311 and 178/402 (inner lip, ~11 mm from the midline) were added in decision log 30:
+// without them the springs held the lip there only half as firmly as at the midline
+// (137 vs 270 N/m on the lower lip), the weak spots where a lip caught on the teeth stayed.
+export const LIP_UPPER = [0, 13, 40, 270, 81, 311];
+export const LIP_LOWER = [14, 17, 91, 321, 178, 402];
 export const LIP_CORNERS = [61, 291];
 export const LIP_LANDMARKS = [...LIP_CORNERS, ...LIP_UPPER, ...LIP_LOWER];
 
@@ -127,7 +132,7 @@ export function visemePose(v: Viseme, sideOf: (id: number) => number): Pose {
 /**
  * Text -> viseme names. Phoneme mode: space/comma/dash separated names from the
  * table (case-insensitive). Word mode: greedy longest grapheme match per word,
- * repeated letters merged, words separated by a short 'rest'.
+ * repeated letters merged, words run together (no rest between them); h is silent.
  */
 export function textToVisemes(text: string, table: Viseme[], phonemeMode: boolean): string[] {
   const names = new Map(table.map((v) => [v.name.toLowerCase(), v.name]));
@@ -140,8 +145,8 @@ export function textToVisemes(text: string, table: Viseme[], phonemeMode: boolea
   }
   const out: string[] = [];
   const words = text.toLowerCase().split(/[^a-z']+/).filter(Boolean);
-  words.forEach((w, wi) => {
-    if (wi > 0) out.push('rest');
+  // words run together as they are spoken in one breath: no pause or rest pose between them
+  words.forEach((w) => {
     w = w.replace(/'/g, '').replace(/(.)\1+/g, '$1');
     let i = 0;
     while (i < w.length) {

@@ -19,6 +19,7 @@
 import type { FaceMesh } from './faceMesh';
 import { INNER_LIP_LOWER, INNER_LIP_UPPER } from './landmarks';
 import type { SkullBone, SkullGeometry } from './skull';
+import { buildTeethWall, teethWallColumns, teethWallEnergy, teethWallHessVec, type TeethWall } from './teethWall';
 
 export interface ContactOptions {
   /** penalty stiffness per node (N/m) */
@@ -27,9 +28,11 @@ export interface ContactOptions {
   margin: number;
   lips: boolean;
   teeth: boolean;
+  /** one-sided front faces of the upper and lower front teeth for the lips (teethWall.ts, decision log 30) */
+  teethWall?: boolean;
 }
 
-export const DEFAULT_CONTACT: ContactOptions = { k: 2e4, margin: 0.0005, lips: true, teeth: true };
+export const DEFAULT_CONTACT: ContactOptions = { k: 2e4, margin: 0.0005, lips: true, teeth: true, teethWall: true };
 
 /** A triangle set: vertices either simulation nodes (lips) or fixed points of a rigid bone. */
 interface Surface {
@@ -63,6 +66,8 @@ export interface Contact {
   allNodes: Uint32Array;
   /** broad phase, one per pairing (see prepare) */
   broad?: Broad[];
+  /** solid front face of the upper front teeth (lower lip only) */
+  wall?: TeethWall;
 }
 
 /**
@@ -268,6 +273,7 @@ export function contactEnergy(c: Contact, x: ArrayLike<number>, g?: Float64Array
       });
     }
   });
+  if (c.wall) E += teethWallEnergy(c.wall, c.jaw, x, g);
   return E;
 }
 
@@ -287,6 +293,7 @@ export function contactHessVec(c: Contact, x: ArrayLike<number>, v: ArrayLike<nu
       });
     }
   });
+  if (c.wall) teethWallHessVec(c.wall, c.jaw, x, v, y);
 }
 
 /**
@@ -344,11 +351,15 @@ export function contactReport(c: Contact, x: ArrayLike<number>): { lipMin: numbe
 
 /**
  * Nodes in (or within `band` of) contact at x, for the L-BFGS initial Hessian
- * (diagonal stiffness k * scale on each); key names the set. The solver adds it
+ * (stiffness k * scale on each: along the contact normal only ('normal', default) or
+ * in all directions ('iso', before decision log 30)); key names the set. The solver adds it
  * to the Laplacian H0 as a low-rank (Woodbury) update, so no refactorisation.
  */
-export function contactPreconditioner(c: Contact, x: ArrayLike<number>, scale: number, band = PRE_BAND): { nodes: Uint32Array; k: number; key: string } {
+export function contactPreconditioner(c: Contact, x: ArrayLike<number>, scale: number, band = PRE_BAND, dir: 'normal' | 'iso' = 'normal'): ContactPre {
   const need = new Set<number>();
+  // 'normal': one column per contact, k J J^T with J = the gradient of the distance
+  // (u on the node, -b_i u on a lip triangle's vertices; rigid bones have none)
+  const start = [0], cn: number[] = [], cw: number[] = [], cd: number[] = [];
   prepare(c, x, band);
   c.pairings.forEach((pr, p) => {
     for (let a = 0; a < pr.nodes.length; a++) {
@@ -357,12 +368,38 @@ export function contactPreconditioner(c: Contact, x: ArrayLike<number>, scale: n
       if (!hit || hit.d >= pr.t[a] + band) continue;
       need.add(pr.nodes[a]);
       if (!pr.surf.rigid) for (const v of hit.t) need.add(v);
+      if (dir !== 'normal') continue;
+      cn.push(pr.nodes[a]); cw.push(1);
+      if (!pr.surf.rigid) for (let r = 0; r < 3; r++) if (hit.b[r] > 1e-6) { cn.push(hit.t[r]); cw.push(-hit.b[r]); }
+      start.push(cn.length);
+      cd.push(hit.u[0], hit.u[1], hit.u[2]);
     }
   });
+  if (c.wall)
+    teethWallColumns(c.wall, c.jaw, x, band, (v, u) => {
+      need.add(v);
+      if (dir !== 'normal') return;
+      cn.push(v); cw.push(1); start.push(cn.length); cd.push(u[0], u[1], u[2]);
+    });
   const nodes = Uint32Array.from([...need].sort((p, q) => p - q));
   let h = 0;
   for (const v of nodes) h = (h * 31 + v + 1) % 1e9;
+  if (dir === 'normal')
+    // the key names the node set only (normals turn a little every frame)
+    return { nodes, k: c.k * scale, key: `n${scale}:${nodes.length}:${h}`, cols: { start: Int32Array.from(start), node: Uint32Array.from(cn), w: Float64Array.from(cw), dir: Float64Array.from(cd) } };
   return { nodes, k: c.k * scale, key: `${scale}:${nodes.length}:${h}` };
+}
+
+/**
+ * Contact stiffness for the L-BFGS initial Hessian. Without cols: k I on each of nodes.
+ * With cols: k J_c J_c^T per contact c, J_c = dir_c (x) sum_e w_e e_{node_e} for e in
+ * start[c]..start[c+1] (the Gauss-Newton Hessian of the penalty on the nearest triangle).
+ */
+export interface ContactPre {
+  nodes: Uint32Array;
+  cols?: { start: Int32Array; node: Uint32Array; w: Float64Array; dir: Float64Array };
+  k: number;
+  key: string;
 }
 
 // ---------------------------------------------------------------- build
@@ -547,7 +584,8 @@ export function buildContact(mesh: FaceMesh, skull: SkullGeometry | undefined, o
       c.pairings.push({ nodes: Uint32Array.from(nodes), t: thresholds(nodes, surf), surf });
     }
   }
-  c.allNodes = Uint32Array.from([...new Set(c.pairings.flatMap((p) => [...p.nodes, ...(p.surf.rigid ? [] : p.surf.tris)]))]);
+  if (o.teeth && o.teethWall && skull) c.wall = buildTeethWall(mesh, skull, o.k, o.margin);
+  c.allNodes = Uint32Array.from([...new Set([...c.pairings.flatMap((p) => [...p.nodes, ...(p.surf.rigid ? [] : p.surf.tris)]), ...(c.wall?.nodes ?? [])])]);
   return c;
 }
 
