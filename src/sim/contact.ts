@@ -28,7 +28,7 @@ export interface ContactOptions {
   margin: number;
   lips: boolean;
   teeth: boolean;
-  /** one-sided front face of the upper front teeth for the lower lip (teethWall.ts, decision log 29) */
+  /** one-sided front faces of the upper and lower front teeth for the lips (teethWall.ts, decision log 30) */
   teethWall?: boolean;
 }
 
@@ -352,7 +352,7 @@ export function contactReport(c: Contact, x: ArrayLike<number>): { lipMin: numbe
 /**
  * Nodes in (or within `band` of) contact at x, for the L-BFGS initial Hessian
  * (stiffness k * scale on each: along the contact normal only ('normal', default) or
- * in all directions ('iso', before decision log 29)); key names the set. The solver adds it
+ * in all directions ('iso', before decision log 30)); key names the set. The solver adds it
  * to the Laplacian H0 as a low-rank (Woodbury) update, so no refactorisation.
  */
 export function contactPreconditioner(c: Contact, x: ArrayLike<number>, scale: number, band = PRE_BAND, dir: 'normal' | 'iso' = 'normal'): ContactPre {

@@ -1,4 +1,4 @@
-// Solid front faces of the upper and lower front teeth for the lips (decision log 29).
+// Solid front faces of the upper and lower front teeth for the lips (decision log 30).
 //
 // The teeth contact of contact.ts is an unsigned distance to the crown triangles: it
 // keeps tissue t away from the surface but cannot tell in front from behind. The crowns

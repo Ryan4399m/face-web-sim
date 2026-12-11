@@ -1,4 +1,4 @@
-// Does the mouth come back to its rest shape after a spoken word? (decision log 29)
+// Does the mouth come back to its rest shape after a spoken word? (decision log 30)
 // Run: npx tsx bench/speech-rest.ts  (WORDS="a|b|..." OPTS=<FaceSim options JSON> TAG=<label>)
 // For each word: settle the rest pose, play the word's timeline at 60 Hz (6 L-BFGS iterations
 // per frame, as in the app), hold rest for 1 s, then compare the lip nodes with the held rest:

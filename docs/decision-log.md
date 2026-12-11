@@ -1950,6 +1950,137 @@ So both of john's ideas exist in the literature, as trained methods for capture.
 - Plausibly novel next step: **strain-driven wrinkle shading**. The FEM already gives the compression of every skin triangle. Darkening or normal-perturbing compressed regions (forehead lines with frontalis, crow's feet with orbicularis oculi) is physically grounded and costs nothing extra per vertex.
 - Off-surface splats for brows and lashes are the one place splats can add what a mesh texture cannot (3D hair fringe). Not prototyped.
 
+## 30. Speech: silent H, words run together, lips no longer caught on the teeth, a tight O inside words (Dec 11)
+
+**Feedback (john, after PR 24).**
+- "H isn't actually a phoneme, it's just a sound while you make the next phoneme, so 'have a vote' should be AVAVOT, and no spaces since you don't add spaces when saying the whole thing at once."
+- "After saying a word the landmarks seem to be in the correct positions, but the mouth isn't closed and is sagging on the left and right bottom lip. What method causes that?" (screenshot). Later: "I have a feeling the two sagging parts are from the teeth pushing into the lip?" and "the middle lower lip landmarks move a lot more freely than the ones beside it, maybe that's the cause".
+- "A single O looks good, but when playing the word the lips don't form a tight O like during a single O."
+
+### 30.1 Spelling
+
+- `h` adds no viseme (GRAPHEMES h → []); the 'H' row (jaw 7°) is removed from the default table. Digraphs keep their sounds (sh, th, ch, ph, wh).
+- Word mode no longer inserts 'rest' between words; the timeline still starts and ends at rest.
+- "have a vote" → A F A F O T (F = the V viseme), 1.25 s instead of 1.52 s. Test in `test/visemes.test.ts`.
+
+### 30.2 Why the lower lip stayed open at the sides after a word
+
+Method: play the word's timeline at 60 Hz with app defaults from a settled rest pose, hold rest, and compare with rest held from the start (`/tmp` scripts, then `bench/speech-rest.ts`). "havavot" (old spelling H A F A F O T), height of the inner lower lip 1 s after the word, relative to held rest:
+
+| run (main's physics unless noted) | side of lower lip (MediaPipe 88 / 318) | settles to held rest? |
+|---|---|---|
+| main | 1.7 / 1.9 mm low | no (unchanged after 4 s) |
+| 30 L-BFGS iterations per frame ("have a vote") | 0.8 / 1.5 mm low | no |
+| collisions off | 0 / 0 | yes (but the lips overlap 3.7 mm) |
+| teeth/bone contact off, lip–lip contact on | 0 / 0 | yes |
+| lip–lip contact off, teeth contact on | 0.7 / 4.1 mm low | no |
+| step filter (section 18) in every animation frame | 0.1 / 0 | yes, but O inside the word only 48.7 mm wide and ~3× the frame time |
+
+So john's first guess was right: the teeth. The worst node (88, first inner layer) ended 7.1 mm low and 6.8 mm further back than at rest: behind the front face of the upper canine (front face z = 46.0 mm at x = −15 mm, cusp line y = −50.7 mm; node z 39.3, y −49.6).
+
+Mechanism:
+1. On A (jaw 12°) the rigid TMJ hinge (section 17, no condyle slide) swings the lower lip down and ~9 mm back.
+2. Closing, the arc of a lip point that rests 0.1 mm in front of the upper canine passes 4 mm behind the canine's front face at cusp height, and the 6-iteration solve lags the arc further.
+3. The teeth contact is an unsigned distance to the crown triangles (section 18). The crowns are thin shells; it cannot tell the front of a crown from its back, so a node that ends up behind or inside one is held there.
+
+Plain version: the lip got caught behind the side teeth and the collision code couldn't push it back out because it only knows "how far from the tooth", not "which side of the tooth".
+
+### 30.3 Fix: one-sided front faces of the front teeth (`src/sim/teethWall.ts`)
+
+For lip tissue nodes that are in front of the front teeth at rest (225 nodes, all layers, |x| < 22 mm):
+  E = ½ k s(y) w(x) φ²,  φ = z_f(x) + m − z (only φ > 0),
+- z_f(x) = most forward point of the crowns at that x over the 6 mm nearest the biting edge; upper teeth in the skull frame, lower teeth in the jaw frame;
+- s(y) = 1 on the crown side of the cusp line, smoothstep to 0 over 12 mm beyond it (the lips pass freely under the upper teeth / over the lower teeth once the mouth is open);
+- w(x) = 1 to |x| = 18 mm, fading to 0 at 22 mm (beyond the canines the arch turns back);
+- k, m = the contact stiffness and margin (2·10⁴ N/m, 0.5 mm). Catmull-Rom splines and smoothsteps keep E C1; gradient checked against central differences (test, relative error < 10⁻⁴); Gauss-Newton Hessian-vector product for Newton; its normals go into the L-BFGS H0 as contact columns (30.4).
+
+ASSUMPTION (anatomy): the lips stay in the vestibule, never behind the front teeth. The tongue is not simulated.
+
+Reach of the wall below/above the cusp line, 10 words (have a vote, havavot, papa, mama, father, boot, wow, yeah, the cat sat, open), largest deviation of any lip node 1 s after the word from held rest (all layers), tables of section 27 (before the re-fit):
+
+| variant | mean of max (mm) | worst (mm) | landmark error of the fitted poses (mm) |
+|---|---|---|---|
+| main | 5.84 | 9.1 | 0.97 |
+| contact-normal H0 (30.4), no wall | 7.28 | 10.6 | – |
+| upper wall only, 12 mm | 3.98 | 19.6 (lip caught behind the lower incisors) | – |
+| both walls, 3 mm (new spelling) | 6.21 | 10.2 | 1.04 |
+| both walls, 6 mm (new spelling) | 8.53 | 17.5 | 1.09 |
+| both walls, 12 mm → 3 mm as the jaw opens 4° → 10° | 4.69 | 8.9 | 1.19 |
+| **both walls, 12 mm** (new spelling) | **2.82** | 8.0 | 1.23 |
+
+Shorter walls let the lip get under the teeth while the jaw is open and hook on the way back. The 12 mm wall costs landmark accuracy in open-jaw poses (E, I, A): it pushes the lower lip forward where the artist shapes put it slightly behind the upper teeth's front plane. The re-fit recovers part of it (30.6).
+
+Also tried: a directional step filter in animation frames (scale each step so no node approaches a nearby triangle along its normal by more than 0.9 of the distance; sliding free). 153 ms/frame and the lip still caught. Dropped.
+
+### 30.4 Why O was not tight inside a word, and the fix
+
+Step response from rest to O (corner-to-corner width 61–291; held O 36.8–37.0 mm), app settings unless noted:
+
+| run | width after 50 ms | after 0.65 s |
+|---|---|---|
+| 6 iterations (main) | 47.7 | 37.5 |
+| 30 iterations | 37.2 | 36.8 |
+| Poisson 0.45 instead of 0.49 | 48.4 | 39.2 |
+| L-BFGS history 20 | 47.7 | 37.5 |
+| H0 weights 2μ instead of 2μ+λ | 49.3 | 47.1 |
+| skin bending off | 47.9 | 38.9 |
+| collisions off | 37.2 | 37.2 |
+| contact term out of H0 | 38.1 | 37.4 |
+| contact in H0 along normals, one column per node (absolute motion) | 47.9 | 37.2 |
+| **contact in H0 as k J Jᵀ per contact (relative motion)** | **37.7** | 37.1 |
+
+Inside a word O is reached only for an instant (min-jerk between neighbours), so a 0.3 s lag means it is never reached.
+
+The cause is the contact term in L-BFGS's initial Hessian (section 18): k = 2·10⁴ N/m on every node within 1 mm of contact, in all three directions. Since the rest pose closes the lips (section 27), the whole lip line is in contact, and H0 treats those nodes as nearly fixed, also for sliding along each other, which is most of what an O does.
+
+New H0 term: per contact, the Gauss-Newton Hessian of its penalty, k J Jᵀ, J = gradient of the distance (u on the node, −bᵢu on a lip triangle's vertices; rigid bones have none). Woodbury update with one column per contact: Z_c = (Σ_e w_e z_e) ⊗ u_c from the cached scalar Laplacian columns z, C_ab = (u_a·u_b) Σ_{e∈a} w_e (Z_b)_e. Test: the solve satisfies y = A⁻¹(b − k Σ J (Jᵀy)) to 10⁻⁹. Option `contactH0Dir` ('normal' default, 'iso' = before).
+
+Cost, "havavot" timeline, 6 iterations, single runs on this container: iso 43.6 ms/frame (1.4 line-search evaluations/frame); contact out of H0 97.4 ms (15.5); collisions off 24.1 ms; k J Jᵀ 66.4 ms with a naive C assembly (22 ms of it), 53.6 ms after assembling C through a node → column map (3.9 ms).
+
+### 30.5 Evening out the lip hold (john's second guess)
+
+Landmark spring stiffness within 3 mm of points along the inner lip, rest pose (all layers; each landmark's 800 N/m spread by the blended field, section 25):
+
+| | middle (14 / 13) | 6 mm out | 11 mm out | 15 mm out | 18 mm out |
+|---|---|---|---|---|---|
+| lower lip, before (N/m) | 270 | 186 | **137** | 368 | 519 |
+| lower lip, + landmarks 178/402 and 81/311 | 358 | 301 | 271 | 560 | 705 |
+| upper lip, before | 209 | 198 | **159** | 308 | 387 |
+| upper lip, after | 295 | 319 | 294 | 475 | 515 |
+
+The weak spots 11 mm either side were where the caught lip stayed (stronger middle pulled out, sides did not). The wall removes the catch on its own (30.3, measured with 10 landmarks); the extra landmarks take the weakest spot from 51% to 76% of the middle. Lip landmarks 10 → 14, all on the muscle layer, closing and tucking applied like their neighbours.
+
+### 30.6 Results (this branch vs main, `bench/speech-rest.ts`)
+
+Same 10 words, app settings, from settled rest, 1 s after each word; main = PR 24/25 (with main's spelling: H and rests between words). Full tables: `bench/results/speech-rest-main.txt`, `speech-rest-branch.txt`.
+
+| measure | main | this branch |
+|---|---|---|
+| skin layer: largest offset from rest, mean over words (mm) | 2.80 | **0.51** |
+| skin layer: worst word (mm) | 7.6 (havavot), 7.5 (the cat sat) | **0.8** |
+| inner lower lip height vs rest (88/178/402/318 mean), worst word (mm) | −1.4 | −0.1 |
+| any lip node incl. deep layers: mean / worst (mm) | 5.84 / 9.1 | 4.68 / 7.3 |
+| narrowest O in words with O, mean (mm; held O 37) | 45.0 | 39.6 |
+| frame time, mean (ms, this container) | 40.2 | 56.3 |
+
+Re-fitted tables (14 lip landmarks; 3 parallel shards, `SHARD`/`CHECKPOINT` options added to the fit tool so a container restart does not lose a 40-minute fit; ~20 min): 39 poses, mean skin error 1.86 → 1.40 mm, follow 0.47 → 0.71. Section 27's tables (10 landmarks): 0.98 mm. Error at the landmarks of all 48 viseme + lab poses after a 1 s ramp/hold: 0.97 (main) → 1.36 mm; the four new inner-lip landmarks are included in the new number.
+
+Lip volume bench (`bench/results/lip-volume-speech.json`, 25 lab poses), main → this branch: inside-out lip tets 88 → 95, squashed (J < 0.5) 431 → 615, swollen (J > 1.5) 244 → 316, lip volume 0.919–1.005 → 0.894–1.008 of rest, skin error at the pose's landmarks 0.96 → 1.22 mm (the set now includes the inner lip).
+
+Screenshots (rest and after "have a vote", main vs branch): `/mnt/project-files/face-web-sim/screens/speech-rest-before-after.png`. In this headless renderer main's after-word frame shows only a small difference; the numbers above are the evidence.
+
+Tests (86 pass): spelling ("have a vote" → A F A F O T, "hi" → I); Woodbury with contact columns solves (A + k Σ J Jᵀ) y = b; teeth-wall gradient vs finite differences and no force at rest; after "have a vote" + 0.7 s the inner lower lip (88/178/14/402/318) is within 0.5 mm of its held-rest height (main: up to 1.1 mm off).
+
+App: "Show landmark handles" checkbox next to "Show target markers" (john): hides the draggable spheres (they cannot be dragged while hidden; the landmarks still act).
+
+### 30.7 Limits
+
+- Frame time +40% (40 → 56 ms on this container): more line-search steps per frame now that touching lip nodes are free to slide, plus 4 ms to assemble the contact columns. The O fix is what costs; the wall alone costs ~nothing (iso H0 + walls: 39.7 ms).
+- Deep (inner mucosa) nodes near the canines still end up to 7 mm from rest after some words. They lie behind the canines' front plane at rest, so the wall does not cover them (|x| ≥ 18 mm, where the arch turns back). Not visible from outside; the skin layer is within 0.8 mm.
+- The 12 mm wall pushes the lower lip forward in open-jaw poses where the artist shapes put it slightly behind the upper teeth's front plane: landmark error and lip squash rise (above). A condyle slide in the jaw motion (dropped in section 26) would make the lip swing back less and would be the anatomical fix.
+- The rest pose still shows a thin slit: the lip contact keeps 0.5 mm clearance. A 0.2 mm margin closes the midline (0.4 → 0.1 mm) but makes crossing in a fast frame more likely; not changed here.
+- O inside a word is 39–41 mm wide, not quite the held 37 mm: within a 0.16 s vowel the pose is reached only at its key.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.

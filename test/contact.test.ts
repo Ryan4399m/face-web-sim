@@ -175,7 +175,7 @@ describe('collisions', () => {
     sim.reset();
     for (let i = 0; i < 30; i++) { sim.setPose(rest); sim.step(); }
     for (let f = 0; f / 60 <= T + 0.7; f++) { sim.setPose(poseAt(keys, f / 60, lerpPose)); sim.step(); }
-    // inner lower lip at the sides and middle (main before decision log 29: 0.6-3.8 mm low at the sides)
+    // inner lower lip at the sides and middle (main before decision log 30: 0.6-3.8 mm low at the sides)
     for (const id of [88, 178, 14, 402, 318]) expect(Math.abs(sim.x[id * 3 + 1] - held[id * 3 + 1])).toBeLessThan(5e-4);
   }, 180000);
 });

@@ -56,7 +56,7 @@ export interface FaceSimOptions {
    */
   contactH0: number;
   /**
-   * direction of that stiffness (decision log 29): 'normal' = only along each contact's
+   * direction of that stiffness (decision log 30): 'normal' = only along each contact's
    * normal (k n n^T), so touching lips still slide along each other at the tissue's own
    * stiffness; 'iso' = k in every direction (sections 18-28), which held touching lip
    * nodes nearly still within the few iterations of a frame

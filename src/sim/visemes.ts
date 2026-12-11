@@ -80,8 +80,11 @@ export const GRAPHEMES: Record<string, string[]> = {
 };
 
 /** Lip landmarks driven by visemes (MediaPipe ids). Always all present, so the attachment set never changes during playback. */
-export const LIP_UPPER = [0, 13, 40, 270];
-export const LIP_LOWER = [14, 17, 91, 321];
+// 81/311 and 178/402 (inner lip, ~11 mm from the midline) were added in decision log 30:
+// without them the springs held the lip there only half as firmly as at the midline
+// (137 vs 270 N/m on the lower lip), the weak spots where a lip caught on the teeth stayed.
+export const LIP_UPPER = [0, 13, 40, 270, 81, 311];
+export const LIP_LOWER = [14, 17, 91, 321, 178, 402];
 export const LIP_CORNERS = [61, 291];
 export const LIP_LANDMARKS = [...LIP_CORNERS, ...LIP_UPPER, ...LIP_LOWER];
 
@@ -129,7 +132,7 @@ export function visemePose(v: Viseme, sideOf: (id: number) => number): Pose {
 /**
  * Text -> viseme names. Phoneme mode: space/comma/dash separated names from the
  * table (case-insensitive). Word mode: greedy longest grapheme match per word,
- * repeated letters merged, words separated by a short 'rest'.
+ * repeated letters merged, words run together (no rest between them); h is silent.
  */
 export function textToVisemes(text: string, table: Viseme[], phonemeMode: boolean): string[] {
   const names = new Map(table.map((v) => [v.name.toLowerCase(), v.name]));
