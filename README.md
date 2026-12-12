@@ -76,11 +76,13 @@ npm run bench     # solver benchmark, writes bench/results/latest.{json,md} (~10
 | `src/sim/rig.ts` | rig file export / load / validation |
 | `src/sim/skull.ts`, `tools/build-skull.ts`, `public/anatomy/skull.bin` | skull, mandible and teeth (BodyParts3D) fitted to the face: head shape, condyle hinge, bone attachment, display; decision log 17 |
 | `src/sim/photoPose.ts`, `src/app/photoPanel.ts` | photo / webcam → target pose (MediaPipe Face Landmarker in the browser, Procrustes head-pose removal, jaw fit); decision log 14 |
+| `src/sim/blendshapeFit.ts`, `blendshapePose.ts`, `arkitMuscle.ts`, `oneEuro.ts` | webcam default: 40 ARKit expression shapes fitted to the landmark motion (MediaPipe scores as prior), fitted muscle basis, One-Euro smoothing; decision log 31 |
+| `src/sim/headShape.ts`, `skinTone.ts`, `ear.ts` | head fitted to the user's face (RBF warp of tissue, skull, jaw), skin colour white-balanced on the eyes, procedural ears; decision log 31 |
 | `src/sim/appearance.ts`, `src/app/skinLook.ts` | optional skin looks (Layers → Skin look): skin colour in the MediaPipe UV chart from a demo skin or a photo/webcam frame, carried by a texture, adaptive 2D Gaussians bound to the simulated skin (baked or live sort-free), or 3DGS-style / rectangle baselines; decision log 29 |
 | `src/sim/faceSim.ts` | poses, jaw kinematics, min-jerk transitions, time stepping |
 | `src/app/` | three.js UI and Web Worker |
 | `test/` | acceptance tests (finite differences, E/ν recovery, hanging column vs ρgL²/2E) |
-| `bench/` | solver benchmark; `bench/photo-eval.ts` closed-loop photo accuracy test; `bench/skin-look.ts` skin-look quality, size and frame time |
+| `bench/` | solver benchmark; `bench/photo-eval.ts` closed-loop photo accuracy test; `bench/skin-look.ts` skin-look quality, size and frame time; `bench/real-faces.ts` webcam/photo matching and head fit on real faces with measured 3-D motion (Multiface, fetched by `tools/multiface/`, not committed) |
 
 ## Known limitations
 

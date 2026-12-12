@@ -40,7 +40,7 @@ export interface FrameStats {
 }
 
 export type FromWorker =
-  | { type: 'ready'; rest: Float32Array; tris: Uint32Array; nSurf: number; nNodes: number; nTets: number; jawPivot: number[]; mouthCenter: number[]; controls: NamedLandmark[]; landmarkNode: Int32Array; muscles: string[]; source: 'generic' | 'rig'; muscleTris: Uint32Array[]; boneTris: Uint32Array; lipEdges: Uint32Array; render: { skin: RenderMesh; muscles: RenderMesh[] }; renderBuildMs: number }
+  | { type: 'ready'; rest: Float32Array; tris: Uint32Array; nSurf: number; nNodes: number; nTets: number; jawPivot: number[]; mouthCenter: number[]; controls: NamedLandmark[]; landmarkNode: Int32Array; muscles: string[]; source: 'generic' | 'rig'; muscleTris: Uint32Array[]; boneTris: Uint32Array; lipEdges: Uint32Array; render: { skin: RenderMesh; muscles: RenderMesh[] }; renderBuildMs: number; shapeFit?: { relaxed: number; strength: number } }
   | { type: 'rig'; json: string }
   | { type: 'frame'; x: Float32Array; act: Float32Array; stats: FrameStats }
   | { type: 'error'; message: string };
@@ -133,6 +133,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         const renderBuildMs = performance.now() - tr;
         post({
           type: 'ready',
+          shapeFit: sim.shapeFit,
           rest: Float32Array.from(sim.mesh.rest),
           muscleTris: layers.muscles,
           boneTris: layers.bone,
