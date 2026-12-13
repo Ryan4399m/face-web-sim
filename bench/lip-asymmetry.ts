@@ -40,6 +40,8 @@ for (const v of V.split('+')) {
   if (v.startsWith('spread:')) extra.landmarkSpread = +v.split(':')[1] / 1e3;
   // oor:<outer>:<inner>:<layers e.g. 0,1,2>[:<sigma factor>]  thicker orbicularis oris (decision log 36)
   if (v.startsWith('oor:')) { const [, out, inn, ly, sf] = v.split(':'); muscles = muscles.map((d) => d.name !== 'orbicularis oris' || d.shape.kind !== 'ring' ? d : { ...d, shape: { ...d.shape, outer: +out, inner: +inn }, layers: ly.split(',').map(Number), sigma: d.sigma * (sf ? +sf : 1) }); }
+  // setback:<mm>  teeth moved back for contact (decision log 37)
+  if (v.startsWith('setback:')) extra.teethSetback = +v.split(':')[1] / 1e3;
   if (v.startsWith('sub:')) meshExtra.subdivide = +v.split(':')[1];
   if (v.startsWith('layers:')) meshExtra.layers = +v.split(':')[1];
 }

@@ -147,3 +147,21 @@ export class PointGrid {
     return { i: best, d: bd };
   }
 }
+
+/** the app's teeth setback (m): clears the lips at the canines when the teeth are on (decision log 37) */
+export const TEETH_SETBACK = 0.006;
+
+/**
+ * The skull with its teeth moved back by d (m, along -z in the head frame; decision log 37).
+ * The registered teeth (decision log 17) sit where they push the lower lip forward at the
+ * canines (log 36); moving them back clears the lips. Bone parts are unchanged.
+ */
+export function setBackTeeth(g: SkullGeometry, d: number): SkullGeometry {
+  if (!d) return g;
+  return { ...g, parts: g.parts.map((p) => {
+    if (p.kind !== 'teeth') return p;
+    const pos = p.positions.slice();
+    for (let i = 2; i < pos.length; i += 3) pos[i] -= d;
+    return { ...p, positions: pos };
+  }) };
+}

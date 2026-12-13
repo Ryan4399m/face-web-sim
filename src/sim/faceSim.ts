@@ -1,8 +1,9 @@
 // High-level face simulator: tet mesh + bone/landmark attachments + time stepping.
 // Coordinates: metres, +y up, +z out of the face (MediaPipe canonical frame).
 
+import { setBackTeeth } from './skull';
 import { bendingPairs, buildBending, buildRim, type Bending } from './bending';
-import { lipChains, lipLineIds } from './lipLines';
+import { lipChains, lipLineIds, RIM_K } from './lipLines';
 import { teethWallUpdateTags } from './teethWall';
 import { buildContact, contactPreconditioner, DEFAULT_CONTACT, type Contact, type ContactOptions } from './contact';
 import { warpMesh, warpSkull, type ShapeWarp } from './headShape';
@@ -103,6 +104,8 @@ export interface FaceSimOptions {
    * near the new pose instead of dragging the lower face along behind the bone.
    */
   jawWarmStart: boolean;
+  /** move the teeth back by this much (m) for contact only; the mesh is built with the registered teeth (decision log 37; the app uses TEETH_SETBACK) */
+  teethSetback?: number;
 }
 
 /** default skin bending stiffness kb (J), tuned on the lab poses (decision log 25) */
@@ -135,7 +138,7 @@ export const DEFAULT_SIM_OPTIONS: FaceSimOptions = {
   landmarkBlend: 'blend',
   skinBending: SKIN_BENDING,
   // lip-rim wire on every lip line and node layer (decision log 35)
-  rimK: 2000,
+  rimK: RIM_K,
   rimLayers: [0, 1, 2, 3],
   rimLines: 'all',
   rimOrder: 2,
@@ -218,7 +221,7 @@ export class FaceSim {
     for (let i = 0; i < this.mesh.nNodes; i++) if (this.mesh.bone[i] !== BONE_FREE) this.boneNodes.push(i);
     this.markActiveTets();
     if (this.opts.collision && typeof source === 'string') {
-      this.contact = buildContact(this.mesh, this.opts.mesh.skull, this.opts.collision);
+      this.contact = buildContact(this.mesh, this.opts.mesh.skull && setBackTeeth(this.opts.mesh.skull, this.opts.teethSetback ?? 0), this.opts.collision);
     }
     if (this.opts.skinBending > 0) {
       this.bend = buildBending(this.mesh.skinTris, this.mesh.rest, this.opts.skinBending, (i) => this.mesh.bone[i] !== BONE_FREE);
@@ -229,6 +232,7 @@ export class FaceSim {
       }
     }
     // lip-rim wire (decision log 35): MediaPipe lip lines, so only on the MediaPipe mesh
+    this.lipLines = typeof source === 'string';
     if ((this.opts.rimK ?? 0) > 0 && typeof source === 'string') {
       const S = this.mesh.nSurf, chains: number[][] = [];
       for (const L of this.opts.rimLayers ?? [0]) if (L <= this.mesh.layers) for (const c of lipChains(this.opts.rimLines ?? 'inner')) chains.push(c.map((id) => L * S + id));
@@ -244,6 +248,8 @@ export class FaceSim {
 
   /** lip collision state (undefined when disabled) */
   contact?: Contact;
+  /** the mesh is the MediaPipe face (lip lines known) */
+  private lipLines = false;
   /** whether the teeth take part in contact (setTeeth) */
   teethOn = true;
 
@@ -255,10 +261,24 @@ export class FaceSim {
   setTeeth(on: boolean): void {
     if (on === this.teethOn || !this.opts.collision || !this.opts.mesh.skull) return;
     this.teethOn = on;
-    const sk = this.opts.mesh.skull;
+    const sk = setBackTeeth(this.opts.mesh.skull, this.opts.teethSetback ?? 0);
     const skull = on ? sk : { ...sk, parts: sk.parts.filter((p) => p.kind !== 'teeth') };
     this.contact = buildContact(this.mesh, skull, this.opts.collision);
     if (this.contact) this.contact.jaw = this.poseJaw;
+  }
+  /** Lip-rim wire stiffness at run time (N/m; 0 = off), decision log 35/37. MediaPipe mesh only. */
+  setRimK(k: number): void {
+    if (k === (this.opts.rimK ?? 0) || !this.lipLines) return;
+    this.opts.rimK = k;
+    if (k > 0) {
+      const S = this.mesh.nSurf, chains: number[][] = [];
+      for (const L of this.opts.rimLayers ?? [0]) if (L <= this.mesh.layers) for (const c of lipChains(this.opts.rimLines ?? 'inner')) chains.push(c.map((id) => L * S + id));
+      this.bend ??= { h: new Uint32Array(0), k: new Float64Array(0), theta0: new Float64Array(0) };
+      this.bend.rim = buildRim(chains, this.mesh.rest, k, this.opts.rimOrder ?? 2);
+      this.rimJaw = 0;
+      this.updateRimRest(this.poseJaw);
+    } else if (this.bend) this.bend.rim = undefined;
+    this.cache = this.newCache();
   }
   /** switch collisions off at run time (the contact set stays built) */
   collisionsEnabled = true;

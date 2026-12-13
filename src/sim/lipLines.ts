@@ -3,6 +3,9 @@
 // (vermilion border). Consecutive ids are mesh neighbours (checked in test/bending.test.ts).
 import { INNER_LIP_LOWER, INNER_LIP_UPPER } from './landmarks';
 
+/** default lip-rim wire stiffness (N/m), decision log 35 */
+export const RIM_K = 2000;
+
 export const LIP_LINES: Record<string, number[]> = {
   innerLow: INNER_LIP_LOWER,
   lo1: [62, 96, 89, 179, 86, 15, 316, 403, 319, 325, 292],

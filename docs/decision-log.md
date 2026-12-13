@@ -2439,6 +2439,43 @@ A refactorisation (new landmark set) costs the same with or without the wire (90
 
 **(3) Even phoneme spacing.** The default holds vowels 160 ms and consonants 90 ms (VOWEL_S, CONSONANT_S, section 13: vowels carry the syllable, consonant closures are brief; ASSUMPTION, typical English values, not measured). New option "Even spacing": every phoneme EVEN_S = 125 ms.
 
+## 37. No teeth by default, teeth set back when on, and whether the wire is still needed (Dec 13)
+
+**Request (john, Dec 13):** "getting rid of teeth completely fixed the problem": make that the faster default (keep the ears and the high-res head), put the teeth far enough back when turned on that they do not conflict with the lips, and check whether the wire is still needed.
+
+**Changes.** App default: teeth removed from view and simulation ("Remove teeth completely" checked). When the teeth are turned on they sit TEETH_SETBACK = 6 mm further back (z) for contact and display (`setBackTeeth`, FaceSim option `teethSetback`; the tet mesh is still built with the registered teeth, so the fitted muscle tables stay valid; the library default stays 0 so tests and benches keep log 32's V contact). New checkbox "Lip-rim wire" (FaceSim.setRimK at run time). Head, ears, drawn-skin resolution unchanged.
+
+**Quality** (bench/lip-asymmetry.ts, raw in bench/results/lip-asymmetry/log37/; rimLo = drawn lower-rim waviness max, mm; goal = mean skin-goal error with the jaw carrier, mm; g91 = worst of landmarks 91/321, mm; gap = lips 13-14, mm):
+
+| config | AA rimLo / gap | AU 6+12+25ii rimLo / lo10 | EH rimLo / lo10 | word rimLo / jitLo | goal AA / EH | g91 EH / AU 6+12+25ii |
+|---|---|---|---|---|---|---|
+| teeth, no wire (main before 35) | 0.40 / 29.2 | 1.28 / 367 | 1.14 / 314 | 1.49 / 6.60 | 1.01 / 1.12 | 6.02 / 8.57 |
+| teeth, wire (main after 35) | 0.19 / 27.3 | 0.24 / 111 | 0.15 / 70 | 0.45 / 5.45 | 1.59 / 1.43 | 5.10 / 8.02 |
+| teeth 3 mm back, no wire | 0.45 / 29.2 | 0.96 / 272 | 1.01 / 171 | 1.30 / 5.98 | 1.03 / 0.96 | 3.66 / 5.71 |
+| teeth 6 mm back, no wire | 0.40 / 29.2 | 0.94 / 192 | 0.56 / 115 | 0.82 / 4.39 | 1.01 / 1.22 | 1.95 / 4.54 |
+| teeth 6 mm back, wire | 0.20 / 26.9 | 0.20 / 77 | 0.12 / 84 | 0.21 / 2.97 | 1.36 / 1.22 | 2.53 / 4.99 |
+| **no teeth, no wire** | 0.47 / 29.0 | 0.41 / 291 | 0.12 / 172 | 0.41 / 2.73 | 0.99 / 2.22 | 4.65 / 4.35 |
+| **no teeth, wire (new app default)** | 0.17 / 25.6 | 0.16 / 200 | 0.09 / 115 | 0.17 / 2.74 | 1.20 / 2.19 | 3.76 / 3.02 |
+
+- The teeth caused most of the waviness and nearly all of the flicker: without them the rim bumps fall 3-9x and the word's worst-frame flicker 6.6 -> 2.7 mm, wire or not. 91/321 are no longer pushed forward (EH z error 6.0 -> -2.6 mm; the remaining error is sideways/up).
+- Without teeth the wire still helps where the landmark targets are lumpy (AA rim 0.47 -> 0.17 mm, the V-shaped dip in the middle of the lower lip, picture /mnt/project-files/face-web-sim/no-teeth-wire-vs-none.png; AU 6+12+25ii 0.41 -> 0.16) and costs AA 3.4 mm of opening (gap 29.0 -> 25.6) and +0.2 mm mean goal error. Kept on by default; the checkbox lets you compare.
+- Set back 6 mm, the teeth no longer push the lip at the canines (g91 EH 6.0 -> 1.95 mm) but V no longer touches the incisors (the tucked lip has nothing to rest on), so log 32's V contact holds only with the library default (0 mm).
+
+**Speed** (bench/webcam-speed.ts, webcam-like stream, sequential runs; this container was ~25 % slower than in section 36 during these runs; raw bench/results/webcam-speed-log37.txt):
+
+| config | mean ms/frame | p95 |
+|---|---|---|
+| teeth, wire (main) | 50.4 | 81.0 |
+| teeth, no wire | 74.0 | 106.3 |
+| teeth 6 mm back, wire | 30.6 | 44.8 |
+| teeth 6 mm back, no wire | 37.8 | 63.7 |
+| **no teeth, wire (new default)** | **21.8** | 33.1 |
+| no teeth, no wire | 25.1 | 35.0 |
+| no teeth, no wire, no skin bending | 23.7 | 32.4 |
+| no collisions at all | 20.2 | 33.2 |
+
+Removing the teeth more than halves the frame time (lip-lip contact alone costs ~1.6 ms over no collisions). In the browser (Playwright, Smile preset, converged frames) the worker's solve is 5.7-8.6 ms in every combination.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.

@@ -87,8 +87,9 @@
           </label>
           <label class="check"><input id="showMuscleMesh" type="checkbox" /> Show muscles (red = active)</label>
           <label class="check"><input id="showSkull" type="checkbox" /> Show skull and jaw bones</label>
-          <label class="check"><input id="showTeeth" type="checkbox" /> Show teeth and tongue</label>
-          <label class="check" title="Takes the teeth out of the simulation as well as the view: lips still collide with each other and with the jaw and skull bone, but not with any tooth."><input id="removeTeeth" type="checkbox" /> Remove teeth completely (view and simulation)</label>
+          <label class="check"><input id="showTeeth" type="checkbox" disabled /> Show teeth and tongue</label>
+          <label class="check" title="Takes the teeth out of the simulation as well as the view: lips still collide with each other and with the jaw and skull bone, but not with any tooth."><input id="removeTeeth" type="checkbox" checked /> Remove teeth completely (view and simulation; when on, the teeth sit 6 mm back so they clear the lips)</label>
+          <label class="check" title="Springs along the lip lines that keep the lip edges smooth (decision log 35, 37)."><input id="rimWire" type="checkbox" checked /> Lip-rim wire (smooth lip edges)</label>
           <label class="check" title="Hides the draggable landmark handles and the target markers, for a clean view of the face. The landmarks still act."><input id="hideMarkers" type="checkbox" /> Hide all landmarks and markers</label>
           <label class="check"><input id="showEars" type="checkbox" checked /> Show ears</label>
           <label class="check" title="Edges of the lip tissue tets (skin, muscle and deep layers), drawn through the skin, moving with the simulation."><input id="lipWire" type="checkbox" /> Lip wireframe (simulation tets of the lips)</label>

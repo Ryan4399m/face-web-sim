@@ -16,7 +16,7 @@ export type ToWorker =
   | { type: 'exportRig' }
   | { type: 'goto'; pose: Pose; duration: number }
   | { type: 'material'; material: Material; skin: Material }
-  | { type: 'params'; landmarkK?: number; landmarkSpread?: number; gravityOn?: boolean; collisions?: boolean; teeth?: boolean; mode?: 'dynamic' | 'static'; maxIters?: number }
+  | { type: 'params'; landmarkK?: number; landmarkSpread?: number; gravityOn?: boolean; collisions?: boolean; teeth?: boolean; rimK?: number; mode?: 'dynamic' | 'static'; maxIters?: number }
   | { type: 'reset' }
   /** play a timeline of key poses (times in s from now, simulation time) */
   | { type: 'play'; keys: TimelineKey[] }
@@ -56,7 +56,8 @@ let elapsed = 0;
 const H = 1 / 60;
 let gravityOn = true;
 let collisionsOn = true;
-let teethOn = true;
+let teethOn = false; // app default: no teeth (john, Dec 13; decision log 37)
+let rimK: number | undefined;
 let controls: NamedLandmark[] = CONTROL_LANDMARKS;
 let timeline: TimelineKey[] | undefined;
 let playStart = 0;
@@ -124,6 +125,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         sim = new FaceSim(loaded ?? m.obj!, { ...m.opts, muscles: GENERIC_MUSCLES });
         sim.collisionsEnabled = collisionsOn;
         sim.setTeeth(teethOn);
+        if (rimK !== undefined) sim.setRimK(rimK);
         timeline = undefined;
         from = to = current = NEUTRAL;
         elapsed = 0;
@@ -200,6 +202,10 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         if (m.teeth !== undefined) {
           teethOn = m.teeth;
           sim.setTeeth(teethOn);
+        }
+        if (m.rimK !== undefined) {
+          rimK = m.rimK;
+          sim.setRimK(rimK);
         }
         if (m.gravityOn !== undefined) {
           gravityOn = m.gravityOn;
