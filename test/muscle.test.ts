@@ -63,8 +63,8 @@ describe('Hill-type active fibre', () => {
 
   it('gradient and Hessian-vector product stay consistent on the face with muscles active', () => {
     // skin bending off: its Hessian-vector product is the Gauss-Newton part only (bending.ts;
-    // its gradient is checked in test/bending.test.ts)
-    const sim = new FaceSim(obj, { h: 1 / 60, muscles: GENERIC_MUSCLES, skinBending: 0 });
+    // its gradient is checked in test/bending.test.ts); lip-rim wire off for the same reason
+    const sim = new FaceSim(obj, { h: 1 / 60, muscles: GENERIC_MUSCLES, skinBending: 0, rimK: 0 });
     const acts: Record<string, number> = {};
     sim.muscleNames.forEach((n, i) => (acts[n] = (i % 3) / 2));
     sim.setPose({ jaw: 0.05, landmarks: { 61: [0.002, 0.002, 0] }, muscles: acts });

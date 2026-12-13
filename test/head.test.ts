@@ -22,6 +22,8 @@ describe('full head', () => {
     let d = 0;
     for (let i = 0; i < 468; i++) d = Math.max(d, Math.hypot(head.x[i * 3] - face.x[i * 3], head.x[i * 3 + 1] - face.x[i * 3 + 1], head.x[i * 3 + 2] - face.x[i * 3 + 2]));
     expect(d).toBeLessThan(0.002); // < 2 mm (only the rim normals change)
-    expect(head.x[17 * 3 + 1] - head.mesh.rest[17 * 3 + 1]).toBeLessThan(-0.01); // chin drops > 1 cm
+    // lower lip drops > 8 mm at 11.5 deg (13.5 mm without the lip-rim wire, which resists the
+    // lip line's change of shape when the jaw alone opens it: 9.9 mm, decision log 35)
+    expect(head.x[17 * 3 + 1] - head.mesh.rest[17 * 3 + 1]).toBeLessThan(-0.008);
   });
 });
