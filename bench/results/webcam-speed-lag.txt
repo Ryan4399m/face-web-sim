@@ -1,0 +1,6 @@
+{"rimK":0} AU 12+25 frames to within 1 mm 9 0.5 mm 19 err at f12 0.76
+{"rimK":0} Phoneme EH frames to within 1 mm 16 0.5 mm 87 err at f12 1.66
+{"rimK":0} Phoneme UW frames to within 1 mm 8 0.5 mm 10 err at f12 0.26
+{} AU 12+25 frames to within 1 mm 8 0.5 mm 11 err at f12 0.38
+{} Phoneme EH frames to within 1 mm 9 0.5 mm 11 err at f12 0.28
+{} Phoneme UW frames to within 1 mm 7 0.5 mm 8 err at f12 0.06

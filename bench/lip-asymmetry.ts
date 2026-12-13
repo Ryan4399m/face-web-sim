@@ -7,7 +7,7 @@ import { FaceSim, lerpPose, minJerk, NEUTRAL, type Pose } from '../src/sim/faceS
 import { DEFAULT_FACE_OPTIONS, DEFAULT_HEAD } from '../src/sim/faceMesh';
 import { DEFAULT_CONTACT } from '../src/sim/contact';
 import { decodeSkull } from '../src/sim/skull';
-import { GENERIC_MUSCLES } from '../src/sim/anatomy';
+import { GENERIC_MUSCLES, type MuscleDef } from '../src/sim/anatomy';
 import { LAB_POSES, labPose, labSkinPose } from '../src/sim/labPoses';
 import { DEFAULT_VISEMES, makeTimeline, textToVisemes, timelineKeys, timelineLength, poseAt } from '../src/sim/visemes';
 import { layerSurfaces, renderMeshes, deformRender } from '../src/sim/layers';
@@ -19,6 +19,7 @@ const V = process.env.V ?? 'default';
 const extra: Record<string, unknown> = {};
 // variants combine with '+', e.g. V=rim:5000:0,1,2,3:all+noteeth
 const meshExtra: Record<string, unknown> = {};
+let muscles: MuscleDef[] = GENERIC_MUSCLES;
 for (const v of V.split('+')) {
   if (v === 'nocoll') extra.collision = false;
   if (v === 'nowall') extra.collision = { ...DEFAULT_CONTACT, teethWall: false };
@@ -37,10 +38,12 @@ for (const v of V.split('+')) {
   // lipbend:<factor>  bending stiffness factor on lip hinges
   if (v.startsWith('lipbend:')) extra.lipBendScale = +v.split(':')[1];
   if (v.startsWith('spread:')) extra.landmarkSpread = +v.split(':')[1] / 1e3;
+  // oor:<outer>:<inner>:<layers e.g. 0,1,2>[:<sigma factor>]  thicker orbicularis oris (decision log 36)
+  if (v.startsWith('oor:')) { const [, out, inn, ly, sf] = v.split(':'); muscles = muscles.map((d) => d.name !== 'orbicularis oris' || d.shape.kind !== 'ring' ? d : { ...d, shape: { ...d.shape, outer: +out, inner: +inn }, layers: ly.split(',').map(Number), sigma: d.sigma * (sf ? +sf : 1) }); }
   if (v.startsWith('sub:')) meshExtra.subdivide = +v.split(':')[1];
   if (v.startsWith('layers:')) meshExtra.layers = +v.split(':')[1];
 }
-const sim = new FaceSim(obj, { h: 1 / 60, maxIters: 6, mesh: { ...DEFAULT_FACE_OPTIONS, ...meshExtra, head: { ...DEFAULT_HEAD, scalp: 'rigid' }, skull }, muscles: GENERIC_MUSCLES, ...extra });
+const sim = new FaceSim(obj, { h: 1 / 60, maxIters: 6, mesh: { ...DEFAULT_FACE_OPTIONS, ...meshExtra, head: { ...DEFAULT_HEAD, scalp: 'rigid' }, skull }, muscles, ...extra });
 const m = sim.mesh, S = m.nSurf, R = m.rest;
 const sideOf = (id: number) => Math.sign(R[id * 3]) || 1;
 const layers = layerSurfaces(m, sim.model.fiber);
@@ -119,10 +122,13 @@ for (const lp of LAB_POSES.filter((p) => names.includes(p.name))) {
   const x = sim.x;
   if (process.env.DUMP) { deformRender(RS, x, out); writeFileSync(`${process.env.DUMP}/${V.replace(/[:,]/g, '_')}--${lp.name.replace(/\W+/g, '_')}.bin`, Buffer.from(out.buffer.slice(0))); writeFileSync(`${process.env.DUMP}/tris.bin`, Buffer.from(new Uint32Array(RS.tris).buffer)); }
   // skin-goal error (the green markers): skin node of each goal landmark vs rest + offset (mm)
-  const sp = labSkinPose(lp, DEFAULT_VISEMES, sideOf); const ge = Object.entries(sp.landmarks).map(([id, o]) => Math.hypot(...[0, 1, 2].map((c) => x[+id * 3 + c] - R[+id * 3 + c] - o[c]) as [number, number, number]) * 1e3);
+  // skin goal = the jaw carrier of the rest position + the skin pose's offset (as the app's green markers)
+  const sp = labSkinPose(lp, DEFAULT_VISEMES, sideOf); const cp = new Float64Array(3);
+  const gerr = (id: number) => { sim.carrier(id, sp.jaw, cp, 0); const o = sp.landmarks[id]; return Math.hypot(...[0, 1, 2].map((c) => x[id * 3 + c] - cp[c] - o[c]) as [number, number, number]) * 1e3; };
+  const ge = Object.keys(sp.landmarks).map((id) => gerr(+id));
   const gapOf = (X: ArrayLike<number>) => (X[13 * 3 + 1] - X[14 * 3 + 1]) * 1e3;
-  const goal = { gapMm: gapOf(x), gapGoalMm: gapOf(R) + (sp.landmarks[13]?.[1] ?? 0) * 1e3 - (sp.landmarks[14]?.[1] ?? 0) * 1e3, chinDropMm: (R[17 * 3 + 1] - x[17 * 3 + 1]) * 1e3, goalMean: ge.reduce((a, b) => a + b, 0) / (ge.length || 1), goalMax: Math.max(0, ...ge) };
-  rows.push({ pose: lp.name, ...Object.fromEntries(Object.entries(goal).map(([k, v]) => [k, +v.toFixed(2)])), ...Object.fromEntries(Object.entries(LINES).map(([k, ring]) => [k, +rough(x, ring).toFixed(2)])), ...crease((deformRender(RS, x, out), out)), ...Object.fromEntries(Object.entries(rimWave(out)).map(([k, v]) => [k, +v.toFixed(2)])), ...inv(x), ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, +(v as number).toFixed(2)])) });
+  const goal = { gapMm: gapOf(x), gapGoalMm: gapOf(R) + (sp.landmarks[13]?.[1] ?? 0) * 1e3 - (sp.landmarks[14]?.[1] ?? 0) * 1e3, chinDropMm: (R[17 * 3 + 1] - x[17 * 3 + 1]) * 1e3, goalMean: ge.reduce((a, b) => a + b, 0) / (ge.length || 1), goalMax: Math.max(0, ...ge), d91: (() => { sim.carrier(91, sp.jaw, cp, 0); return [0, 1, 2].map((c) => +((x[91 * 3 + c] - cp[c] - sp.landmarks[91][c]) * 1e3).toFixed(1)).join(','); })(), goal91_321: Math.max(...[91, 321].map((id) => (sp.landmarks[id] ? gerr(id) : 0))) };
+  rows.push({ pose: lp.name, ...Object.fromEntries(Object.entries(goal).map(([k, v]) => [k, typeof v === "number" ? +v.toFixed(2) : v])), ...Object.fromEntries(Object.entries(LINES).map(([k, ring]) => [k, +rough(x, ring).toFixed(2)])), ...crease((deformRender(RS, x, out), out)), ...Object.fromEntries(Object.entries(rimWave(out)).map(([k, v]) => [k, +v.toFixed(2)])), ...inv(x), ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, +(v as number).toFixed(2)])) });
 }
 for (const word of (process.env.WORDS ?? 'have a vote').split('|')) {
   const items = makeTimeline(textToVisemes(word, DEFAULT_VISEMES, false), DEFAULT_VISEMES), keys = timelineKeys(items, DEFAULT_VISEMES, sideOf), Tl = timelineLength(items);

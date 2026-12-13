@@ -2396,7 +2396,7 @@ Return to rest (`bench/speech-rest.ts`, raw `bench/results/speech-rest-log34.txt
 | UW | 0.16 / 0.09 -> 0.09 / 0.05 | 79 -> 44 | 1.73 / 6.24 -> 1.70 / 5.60 | 8.5 -> 7.0 |
 | word "have a vote" (worst frame) | 1.49 / 0.79 -> 0.45 / 0.20 | 240 -> 205 | - | - |
 
-Rim waviness falls 2-16x; the drawn lower-lip creases fall in 5 of 6 poses; the skin-goal error does not get worse (slightly better everywhere). Frame time unchanged within noise (32-60 ms on this container, both). Flicker in the word: 6.60 -> 5.45 mm.
+Rim waviness falls 2-16x; the drawn lower-lip creases fall in 5 of 6 poses. **Correction (section 36):** the goal column above compared the skin with rest + offset and forgot the jaw carrier of the green markers; measured correctly the wire raises the mean skin-goal error somewhat (AA 1.01 -> 1.59 mm, EH 1.12 -> 1.43, AU 12+25 1.56 -> 1.92, V 0.85 -> 1.10, UW 1.24 -> 1.31, AU 6+12+25ii 3.18 -> 3.53). Frame time unchanged within noise (32-60 ms on this container, both). Flicker in the word: 6.60 -> 5.45 mm.
 
 **Costs and limits (measured).**
 - The wire resists a change of the lip line's shape, also the one the jaw makes alone: with no landmarks, at 11.5 deg of jaw (quasi-static, test/head.test.ts) the lower lip drops 9.9 mm instead of 13.5 (k 5000: 8.3). With the poses' landmarks the mouth opens 1-2 mm less (AA gap 29.2 -> 27.3 mm). Rest shapes that follow the jaw (6, 6b) remove this but bring back bumps or boxy corners, so they are options (`rimRest`), not the default. head.test bar 10 -> 8 mm.
@@ -2405,6 +2405,39 @@ Rim waviness falls 2-16x; the drawn lower-lip creases fall in 5 of 6 poses; the 
 - The rim lines are MediaPipe ids: no wire on a loaded rig file (rig test compares with rimK 0).
 
 **App options (same PR).** Layers panel: "Remove teeth completely (view and simulation)" (FaceSim.setTeeth rebuilds the contact without the teeth parts and the wall; lips and bone stay; test in test/contact.test.ts) and "Hide all landmarks and markers".
+
+## 36. Lower-lip landmarks 91/321, a thicker lip muscle, webcam speed, even phoneme spacing (Dec 13)
+
+**Questions (john, Dec 13):** (1) do the two outer lower-lip landmarks sag because no muscle is under them, and would a much thicker orbicularis oris fix the lip instead of the wire? (2) The live camera got much slower: is it the wire? (3) Can the phonemes in the timeline be evenly spaced?
+
+**(1) Muscle under the landmarks.** Every one of the 14 lip landmark nodes (layer 2) lies in orbicularis oris tets (91 and 321: 32 OOR tets each, the most of any; 61/291 and 40/270 are shared with zygomaticus / levator). So the sag is not a missing muscle.
+
+**Thicker orbicularis oris** (bench/lip-asymmetry.ts `oor:<outer>:<inner>:<layers>[:<stress factor>]`; ring 1.6 -> 2.2, inner 0.3 -> 0.15, tet layers [1,2] -> [0,1,2], optionally 3x the stress; muscle-target tables not re-fitted):
+
+| variant | AU 6+12+25ii rimLo | EH rimLo | word rimLo | AU 6+12+25ii lo10 | word jitLo |
+|---|---|---|---|---|---|
+| no wire, main muscle | 1.28 | 1.14 | 1.49 | 367 | 6.60 |
+| no wire, thick OOR | 1.28 | 1.15 | 2.65 | 358 | 8.60 |
+| no wire, thick OOR, 3x stress | 1.23 | 1.15 | 1.95 | 358 | 4.98 |
+| wire (default) | 0.24 | 0.15 | 0.45 | 111 | 5.45 |
+| wire + thick OOR | 0.24 | 0.15 | 0.37 | 107 | 5.43 |
+
+A thicker muscle does not smooth the rim. Expected: a Hill fibre adds stress only along its fibres when activated; the passive material, which carries the lip between landmarks, is unchanged, and the landmark-driven poses barely activate OOR. Raw: bench/results/lip-asymmetry/log36/.
+
+**What actually holds 91/321 off their goal.** Corrected skin-goal metric (jaw carrier + offset, as the green markers): 91/321 are the worst-fitted goals in most poses (5-8.6 mm). The error is along z (forward), not y: the skin there sits 4.6-8.2 mm *in front of* its goal (EH 0.2, 0.8, 6.0 mm in x, y, z; AU 6+12+25ii 1.7, 1.8, 8.2; V -0.3, -0.6, 4.6; no wire). Without the teeth wall z falls to -0.3..3.1 mm; without any teeth contact to -1.3..0.8 mm; lip-lip contact off: no change. So the lower lip at the canines is pushed forward by the teeth (mostly the wall's canine faces, decision log 30/34): the goal (from Face Cap ARKit shapes, a different head) puts the skin where our lip tissue would overlap our registered canines. Options: move the canine faces / registered canines back 2-4 mm, or accept it (the lip cannot pass through the teeth).
+
+**(2) Webcam speed** (bench/webcam-speed.ts: a new target every frame, same landmark set, 1 Hz motion plus noise, 240 frames; bench/settle-lag.ts):
+
+| build / option | mean ms per frame | p95 | refactorisations |
+|---|---|---|---|
+| before PR 29 (b448325) | 59.5 | 70.4 | 0 |
+| PR 29 (fbaf1cc) | 60.2 | 69.5 | 0 |
+| main, wire off | 59.2-60.5 | 69.5-72.5 | 0 |
+| main, wire on (default) | 38.5-41.3 | 49.4-52.5 | 0 |
+
+A refactorisation (new landmark set) costs the same with or without the wire (90-139 vs 94-102 ms). Lip landmarks settle within 1 mm of the final pose in fewer frames with the wire (AU 12+25 9 -> 8, EH 16 -> 9, UW 8 -> 7). In the browser (Playwright, Smile preset) the worker's solve time is the same before PR 29 and now (~9-10 ms when converged). So the wire makes the simulation faster, not slower (why it is faster was not traced; fewer active contacts is a guess). Not measured: the webcam path itself (face detection on the main thread, no face video in this container).
+
+**(3) Even phoneme spacing.** The default holds vowels 160 ms and consonants 90 ms (VOWEL_S, CONSONANT_S, section 13: vowels carry the syllable, consonant closures are brief; ASSUMPTION, typical English values, not measured). New option "Even spacing": every phoneme EVEN_S = 125 ms.
 
 ## References
 
