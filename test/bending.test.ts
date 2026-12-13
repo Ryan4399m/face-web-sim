@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { bendingEnergy, bendingHessVec, bendingPairs, buildBending, buildRim } from '../src/sim/bending';
 import { LIP_LINES } from '../src/sim/lipLines';
 import { FaceSim } from '../src/sim/faceSim';
+import { decodeSkull, setBackTeeth } from '../src/sim/skull';
 
 describe('skin bending energy', () => {
   const rest = [0, 1, 0.1, 0, -1, -0.2, -0.5, 0, 0, 0.6, 0.1, 0];
@@ -91,4 +92,27 @@ describe('lip-rim wire', () => {
       expect(q).toBeCloseTo(v.reduce((s, vi, i) => s + vi * y[i], 0), 9);
     });
   }
+});
+
+describe('lip-rim wire at run time and teeth setback (decision log 37)', () => {
+  const obj = readFileSync(new URL('../public/data/canonical_face_model.obj', import.meta.url), 'utf8');
+  it('setRimK turns the wire off and on', () => {
+    const sim = new FaceSim(obj, { collision: false });
+    expect(sim.bend?.rim).toBeDefined();
+    sim.setRimK(0);
+    expect(sim.bend?.rim).toBeUndefined();
+    sim.setRimK(1000);
+    expect(sim.bend?.rim?.k).toBe(1000);
+    sim.setPose({ jaw: 0, landmarks: {} });
+    expect(sim.step().iters).toBeGreaterThan(0);
+  });
+  it('setBackTeeth moves only the teeth back', () => {
+    const skull = decodeSkull(readFileSync(new URL('../public/anatomy/skull.bin', import.meta.url)));
+    const s = setBackTeeth(skull, 0.006);
+    skull.parts.forEach((p, i) => {
+      const q = s.parts[i];
+      expect(q.positions[2] - p.positions[2]).toBeCloseTo(p.kind === 'teeth' ? -0.006 : 0, 6);
+      expect(q.positions[1]).toBe(p.positions[1]);
+    });
+  });
 });

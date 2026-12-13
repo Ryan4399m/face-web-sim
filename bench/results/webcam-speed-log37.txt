@@ -1,0 +1,8 @@
+{"name":'{}',"buildMs":405,"meanMs":50.4,"p50":46.6,"p95":81,"factorizations":0}
+{"name":'{"rimK":0}',"buildMs":406,"meanMs":74,"p50":69.8,"p95":106.3,"factorizations":0}
+{"name":'{"collision":{"k":20000,"margin":0.0005,"lips":true,"teeth":false,"teethWall":true}}',"buildMs":300,"meanMs":21.8,"p50":20.9,"p95":33.1,"factorizations":0}
+{"name":'{"collision":{"k":20000,"margin":0.0005,"lips":true,"teeth":false,"teethWall":true},"rimK":0}',"buildMs":324,"meanMs":25.1,"p50":23.9,"p95":35,"factorizations":0}
+{"name":'{"teethSetback":0.006}',"buildMs":397,"meanMs":30.6,"p50":28.8,"p95":44.8,"factorizations":0}
+{"name":'{"teethSetback":0.006,"rimK":0}',"buildMs":461,"meanMs":37.8,"p50":35.6,"p95":63.7,"factorizations":0}
+{"name":'{"collision":false}',"buildMs":265,"meanMs":20.2,"p50":19,"p95":33.2,"factorizations":0}
+{"name":'{"collision":{"k":20000,"margin":0.0005,"lips":true,"teeth":false,"teethWall":true},"skinBending":0,"rimK":0}',"buildMs":279,"meanMs":23.7,"p50":23.6,"p95":32.4,"factorizations":0}

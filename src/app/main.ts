@@ -7,7 +7,8 @@ import { deformWrap, wrapPoints, type Wrap } from '../sim/embed';
 import type { FaceSimOptions, Pose } from '../sim/faceSim';
 import { DEFAULT_FACE_OPTIONS, DEFAULT_HEAD } from '../sim/faceMesh';
 import { EYE_A, EYE_B } from '../sim/landmarks';
-import { decodeSkull, type SkullGeometry } from '../sim/skull';
+import { decodeSkull, TEETH_SETBACK, type SkullGeometry } from '../sim/skull';
+import { RIM_K } from '../sim/lipLines';
 import { LAB_MUSCLES, muscleNames as defNames } from '../sim/anatomy';
 import { LAB_POSES, labPose, labSkinPose, route, transition } from '../sim/labPoses';
 import { DEFAULT_VISEMES, visemeSkinPose, makeTimeline, textToVisemes, timelineKeys, timelineLength, VISEME_PARAMS, visemePose, type TimelineItem, type Viseme } from '../sim/visemes';
@@ -115,6 +116,7 @@ function buildSkullMeshes(g: SkullGeometry) {
     const mesh = new THREE.Mesh(geo, p.kind === 'teeth' ? teethMat : skullBoneMat);
     (p.kind === 'teeth' ? teethMeshes : skullBoneMeshes).push(mesh);
     if (p.kind === 'teeth' && p.bone === 'skull') upperTeeth = mesh;
+    if (p.kind === 'teeth') mesh.position.z -= TEETH_SETBACK; // drawn where the simulation has them (decision log 37)
     if (p.kind === 'teeth' && p.bone === 'jaw') {
       // a resting tongue inside the lower arch (display only), so the open mouth does not
       // look straight past the lower molars into an empty head
@@ -449,7 +451,7 @@ let meshInfo = '';
 function genericOpts(): Partial<FaceSimOptions> {
   const mode = (document.getElementById('headMode') as HTMLSelectElement | null)?.value ?? 'rigid';
   const base = { ...DEFAULT_FACE_OPTIONS, skull: skullGeo };
-  return { shape: headShape, mesh: mode === 'face' ? base : { ...base, head: { ...DEFAULT_HEAD, scalp: mode === 'simulate' ? 'simulate' : 'rigid' } } };
+  return { shape: headShape, teethSetback: TEETH_SETBACK, mesh: mode === 'face' ? base : { ...base, head: { ...DEFAULT_HEAD, scalp: mode === 'simulate' ? 'simulate' : 'rigid' } } };
 }
 let isRig = false;
 let renderInfo = '';
@@ -802,6 +804,7 @@ $<HTMLInputElement>('removeTeeth').onchange = (e) => {
   show.disabled = removed;
   applyVisibility();
 };
+$<HTMLInputElement>('rimWire').onchange = (e) => send({ type: 'params', rimK: (e.target as HTMLInputElement).checked ? RIM_K : 0 });
 $<HTMLInputElement>('showHandles').onchange = (e) => { for (const h of handles.values()) h.visible = (e.target as HTMLInputElement).checked; };
 $<HTMLInputElement>('facecap').onchange = () => rest && skinTris && setupFacecap(rest, skinTris);
 /** (Re)build the skin look's colours and splats for the current skin; cheap when only the mode changes. */
