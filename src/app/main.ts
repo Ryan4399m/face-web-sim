@@ -784,6 +784,24 @@ k.onchange = () => send({ type: 'params', landmarkK: +k.value });
 $<HTMLInputElement>('gravity').onchange = (e) => send({ type: 'params', gravityOn: (e.target as HTMLInputElement).checked });
 $<HTMLInputElement>('collisions').onchange = (e) => send({ type: 'params', collisions: (e.target as HTMLInputElement).checked });
 $<HTMLInputElement>('showTargets').onchange = refreshMarkers;
+// one switch for a clean view: handles and target markers together (the landmarks still act)
+$<HTMLInputElement>('hideMarkers').onchange = (e) => {
+  const hide = (e.target as HTMLInputElement).checked;
+  for (const id of ['showHandles', 'showTargets']) {
+    const b = $<HTMLInputElement>(id);
+    b.checked = !hide;
+    b.dispatchEvent(new Event('change'));
+  }
+};
+// remove the teeth from the simulation as well as from the view
+$<HTMLInputElement>('removeTeeth').onchange = (e) => {
+  const removed = (e.target as HTMLInputElement).checked;
+  send({ type: 'params', teeth: !removed });
+  const show = $<HTMLInputElement>('showTeeth');
+  if (removed) show.checked = false;
+  show.disabled = removed;
+  applyVisibility();
+};
 $<HTMLInputElement>('showHandles').onchange = (e) => { for (const h of handles.values()) h.visible = (e.target as HTMLInputElement).checked; };
 $<HTMLInputElement>('facecap').onchange = () => rest && skinTris && setupFacecap(rest, skinTris);
 /** (Re)build the skin look's colours and splats for the current skin; cheap when only the mode changes. */
@@ -892,7 +910,7 @@ function applyVisibility() {
   skullBoneMeshes.forEach((m) => (m.visible = showSkull));
   // with the Face Cap head its own upper teeth replace the anatomy's (they match its lips);
   // the lower arch is always the anatomy's
-  const showTeeth = $<HTMLInputElement>('showTeeth').checked;
+  const showTeeth = $<HTMLInputElement>('showTeeth').checked && !$<HTMLInputElement>('removeTeeth').checked;
   const fcTeeth = !!facecap?.teeth?.parent && fc;
   teethMeshes.forEach((m) => (m.visible = showTeeth && !(fcTeeth && m === upperTeeth)));
   if (facecap?.teeth) facecap.teeth.visible = showTeeth && fcTeeth;

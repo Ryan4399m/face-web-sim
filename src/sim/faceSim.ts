@@ -207,6 +207,22 @@ export class FaceSim {
 
   /** lip collision state (undefined when disabled) */
   contact?: Contact;
+  /** whether the teeth take part in contact (setTeeth) */
+  teethOn = true;
+
+  /**
+   * Remove the teeth from the simulation (on = false) or put them back: the contact set is
+   * rebuilt from the skull without its teeth, so lips still collide with each other and
+   * with the jaw and cranium bone, but nothing touches the teeth and the teeth wall is off.
+   */
+  setTeeth(on: boolean): void {
+    if (on === this.teethOn || !this.opts.collision || !this.opts.mesh.skull) return;
+    this.teethOn = on;
+    const sk = this.opts.mesh.skull;
+    const skull = on ? sk : { ...sk, parts: sk.parts.filter((p) => p.kind !== 'teeth') };
+    this.contact = buildContact(this.mesh, skull, this.opts.collision);
+    if (this.contact) this.contact.jaw = this.poseJaw;
+  }
   /** switch collisions off at run time (the contact set stays built) */
   collisionsEnabled = true;
 

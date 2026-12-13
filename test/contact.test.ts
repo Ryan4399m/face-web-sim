@@ -164,6 +164,21 @@ describe('collisions', () => {
     expect(err / mx).toBeLessThan(1e-4);
   });
 
+  it('setTeeth(false) takes the teeth out of the contact (bone and lips stay); true puts them back', () => {
+    const sim = new FaceSim(obj, { mesh: headMesh });
+    const teethTris = (c = sim.contact!) => c.pairings.filter((p) => p.surf.rigid).reduce((n, p) => n + p.surf.tris.length, 0);
+    const withTeeth = teethTris();
+    expect(sim.contact!.wall).toBeDefined();
+    sim.setTeeth(false);
+    expect(sim.contact!.wall).toBeUndefined();
+    expect(sim.contact!.pairings.length).toBe(4); // lips x2, cranium, mandible
+    expect(teethTris()).toBeLessThan(withTeeth);
+    expect(contactEnergy(sim.contact!, sim.mesh.rest)).toBe(0);
+    sim.setTeeth(true);
+    expect(sim.contact!.wall).toBeDefined();
+    expect(teethTris()).toBe(withTeeth);
+  });
+
   it('V in a word: the lower lip touches the upper incisor edge (decision log 32)', () => {
     const sim = new FaceSim(obj, { h: 1 / 60, maxIters: 6, mesh: headMesh, muscles: GENERIC_MUSCLES });
     const R = sim.mesh.rest, side = (id: number) => Math.sign(R[id * 3]) || 1;
