@@ -1,0 +1,5 @@
+{"V":"jawonly","upVerts":694,"loVerts":775,"upEdges":1921,"loEdges":2158}
+{"pose":"AU 6+12+25ii","innerLow":2.97,"outerLow":4,"innerUp":1.8,"outerUp":1.78,"up10":0,"lo10":99,"upMax":5.444359743421278,"loMax":42.54984830648573,"invUp":0,"invLo":0,"solveMs":83.91,"renderMs":10.79,"jitUp":0.28,"jitLo":1.08,"jitUpMean":0.06,"jitLoMean":0.22}
+{"pose":"Phoneme AA","innerLow":2.97,"outerLow":3.91,"innerUp":4.01,"outerUp":3.52,"up10":0,"lo10":165,"upMax":9.763450218493574,"loMax":63.30582508799348,"invUp":0,"invLo":5,"solveMs":59.8,"renderMs":6.99,"jitUp":1.11,"jitLo":5.2,"jitUpMean":0.12,"jitLoMean":0.38}
+{"pose":"Phoneme EH","innerLow":2.53,"outerLow":3.55,"innerUp":1.55,"outerUp":1.61,"up10":0,"lo10":85,"upMax":4.794836809097366,"loMax":40.49579258438311,"invUp":0,"invLo":0,"solveMs":76.13,"renderMs":8.1,"jitUp":0.26,"jitLo":0.71,"jitUpMean":0.05,"jitLoMean":0.16}
+{"pose":"word: have a vote","innerLow":4.62,"outerLow":5,"innerUp":3.54,"outerUp":3.59,"up10":5,"lo10":159,"solveMs":82.51,"renderMs":7.77,"jitUp":1.69,"jitLo":5.7,"jitUpMean":0.3,"jitLoMean":1.04}
