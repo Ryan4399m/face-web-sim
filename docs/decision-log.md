@@ -2247,6 +2247,48 @@ Tests (87 pass):
 - Deep (inner) lip nodes behind the upper incisors can stay tucked under the edge after a word (up to 5–7 mm from their held-rest place, inside the mouth). The skin stays within 1 mm.
 - The tables were fitted with the block but without tags. With tags the all-pose error is 1.32 mm, so no re-fit was done.
 
+## 33. Methods report: drawn vs simulated skin, frame time, and the lower-lip "tinfoil" (Dec 12)
+
+**Request (john, Dec 12).** "The tinfoil movement is only restricted to the lower lip now, can you give an in-depth report on your methods and how they remain faithful to the idea of only moving muscles underneath to their target pose, and overlaying skin while also being quick?" The report itself is a shared doc; this section records the new measurements it uses. No app code was changed.
+
+### 33.1 Drawn skin vs simulated skin (`npx tsx bench/drawn-vs-sim.ts`, raw: `bench/results/drawn-vs-sim.txt`)
+
+Displacement difference at the 709 simulated skin nodes (nearest drawn vertex), app defaults, 20-frame ramp + 40-frame hold:
+
+| pose | embedding only: median / p95 / max (mm) | with displacement smoothing (mm) |
+|---|---|---|
+| Phoneme AA | 0.000 / 0.04 / 0.93 | 0.006 / 0.29 / 1.02 |
+| AU 6+12+25ii | 0.002 / 0.04 / 1.50 | 0.019 / 0.29 / 1.52 |
+| Phoneme EH | 0.000 / 0.02 / 0.79 | 0.005 / 0.22 / 0.81 |
+
+Cost (Node, this container): embedding 0.13-0.21 ms, smoothing 2.7-3.8 ms per frame for the 11,047-vertex skin.
+
+### 33.2 Frame time on main (`bench/lip-asymmetry.ts`, single process)
+
+Mesh: 2,836 nodes (1,380 free), 12,312 tets, 3,420 muscle tets, 17 muscles, 709 skin nodes; drawn skin 11,047 vertices / 21,888 triangles, drawn muscles 5,960 vertices. Solve ms/frame: "have a vote" 52.5 (collisions off 16.7, bending off 45.7, contact H0 'iso' 40.7), AU 12+25 47.9 (collisions off 24.3), AA 29.3. Drawing the skin 3.0-3.6 ms. Timing noise ±10-20 %.
+
+### 33.3 Upper vs lower lip, one cause off at a time (`V=<variant> npx tsx bench/lip-asymmetry.ts`, raw: `bench/results/lip-asymmetry/*.txt`)
+
+Metrics: drawn-skin edges whose dihedral changed > 10° from rest in a 60 x 20 mm box above (upper, 1,921 edges) or below (lower, 2,158 edges) the mouth line; flicker = per frame, p99 over the box's drawn vertices of |x(t+1) − 2x(t) + x(t−1)| (mm), worst frame. Variant runs other than default and the timing runs above were run 10 at a time on 4 cores, so their ms columns are not comparable; the counts are deterministic.
+
+App defaults, upper / lower: creases AU 6+12+25ii 66 / 382, EH 3 / 260, AA 32 / 192, "have a vote" 30 / 333; flicker AA 1.09 / 6.84 mm, word 2.75 / 11.47 mm.
+
+| variant (lower lip) | creases AU 6+12+25ii / EH / word | flicker AA / word (mm) |
+|---|---|---|
+| app defaults | 382 / 260 / 333 | 6.84 / 11.47 |
+| 30 iterations | 371 / 310 / 334 | 6.53 / 9.91 |
+| jaw only | 99 / 85 / 159 | 5.20 / 5.70 |
+| no landmark springs | 125 / 99 / 163 | 4.31 / 4.55 |
+| no muscle activations | 368 / 267 / 326 | 6.80 / 10.97 |
+| no teeth contact (lip-lip kept) | 291 / 172 / 180 | 0.48 / 2.73 |
+| no teeth wall | 255 / 155 / 176 | 1.55 / 3.47 |
+| no lip-lip contact | 391 / 280 / 314 | 7.14 / 11.99 |
+| collisions off | 293 / 172 / 183 | 0.71 / 2.74 |
+| skin bending off | 642 / 592 / 533 | 6.69 / 10.28 |
+| contact H0 'iso' | 327 / 297 / 263 | 4.17 / 5.72 |
+
+Reading (measured unless marked): not lag (30 iterations change nothing); the flicker comes from lip-teeth contact and the teeth wall (inference on mechanism: stiff 0.5 mm penalty stops a node within one step); the held creases from the landmark springs (no springs = jaw-only level); a jaw-only floor exists on the lower lip only (jaw-attached deep layer on a pure hinge, lip thinned to ≥ 4 mm in front of the teeth). Fix options are listed in the report; none started, waiting for john.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
