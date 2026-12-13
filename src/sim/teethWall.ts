@@ -23,9 +23,12 @@
 //    counted BOTTOM_BIAS = 3 times (bias 1 pushed a lip node down after "yeah"; the nearer
 //    exit alone left a lip node 2.8 mm low after "father").
 //  - sides (the lateral incisors and canines): a front face only,
-//    e = s(y) sj(jaw) A^2 with A = zf + m - z > 0, where s(y) = 1 up to REACH past the
-//    cusp line and fades to 0 at 2 REACH, and for the upper wall sj = 1 below JAW_ON of
-//    opening, 0 above JAW_OFF (open mouth: lips may pass under the upper teeth).
+//    e = s(y) sj(jaw) A^2 with A = zf + m - z > 0, where s(y) = 1 up to reach past the
+//    cusp line and fades to 0 at 2 reach (WALL_CFG). Sections 30-33: reach 12 mm, and the
+//    upper faces switched off between 4 and 10 deg of opening (sj); that switch let go
+//    of a lip pressed several mm behind the canine face within a frame or two and made
+//    the lower lip jump (section 34). Now reach 6 mm and always on: a lip that swings
+//    more than 6-12 mm below the cusp line is simply past the face.
 // w(x) = 1 for |x| <= 18 mm fading to 0 at 22 mm (beyond the canines the arch turns back).
 // The lower wall lives in the jaw's frame. zf, yc and the ramps are C1 (Catmull-Rom
 // splines, smoothsteps), so the energy is C1 like the rest of the contact model.
@@ -62,13 +65,19 @@ const DX = 0.001, X0 = -0.026, NX = 53; // samples x = -26 .. +26 mm
 /** m: softness of the block's corner (smooth minimum of the two exit depths) */
 const SOFT = 0.0003;
 /** m: |x| over which the middle (block) blends into the sides (front face) */
-const MID_IN = 0.006, MID_OUT = 0.01;
+/**
+ * Shape of the wall. reach: how far past the cusp line the side faces act (12 mm in
+ * sections 30-33, 6 mm since 34); jawOn/jawOff: upper side faces on below jawOn and off
+ * above jawOff (4 and 10 degrees in sections 30-33; Infinity = always on, since 34).
+ * Benchmarks may change it (WALLCFG).
+ */
+export const WALL_CFG = { midIn: 0.006, midOut: 0.01, reach: 0.006, jawOn: Infinity, jawOff: Infinity };
 /** the block's depth past the biting edge counts this many times (a lip inside the crown leaves through the front unless it is within ~1/BOTTOM_BIAS of the depth from the edge) */
 const BOTTOM_BIAS = 3;
 /** m: side faces reach this far past the cusp line, then fade out over the same distance */
-const REACH = 0.012;
+
 /** rad: the upper side faces are on below JAW_ON and off above JAW_OFF */
-const JAW_ON = (4 * Math.PI) / 180, JAW_OFF = (10 * Math.PI) / 180;
+
 const W_IN = 0.018, W_OUT = 0.022;
 /** m: a tagged node's push fades out over this distance past the other face of the block */
 const FADE = 0.001;
@@ -133,12 +142,10 @@ export function buildTeethWall(mesh: FaceMesh, skull: SkullGeometry, k: number, 
  * penetration d = softmin(a, b), the shorter way out (through the front, or past the biting
  * edge), e = d^2. So the lower lip may tuck under the incisors' edge (V, F).
  * Sides (|x| > 10 mm, canines; blended in between): a front face e = s phi^2,
- * phi = a > 0, over the crown height and REACH beyond the cusp line (fading out over
- * another REACH, which a lip never reaches with the jaw nearly closed, so the fade adds
- * no force in practice). The upper side face is on while the jaw is nearly closed
- * (<= 4 deg) and off from 10 deg: an open vowel can swing the lip behind the canines'
- * front plane, and closing pushes it forward again, never down. That is what keeps the
- * lip from hooking behind the canines (section 30) without pulling it down (section 32).
+ * phi = a > 0, over the crown height and WALL_CFG.reach beyond the cusp line (fading out
+ * over another reach). Closing pushes a lip forward again, never down: that keeps it from
+ * hooking behind the canines (section 30) without pulling it down (section 32). The jaw
+ * switch of sections 30-33 is off (section 34).
  */
 function evalNode(w: Wall, margin: number, jaw: number, tag: number, x: number, y: number, z: number, out: Float64Array): boolean {
   const ax = Math.abs(x);
@@ -150,8 +157,8 @@ function evalNode(w: Wall, margin: number, jaw: number, tag: number, x: number, 
   const Bv = w.side * (y - yc) + margin;
   const [f, df0] = smooth((W_OUT - ax) / (W_OUT - W_IN));
   const df = (df0 * -Math.sign(x)) / (W_OUT - W_IN);
-  const [beta, db0] = smooth((ax - MID_IN) / (MID_OUT - MID_IN));
-  const dbeta = (db0 * Math.sign(x)) / (MID_OUT - MID_IN);
+  const [beta, db0] = smooth((ax - WALL_CFG.midIn) / (WALL_CFG.midOut - WALL_CFG.midIn));
+  const dbeta = (db0 * Math.sign(x)) / (WALL_CFG.midOut - WALL_CFG.midIn);
   let e = 0, ex = 0, ey = 0, ez = 0;
   const w1 = (1 - beta) * f, dw1x = -dbeta * f + (1 - beta) * df;
   if (beta < 1 && tag === 1 && A > 0 && Bv > -FADE) {
@@ -183,12 +190,13 @@ function evalNode(w: Wall, margin: number, jaw: number, tag: number, x: number, 
     }
   }
   if (beta > 0 && A > 0) {
-    // side face: s(y) = 1 to REACH past the cusp line, 0 at 2 REACH; on/off with the jaw (upper only)
-    const [sy, dsy0] = smooth((w.side * (y - yc) + 2 * REACH) / REACH);
-    const sj = w.side > 0 ? smooth((JAW_OFF - jaw) / (JAW_OFF - JAW_ON))[0] : 1;
+    // side face: s(y) = 1 to WALL_CFG.reach past the cusp line, 0 at 2 WALL_CFG.reach; on/off with the jaw (upper only)
+    const [sy, dsy0] = smooth((w.side * (y - yc) + 2 * WALL_CFG.reach) / WALL_CFG.reach);
+    // jaw switch (sections 30-33: on below 4°, off above 10°); off since section 34: letting go of the stored push at 10° made the lower lip jump
+    const sj = w.side > 0 && Number.isFinite(WALL_CFG.jawOff) ? smooth((WALL_CFG.jawOff - jaw) / (WALL_CFG.jawOff - WALL_CFG.jawOn))[0] : 1;
     const sw = sy * sj;
     if (sw > 0) {
-      const dsdy = (dsy0 * w.side) / REACH, dsdx = (dsy0 * -w.side * dyc) / REACH;
+      const dsdy = (dsy0 * w.side) / WALL_CFG.reach, dsdx = (dsy0 * -w.side * dyc) / WALL_CFG.reach;
       const w2 = beta * f, dw2x = dbeta * f + beta * df;
       e += w2 * sw * A * A;
       ex += w2 * sw * 2 * A * dzf + (dw2x * sw + w2 * sj * dsdx) * A * A;

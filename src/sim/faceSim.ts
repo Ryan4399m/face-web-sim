@@ -73,6 +73,8 @@ export interface FaceSimOptions {
    * (offset x weight), which leaves a bump at every landmark.
    */
   landmarkBlend: 'blend' | 'gaussian';
+  /** per-landmark factor on landmarkK (landmark id -> factor; default 1), decision log 34 */
+  landmarkKScale?: Record<number, number>;
   /** skin bending stiffness kb (J) of the hinge energy in bending.ts; 0 = none */
   skinBending: number;
   /**
@@ -418,7 +420,7 @@ export class FaceSim {
         sp.node.forEach((v, j) => {
           node.push(v);
           // total stiffness per landmark equals landmarkK
-          k.push((this.opts.landmarkK * sp.w[j]) / wsum);
+          k.push((this.opts.landmarkK * (this.opts.landmarkKScale?.[id] ?? 1) * sp.w[j]) / wsum);
         });
         this.attSlots.push(slot);
       }

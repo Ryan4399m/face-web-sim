@@ -5,12 +5,14 @@
 // max deviation (mm; all layers, and the skin layer alone), lateral lower lip height change (mean of inner lower lip 88/178/402/318 minus
 // held, mm), the number of lip nodes more than 2 mm off, the width of the narrowest O
 // (corners 61-291, mm; O keys only) and the mean frame time.
+import { WALL_CFG } from '../src/sim/teethWall';
 import { readFileSync } from 'node:fs';
 import { FaceSim, lerpPose } from '../src/sim/faceSim';
 import { DEFAULT_FACE_OPTIONS, DEFAULT_HEAD } from '../src/sim/faceMesh';
 import { decodeSkull } from '../src/sim/skull';
 import { GENERIC_MUSCLES } from '../src/sim/anatomy';
 import { DEFAULT_VISEMES, makeTimeline, textToVisemes, timelineKeys, timelineLength, poseAt, visemePose } from '../src/sim/visemes';
+if (process.env.WALLCFG) Object.assign(WALL_CFG, JSON.parse(process.env.WALLCFG));
 const obj = readFileSync(new URL('../public/data/canonical_face_model.obj', import.meta.url), 'utf8');
 const skull = decodeSkull(readFileSync(new URL('../public/anatomy/skull.bin', import.meta.url)));
 const opts = JSON.parse(process.env.OPTS ?? '{}');

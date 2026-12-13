@@ -2289,6 +2289,65 @@ App defaults, upper / lower: creases AU 6+12+25ii 66 / 382, EH 3 / 260, AA 32 / 
 
 Reading (measured unless marked): not lag (30 iterations change nothing); the flicker comes from lip-teeth contact and the teeth wall (inference on mechanism: stiff 0.5 mm penalty stops a node within one step); the held creases from the landmark springs (no springs = jaw-only level); a jaw-only floor exists on the lower lip only (jaw-attached deep layer on a pure hinge, lip thinned to ≥ 4 mm in front of the teeth). Fix options are listed in the report; none started, waiting for john.
 
+## 34. Lower-lip "tinfoil": the canine wall let go in one frame (Dec 12)
+
+**Request (john, Dec 12).** After the methods report (section 33), john chose "both, contact first": try softer lip-teeth contact, then gentler lower-lip landmarks. He also noted the crinkle shows with the teeth hidden; hiding them is display-only (`main.ts` `applyVisibility`), the teeth still collide.
+
+Benches: `bench/lip-asymmetry.ts` (section 33 metrics: drawn-skin creases > 10° and flicker = worst-frame p99 of |x(t+1) − 2x(t) + x(t−1)| over the drawn lower lip), `bench/speech-rest.ts` (return to rest after 10 words), new `bench/lip-flicker-trace.ts` (per-frame trace of lip-node jumps, wall and contact energy). Unless marked "after re-fit", runs use the section 32 tables, several at a time on 4 cores (times not comparable; counts deterministic up to run order: the same default run gave word flicker 9.3 and 11.5 mm depending on which poses ran before it, so differences under ~2 mm are noise).
+
+### 34.1 Softer, wider contact (tried, not adopted)
+
+A C² ramped penalty for tissue against teeth and bone: ψ(d) = d³/(3w) for d < w, then d² − w d + w²/3, so the stiffness grows from 0 to k over w instead of switching on at once; applied to the rigid pairings and the teeth wall. Lower-lip flicker, AA / "have a vote" (mm): main 6.84 / 11.47; w 1 mm, margin 0.5 mm 5.83 / 9.13; w 1, margin 1 6.14 / 12.18; w 1.5, margin 1.25 6.61 / 8.17; w 2, margin 1.5 6.58 / 7.66. Creases unchanged within ±10 %. So the onset stiffness was not the cause; the code was removed.
+
+### 34.2 The cause: the upper canine faces switched off at 10° of opening
+
+Trace of AA (12° jaw over 20 frames), lower-lip nodes, all layers: the teeth-wall energy grows to 0.025 J by 8° (deep lip nodes at the canines, |x| 10-18 mm, carried behind the upper canine faces by the hinge), then drops to 0 at 10°, where section 30's jaw switch turns those faces off. In the next two frames the p99 jump of the lower-lip nodes is 8.2 and 7.8 mm (2.6 mm or less in every other frame). In "have a vote" the same happens on every opening and closing, with residuals up to 76 N after the 6 iterations. Skin layer only, worst-frame p99 in the word: 9.95 mm; without the wall 3.65; without teeth contact 2.69. Neither the jaw warm start (off: 27.4 vs 20.9 mm, all layers) nor iterations (30: 18.8 mm) is the cause.
+
+### 34.3 Wall shapes (section 32 tables, before re-fit)
+
+| variant (upper side faces) | flicker AA / word (mm) | skin after words: mean / worst (mm) | any lip node: mean / worst (mm) |
+|---|---|---|---|
+| main: reach 12 mm, on < 4°, off > 10° | 6.84 / 9.3 | 0.79 / 1.0 | 5.86 / 9.6 |
+| solid block at every x (tags) | 2.72 / 3.59 | 3.36 / 9.7 | 6.31 / 9.9 |
+| jaw switch 1° → 3° | 2.98 / 8.07 | 2.63 / 9.2 | 6.14 / 9.2 |
+| wall k 5·10³ N/m | 6.61 / 7.02 | 1.13 / 2.2 | 6.07 / 7.7 |
+| wall k 2·10³ N/m | 6.09 / 9.1 | 1.73 / 3.4 | 6.27 / 9.2 |
+| reach 4 mm, switch kept | 2.47 / 6.18 | 0.74 / 1.2 | 5.82 / 8.9 |
+| reach 4 mm, k 5·10³ | 3.14 / 4.69 | 1.62 / 4.0 | 8.05 / 15.0 |
+| reach 4 mm, switch 8° → 14° | 2.92 / 6.31 | 0.96 / 1.9 | 7.31 / 14.9 |
+| reach 4 mm, always on | 2.81 / 6.06 | 0.79 / 1.1 | 4.89 / 7.7 |
+| **reach 6 mm, always on (new default)** | **3.67 / 4.64** | **0.82 / 1.4** | 6.10 / 7.8 |
+
+Chosen: reach 6 mm with no jaw switch (`WALL_CFG` in `teethWall.ts`). It halves the word flicker and keeps the skin's return to rest (worst 1.4 mm vs 1.0); reach 4 mm returns slightly better but flickers more in the word (6.06) and in EH (2.25 vs 0.71). Without the switch, the face never holds a lip that is more than 6-12 mm below the cusp line, so nothing is stored to be let go. The V-contact and return-to-rest tests of sections 30 and 32 pass.
+
+### 34.4 Gentler lower-lip landmarks (tried, not adopted)
+
+New option `FaceSimOptions.landmarkKScale` (per-landmark factor on the 800 N/m). Screened with the new wall before any re-fit; lower-lip creases > 10° for AU 6+12+25ii / AA / EH / word: new wall 367 / 203 / 314 / 240; 91 and 321 at 0.5: 353 / 201 / 290 / 250; all six lower-lip landmarks at 0.5: 285 / 248 / 253 / 226; landmark spread 12 mm: 309 / 199 / 313 / 344. At most ~15 % fewer creases, worse in AA, and a re-fit would enlarge the targets again, so the spring stiffness stays uniform. The held creases need a finer lip mesh (section 24.5).
+
+### 34.5 Re-fit (tried, not kept) and results
+
+Both tables were re-fitted on the new wall: presets (`ITERS=3`, 3 shards, 13 min) 39 poses, mean skin error 1.81 → 1.35 mm (section 32 tables: 1.35), follow 0.73; webcam basis (`SHAPES=1`, 13 min) 40 shapes, 0.67 → 0.48 mm (section 32: 0.47). The fit error did not improve, and with the re-fitted tables the V test failed: the inner lower lip ended 2.6 mm from the upper incisor edge at an F key (test limit 1.5 mm; it passes with the section 32 tables on the new wall). So **the section 32 tables and basis are kept**. Re-fit outputs, for the record: `bench/results/lip-asymmetry/after34-refit-rejected.txt`, `bench/results/speech-rest-log34-refit-rejected.txt` (AA flicker 2.22, word 7.77 mm; skin after words 0.89 / 1.4 mm).
+
+Results with the kept tables, lower lip, `bench/results/lip-asymmetry/default.txt` (main) vs `after34.txt`:
+
+| | main | this change |
+|---|---|---|
+| flicker AA (mm) | 6.84 | **3.67** |
+| flicker "have a vote", worst frame / mean (mm) | 11.47 / 1.65 | **6.60 / 1.24** |
+| flicker AU 12+25 / AU 6+12+25ii / EH / V / UW (mm) | 0.90 / 0.97 / 0.78 / 0.35 / 0.63 | 0.75 / 0.87 / 0.71 / 0.51 / 0.66 |
+| creases > 10° AU 12+25 / AU 6+12+25ii / AA / EH / word | 161 / 382 / 192 / 260 / 333 | 150 / 367 / 203 / 314 / 240 |
+| upper lip creases, word | 30 | 24 |
+
+Skin layer only, worst-frame p99 in the word (`lip-flicker-trace.ts LAYER=0`): 9.95 → 6.50 mm; without the wall 3.65, without teeth contact 2.69.
+
+Return to rest (`bench/speech-rest.ts`, raw `bench/results/speech-rest-log34.txt`): skin largest offset after a word, mean / worst 0.86 / 1.3 mm (section 32: 0.72 / 1.0); any lip node 5.87 / 7.8 mm (section 32: 5.50 / 7.3); narrowest O in words 37.7-39.9 mm. Frame time, "have a vote", single process: 56.1 ms vs 52.3 ms on main in the same session (within the ±10 % noise). All 96 tests pass, including V contact (section 32) and return to rest (section 30).
+
+### 34.6 Limits
+
+- The flicker is lower, not gone: the remaining jumps come from the rigid teeth contact (unsigned distance to thin crown shells) and the incisor block. A smooth signed distance field of the teeth would replace both and is the next step to try.
+- The upper canine faces now act at every jaw angle, down to 6 mm (fading by 12 mm) below the cusp line. A lip that swings further passes under freely; one inside that band with the jaw open is pushed forward where section 30 let it pass. Skin return to rest is 0.1-0.3 mm worse than section 32.
+- Held-pose creases: EH +21 %, AA +6 %, word −28 % (table). They are set by the landmark springs on a 3-tet-thick lip.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.

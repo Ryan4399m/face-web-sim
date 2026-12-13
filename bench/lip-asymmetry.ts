@@ -1,6 +1,7 @@
 // Upper vs lower lip: drawn-skin creases and frame-to-frame flicker, one cause off at a time (decision log 33).
 // Run: V=<default|nocoll|nowall|noteeth|nolips|nobend|iso|it30|jawonly|nolm|nomus> npx tsx bench/lip-asymmetry.ts
 // POSES="Phoneme AA|..." WORDS="have a vote|..." select the runs. Prints JSON lines; raw outputs in bench/results/lip-asymmetry/<V>.txt
+import { WALL_CFG } from '../src/sim/teethWall';
 import { readFileSync } from 'node:fs';
 import { FaceSim, lerpPose, minJerk, NEUTRAL, type Pose } from '../src/sim/faceSim';
 import { DEFAULT_FACE_OPTIONS, DEFAULT_HEAD } from '../src/sim/faceMesh';
@@ -11,6 +12,7 @@ import { LAB_POSES, labPose } from '../src/sim/labPoses';
 import { DEFAULT_VISEMES, makeTimeline, textToVisemes, timelineKeys, timelineLength, poseAt } from '../src/sim/visemes';
 import { layerSurfaces, renderMeshes, deformRender } from '../src/sim/layers';
 import { lipTets } from '../src/sim/lipRegion';
+if (process.env.WALLCFG) Object.assign(WALL_CFG, JSON.parse(process.env.WALLCFG));
 const obj = readFileSync(new URL('../public/data/canonical_face_model.obj', import.meta.url), 'utf8');
 const skull = decodeSkull(readFileSync(new URL('../public/anatomy/skull.bin', import.meta.url)));
 const V = process.env.V ?? 'default';
@@ -22,6 +24,9 @@ if (V === 'nolips') extra.collision = { ...DEFAULT_CONTACT, lips: false };
 if (V === 'nobend') extra.skinBending = 0;
 if (V === 'iso') extra.contactH0Dir = 'iso';
 if (V === 'it30') extra.maxIters = 30;
+// lmk:<factor>:<id,id,...>: scale the landmark spring of those ids
+if (V.startsWith('lmk:')) { const [, f, ids] = V.split(':'); extra.landmarkKScale = Object.fromEntries(ids.split(',').map((i) => [+i, +f])); }
+if (V.startsWith('spread:')) extra.landmarkSpread = +V.split(':')[1] / 1e3;
 const sim = new FaceSim(obj, { h: 1 / 60, maxIters: 6, mesh: { ...DEFAULT_FACE_OPTIONS, head: { ...DEFAULT_HEAD, scalp: 'rigid' }, skull }, muscles: GENERIC_MUSCLES, ...extra });
 const m = sim.mesh, S = m.nSurf, R = m.rest;
 const sideOf = (id: number) => Math.sign(R[id * 3]) || 1;
