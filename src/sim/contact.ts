@@ -30,6 +30,11 @@ export interface ContactOptions {
   teeth: boolean;
   /** one-sided front faces of the upper and lower front teeth for the lips (teethWall.ts, decision log 30) */
   teethWall?: boolean;
+  /**
+   * crown-triangle contact for the nodes the wall covers (decision log 35): true (default)
+   * = both; false = the wall's nodes meet only the smooth wall, not the thin crown shells
+   */
+  crownsForWallNodes?: boolean;
 }
 
 export const DEFAULT_CONTACT: ContactOptions = { k: 2e4, margin: 0.0005, lips: true, teeth: true, teethWall: true };
@@ -568,9 +573,11 @@ export function buildContact(mesh: FaceMesh, skull: SkullGeometry | undefined, o
       c.pairings.push({ nodes: Uint32Array.from(nodes), t: thresholds(nodes, lips[1 - side]), surf: lips[1 - side] });
     }
   }
+  if (o.teeth && o.teethWall && skull) c.wall = buildTeethWall(mesh, skull, o.k, o.margin);
   if (o.teeth && skull) {
     const tissue: number[] = [];
-    for (let i = 0; i < mesh.nNodes; i++) if (mesh.bone[i] === 0 && nearMouth(R[i * 3], R[i * 3 + 1], R[i * 3 + 2])) tissue.push(i);
+    const skip = o.crownsForWallNodes === false && c.wall ? new Set(c.wall.nodes) : undefined;
+    for (let i = 0; i < mesh.nNodes; i++) if (mesh.bone[i] === 0 && !skip?.has(i) && nearMouth(R[i * 3], R[i * 3 + 1], R[i * 3 + 2])) tissue.push(i);
     for (const body of ['skull', 'jaw'] as SkullBone[]) {
       const surf = rigidSurface(skull, body, (x, y, z) => nearMouth(x, y, z, 0.01));
       if (!surf) continue;
@@ -584,7 +591,6 @@ export function buildContact(mesh: FaceMesh, skull: SkullGeometry | undefined, o
       c.pairings.push({ nodes: Uint32Array.from(nodes), t: thresholds(nodes, surf), surf });
     }
   }
-  if (o.teeth && o.teethWall && skull) c.wall = buildTeethWall(mesh, skull, o.k, o.margin);
   c.allNodes = Uint32Array.from([...new Set([...c.pairings.flatMap((p) => [...p.nodes, ...(p.surf.rigid ? [] : p.surf.tris)]), ...(c.wall?.nodes ?? [])])]);
   return c;
 }

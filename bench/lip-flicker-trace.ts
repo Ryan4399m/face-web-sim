@@ -12,7 +12,7 @@ import { DEFAULT_VISEMES, makeTimeline, textToVisemes, timelineKeys, timelineLen
 const obj = readFileSync(new URL('../public/data/canonical_face_model.obj', import.meta.url), 'utf8');
 const skull = decodeSkull(readFileSync(new URL('../public/anatomy/skull.bin', import.meta.url)));
 const coll = process.env.NOTEETH ? { ...DEFAULT_CONTACT, teeth: false } : process.env.NOWALL ? { ...DEFAULT_CONTACT, teethWall: false } : DEFAULT_CONTACT;
-const sim = new FaceSim(obj, { h: 1 / 60, maxIters: +(process.env.IT ?? 6), mesh: { ...DEFAULT_FACE_OPTIONS, head: { ...DEFAULT_HEAD, scalp: 'rigid' }, skull }, muscles: GENERIC_MUSCLES, collision: coll, jawWarmStart: !process.env.NOWARM });
+const sim = new FaceSim(obj, { h: 1 / 60, maxIters: +(process.env.IT ?? 6), mesh: { ...DEFAULT_FACE_OPTIONS, head: { ...DEFAULT_HEAD, scalp: 'rigid' }, skull }, muscles: GENERIC_MUSCLES, collision: coll, jawWarmStart: !process.env.NOWARM, ...(process.env.SIMOPTS ? JSON.parse(process.env.SIMOPTS) : {}) });
 const m = sim.mesh, R = m.rest, S = m.nSurf, my = m.mouthCenter[1];
 const sideOf = (id: number) => Math.sign(R[id * 3]) || 1;
 if (process.env.WALLCFG) Object.assign(WALL_CFG, JSON.parse(process.env.WALLCFG));

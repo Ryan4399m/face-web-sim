@@ -1,7 +1,8 @@
 // High-level face simulator: tet mesh + bone/landmark attachments + time stepping.
 // Coordinates: metres, +y up, +z out of the face (MediaPipe canonical frame).
 
-import { bendingPairs, buildBending, type Bending } from './bending';
+import { bendingPairs, buildBending, buildRim, type Bending } from './bending';
+import { lipChains, lipLineIds } from './lipLines';
 import { teethWallUpdateTags } from './teethWall';
 import { buildContact, contactPreconditioner, DEFAULT_CONTACT, type Contact, type ContactOptions } from './contact';
 import { warpMesh, warpSkull, type ShapeWarp } from './headShape';
@@ -78,6 +79,25 @@ export interface FaceSimOptions {
   /** skin bending stiffness kb (J) of the hinge energy in bending.ts; 0 = none */
   skinBending: number;
   /**
+   * Lip-rim wire (decision log 35): stiffness (N/m) of a second-difference spring along the
+   * lip lines (bending.ts rim), node layers rimLayers (0 = skin). 0 = none.
+   */
+  rimK?: number;
+  rimLayers?: number[];
+  /** which lip lines carry the wire: inner rims only, or inner + outer + the rings between */
+  rimLines?: 'inner' | 'innerLow' | 'all';
+  /** 2 = resist any change of the lip line's curvature; 4 = resist only wiggles */
+  rimOrder?: 2 | 4;
+  /**
+   * the wire's rest shape: 'rest' = the rest mesh; 'jaw' = the rest mesh carried by the jaw
+   * (smooth weight); 'target' = the pose's own goal field (jaw carrier + the blended landmark
+   * offsets), so the wire resists only wiggles relative to the pose's smooth target shape;
+   * 'carrier' = the landmark carrier alone (lower lip rotated rigidly with the jaw)
+   */
+  rimRest?: 'rest' | 'jaw' | 'carrier' | 'target';
+  /** factor on the bending stiffness of hinges whose 4 nodes are all lip nodes (decision log 35) */
+  lipBendScale?: number;
+  /**
    * Warm start (decision log 27): when the jaw angle changes, rotate the free tissue below
    * the mouth line with the jaw before the solve, so the few iterations per frame start
    * near the new pose instead of dragging the lower face along behind the bone.
@@ -114,6 +134,11 @@ export const DEFAULT_SIM_OPTIONS: FaceSimOptions = {
   contactH0Dir: 'normal',
   landmarkBlend: 'blend',
   skinBending: SKIN_BENDING,
+  // lip-rim wire on every lip line and node layer (decision log 35)
+  rimK: 2000,
+  rimLayers: [0, 1, 2, 3],
+  rimLines: 'all',
+  rimOrder: 2,
   jawWarmStart: true,
 };
 
@@ -197,8 +222,20 @@ export class FaceSim {
     }
     if (this.opts.skinBending > 0) {
       this.bend = buildBending(this.mesh.skinTris, this.mesh.rest, this.opts.skinBending, (i) => this.mesh.bone[i] !== BONE_FREE);
-      this.cache = this.newCache();
+      const ls = this.opts.lipBendScale ?? 1;
+      if (ls !== 1 && typeof source === 'string') {
+        const lip = new Set(lipLineIds('all'));
+        for (let q = 0; q < this.bend.k.length; q++) if ([0, 1, 2, 3].every((a) => lip.has(this.bend!.h[q * 4 + a]))) this.bend.k[q] *= ls;
+      }
     }
+    // lip-rim wire (decision log 35): MediaPipe lip lines, so only on the MediaPipe mesh
+    if ((this.opts.rimK ?? 0) > 0 && typeof source === 'string') {
+      const S = this.mesh.nSurf, chains: number[][] = [];
+      for (const L of this.opts.rimLayers ?? [0]) if (L <= this.mesh.layers) for (const c of lipChains(this.opts.rimLines ?? 'inner')) chains.push(c.map((id) => L * S + id));
+      this.bend ??= { h: new Uint32Array(0), k: new Float64Array(0), theta0: new Float64Array(0) };
+      this.bend.rim = buildRim(chains, this.mesh.rest, this.opts.rimK!, this.opts.rimOrder ?? 2);
+    }
+    if (this.bend) this.cache = this.newCache();
     this.setPose(NEUTRAL);
   }
 
@@ -480,6 +517,7 @@ export class FaceSim {
       });
     });
     if (this.contact) this.contact.jaw = p.jaw;
+    if (this.bend?.rim) this.updateRimRest(p.jaw, field);
     const fb = this.model.fiber;
     if (fb) {
       fb.act.fill(0);
@@ -488,6 +526,36 @@ export class FaceSim {
         if (i >= 0) fb.act[i] = Math.min(1, Math.max(0, a));
       }
     }
+  }
+
+  private rimJaw = 0;
+  /**
+   * Rest values of the lip-rim wire (decision log 35), h0 = C x_ref per stencil. x_ref per
+   * rimRest: 'rest' = rest mesh; 'jaw' = rest carried by the jaw with the warm start's smooth
+   * weight (1 from 4 mm below the mouth line, 0 at it); 'target' = the landmark carrier plus
+   * the pose's blended landmark field at the same MediaPipe id on the landmark layer.
+   */
+  private updateRimRest(jaw: number, field?: Map<number, number[]>): void {
+    const mode = this.opts.rimRest ?? 'rest';
+    if (mode === 'rest' || ((mode === 'jaw' || mode === 'carrier') && jaw === this.rimJaw)) return;
+    const r = this.bend!.rim!, R = this.mesh.rest, S = this.mesh.nSurf, [, py, pz] = this.mesh.jawPivot, my = this.mesh.mouthCenter[1] - 0.001;
+    const c = Math.cos(jaw), sn = Math.sin(jaw), p = new Float64Array(3);
+    r.h0.fill(0);
+    for (let q = 0; q < r.t.length / r.n; q++)
+      for (let j = 0; j < r.n; j++) {
+        const i = r.t[q * r.n + j];
+        if (mode === 'jaw') {
+          const w = R[i * 3 + 2] > pz ? Math.max(0, Math.min(1, (my - R[i * 3 + 1]) / 0.004)) : 0;
+          const y = R[i * 3 + 1] - py, z = R[i * 3 + 2] - pz;
+          p[0] = R[i * 3]; p[1] = R[i * 3 + 1] + w * (py + c * y - sn * z - R[i * 3 + 1]); p[2] = R[i * 3 + 2] + w * (pz + sn * y + c * z - R[i * 3 + 2]);
+        } else {
+          this.carrier(i, jaw, p, 0);
+          const a = mode === 'target' ? field?.get(this.opts.landmarkLayer * S + (i % S)) : undefined;
+          if (a) for (let d = 0; d < 3; d++) p[d] += a[d] / a[3];
+        }
+        for (let d = 0; d < 3; d++) r.h0[q * 3 + d] += r.c[j] * p[d];
+      }
+    this.rimJaw = jaw;
   }
 
   /** Rest position of node `id` carried rigidly by the jaw if it lies below the mouth line. */

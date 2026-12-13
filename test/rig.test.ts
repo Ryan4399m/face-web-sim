@@ -8,8 +8,9 @@ const obj = readFileSync(new URL('../public/data/canonical_face_model.obj', impo
 
 describe('rig file', () => {
   it('round-trips the generic rig and reproduces the same equilibrium', () => {
-    // the rig file carries no collision surfaces yet, so compare without collisions
-    const a = new FaceSim(obj, { h: Infinity, maxIters: 2000, gradTol: 1e-7, collision: false });
+    // the rig file carries no collision surfaces yet, so compare without collisions; nor the
+    // MediaPipe lip lines of the lip-rim wire (decision log 35), so compare without it
+    const a = new FaceSim(obj, { h: Infinity, maxIters: 2000, gradTol: 1e-7, collision: false, rimK: 0 });
     const file = JSON.parse(JSON.stringify(exportRig(a.mesh, a.model.fiber, CONTROL_LANDMARKS, (id) => a.landmarkNode(id))));
     const b = new FaceSim(loadRig(file), { h: Infinity, maxIters: 2000, gradTol: 1e-7 });
     expect(b.mesh.nSurf).toBe(468);

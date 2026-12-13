@@ -2348,6 +2348,64 @@ Return to rest (`bench/speech-rest.ts`, raw `bench/results/speech-rest-log34.txt
 - The upper canine faces now act at every jaw angle, down to 6 mm (fading by 12 mm) below the cusp line. A lip that swings further passes under freely; one inside that band with the jaw open is pushed forward where section 30 let it pass. Skin return to rest is 0.1-0.3 mm worse than section 32.
 - Held-pose creases: EH +21 %, AA +6 %, word −28 % (table). They are set by the landmark springs on a 3-tet-thick lip.
 
+## 35. Lower-lip "tinfoil" round 2: the wavy rim, eight approaches, lip-rim wire adopted (Dec 13)
+
+**Request (john, Dec 13):** after section 34 the open-mouth lower lip still has a wavy, jagged inner edge (screenshots: AA-like open mouth; also with landmark spread set to full). "Do deep research and explore many different methods." Also: an option to remove the teeth completely and one to hide the landmarks.
+
+**What the screenshots show.** A *static* shape defect, not only flicker: the inner edge of the lower lip (the mouth-opening rim) has bumps a few mm high with the spacing of the MediaPipe lip nodes (~4 mm), and in AU 6+12+25ii and EH a V-shaped peak in the middle. Section 34 was about frame-to-frame flicker; this section measures the rim shape directly.
+
+**New metric (bench/lip-asymmetry.ts).** `rimLoMax / rimLoRms` (and `rimUp*`): the drawn skin's boundary vertices around the mouth hole (29 per lip, 4 mm from each corner dropped), ordered by rest x; residual from a least-squares quartic in rest arc length per coordinate, minus the same residual at rest (mm). The quartic keeps the smooth U of an open mouth and leaves bumps shorter than ~1/3 of the rim. Also new: `gapMm` (lip gap 13-14), `chinDropMm` (17), `goalMean/goalMax` (skin node vs the green skin goals of the pose, mm). `DUMP=<dir>` writes the drawn skin per pose; `tools/render-mouth.py` renders front close-ups (orthographic, flat shaded). Variants combine with `+`.
+
+**Literature (how others keep lips smooth against teeth).**
+- Lab paper (Beneath the Skin): the lip skin is not left to the tet mesh: Maya *wire deformers* (degree-3 NURBS, 64 CVs upper / 45 lower) driven through a wrap of the muscle sim pull the skin near the lip line (weights 1 at the lip boundary, falling off); the skin solve has f_bend (a discrete Laplacian against local buckling); skin-anatomy contact via an SDF of the internal tissues.
+- Ichim et al. 2016 (volumetric face rigs) and Phace (Ichim et al. 2017): teeth as simplified smooth proxies, collisions as point-to-plane constraints (Lagrange multipliers / IPOPT), hand-made "projection regions" so the lips are never pushed behind the teeth; 0.5-22 s per frame.
+- Cong et al. 2015 (Stanford/ILM): Bridson-style collisions, mouth cut open before level-setting.
+- Park et al. (NVIDIA) 2024, near-realtime facial super-resolution: high-res face embedded in a coarse tet mesh (as here) shows "artificial stiffness at boundaries", most error near the lips.
+- Not implemented here, cited only: constraint-based (Lagrange / tangent-plane) contact; finer lip tets as in film rigs (tested below as global refinement).
+
+**Approaches tried** (lab poses AA, EH, AU 6+12+25ii, V; word "have a vote"; 60 frames at h = 1/60, 6 L-BFGS iterations; drawn-rim waviness max / RMS in mm, lower lip; lo10 = drawn lower-lip edges with > 10 deg dihedral change; jitLo = worst-frame p99 second difference, mm). Raw outputs: bench/results/lip-asymmetry/log35/ (screen-*.txt = screening runs). Cells "a / b" are max / RMS, except rows 3, 5 and 8, where they are the two variants (max).
+
+| # | approach | AU 6+12+25ii rimLo | EH rimLo | word rimLo | AA lo10 | word jitLo | notes |
+|---|---|---|---|---|---|---|---|
+| 0 | main (section 34) | 1.28 / 0.77 | 1.14 / 0.63 | 1.49 / 0.79 | 203 | 6.60 | |
+| 1 | finer mesh (subdivide 1, 4x tris) | 1.12 / 0.71 | 1.01 / 0.58 | 2.63 / 1.19 | 566 | 3.33 | 300-450 ms/frame; does not fix it |
+| 2 | more tet layers (5 instead of 3) | 1.94 / 1.00 | 1.31 / 0.81 | 1.57 / 0.78 | 235 | 6.78 | worse |
+| 3 | stiffer bending on lip hinges x10 / x30 | 0.74 / 0.64 | 0.71 / 0.49 | 0.68 / 0.83 | 288 / 261 | 3.98 / 4.03 | lip folds as a whole (picture) |
+| 4 | **lip-rim wire**, inner lines, skin only, k 1000 N/m | 0.64 / 0.35 | 0.47 / 0.27 | 0.77 / 0.35 | 333 | 5.40 | |
+| 4b | wire, all 8 lip lines x 4 node layers, k 2000 | **0.24 / 0.12** | **0.15 / 0.08** | **0.37-0.45 / 0.19-0.20** | 220 | 5.45-5.50 | **adopted** |
+| 4c | same, k 5000 | 0.18 / 0.09 | 0.12 / 0.06 | 0.23 / 0.12 | 210 | 5.70 | holds the mouth more closed (below) |
+| 4d | same, k 20000 | 0.09 / 0.05 | 0.08 / 0.04 | 0.09 / 0.05 | 204 | 3.05 | lips nearly straight |
+| 5 | wire order 4 (resists only wiggles), k 2e4 / 1e5 | 0.27 / 0.26 | 0.17 / 0.16 | 0.29 / 0.28 | 248 / 236 | 5.8 / 5.7 | resists jaw opening more than order 2 |
+| 6 | wire rest shape carried by the jaw (smooth 4 mm weight) | 0.34 | 0.27 | 0.57 | 263 | 3.02 | AA rim 0.57, worse than none |
+| 6b | wire rest shape = landmark carrier (lower lip rotated rigidly) | 0.24 | 0.09 | 0.73 | 329 | 5.25 | no resistance to jaw alone, but boxy corners (picture) |
+| 6c | wire rest shape = the pose's blended landmark field | 0.70-0.82 | 0.32 | 0.82-0.99 | 375-395 | 5.2-8.0 | the fitted muscle targets are lumpy: bad |
+| 7 | teeth: wall nodes skip the crown-shell contact (smooth wall only), with 4c | 0.18 | 0.13 | 0.23 | 209 | 5.45 | no change: crowns are not the cause |
+| 8 | with 4c: no teeth at all / no wall | 0.14 / 0.14 | 0.08 / 0.12 | 0.14 / 0.37 | 118 / 154 | 2.63 / 3.03 | flicker left = incisor wall |
+
+**The lip-rim wire (src/sim/bending.ts `rim`, src/sim/lipLines.ts).** Along each MediaPipe lip line (inner, two between, outer; upper and lower; corner to corner, 11 nodes) and on every node layer, a spring on the second difference: E = k/2 sum_i |x_i - (x_{i-1} + x_{i+1})/2 - h0_i|^2, h0 = the rest value. It is the simulation's counterpart of the lab rig's wire deformers (a smooth curve the lip line must follow), but it is part of the one energy, so the solver, contact and landmarks see it. It is quadratic with a constant Hessian, so it enters the L-BFGS initial Hessian exactly (pair weights -k c_i c_j, c = (-1/2, 1, -1/2)) at no extra factorisation cost; tests: gradient, Hessian-vector product and the H0 pairs against differences (test/bending.test.ts). Option `order 4` (c = (1/4, -1, 3/2, -1, 1/4)) resists only wiggles. Not rotation invariant: rotating a line by R costs k/2 |(R - I) h0|^2, small because |h0| < 1 mm.
+
+**Result with the adopted default (k 2000 N/m, 8 lines x 4 layers, rest shape; final runs, same 6 poses):**
+
+| pose | rimLo max / RMS before -> after (mm) | lo10 before -> after | goal mean / max before -> after (mm) | gap 13-14 before -> after (mm) |
+|---|---|---|---|---|
+| AU 6+12+25ii | 1.28 / 0.77 -> 0.24 / 0.12 | 367 -> 111 | 4.52 / 13.8 -> 4.46 / 11.9 | 25.2 -> 23.1 |
+| AU 12+25 | 0.49 / 0.31 -> 0.11 / 0.06 | 150 -> 59 | 2.40 / 6.85 -> 2.33 / 5.76 | 15.4 -> 14.2 |
+| EH | 1.14 / 0.63 -> 0.15 / 0.08 | 314 -> 70 | 2.68 / 11.9 -> 2.69 / 9.92 | 17.9 -> 16.8 |
+| AA | 0.40 / 0.27 -> 0.19 / 0.10 | 203 -> 222 | 5.63 / 23.3 -> 5.14 / 22.9 | 29.2 -> 27.3 |
+| V | 0.47 / 0.32 -> 0.07 / 0.04 | 32 -> 1 | 1.11 / 4.97 -> 1.09 / 4.95 | 8.2 -> 7.0 |
+| UW | 0.16 / 0.09 -> 0.09 / 0.05 | 79 -> 44 | 1.73 / 6.24 -> 1.70 / 5.60 | 8.5 -> 7.0 |
+| word "have a vote" (worst frame) | 1.49 / 0.79 -> 0.45 / 0.20 | 240 -> 205 | - | - |
+
+Rim waviness falls 2-16x; the drawn lower-lip creases fall in 5 of 6 poses; the skin-goal error does not get worse (slightly better everywhere). Frame time unchanged within noise (32-60 ms on this container, both). Flicker in the word: 6.60 -> 5.45 mm.
+
+**Costs and limits (measured).**
+- The wire resists a change of the lip line's shape, also the one the jaw makes alone: with no landmarks, at 11.5 deg of jaw (quasi-static, test/head.test.ts) the lower lip drops 9.9 mm instead of 13.5 (k 5000: 8.3). With the poses' landmarks the mouth opens 1-2 mm less (AA gap 29.2 -> 27.3 mm). Rest shapes that follow the jaw (6, 6b) remove this but bring back bumps or boxy corners, so they are options (`rimRest`), not the default. head.test bar 10 -> 8 mm.
+- V: the lip no longer curls its skin rim under the incisor edge (node 14 was 0.5 mm in front of the tip; now ~4 mm in front at the same height); the lip's inner face touches the incisors instead (closest lower-lip node 0.8 mm from the upper central crowns vs 1.0 mm before). test/contact.test.ts now checks that contact rather than node 14's depth.
+- Flicker in fast words remains (5.5 mm worst-frame p99), and section 34's trace puts it on the incisor wall's tags (tag changes 30+ per frame as the jaw closes); no teeth: 2.6 mm. A smooth teeth proxy (Phace) is the next candidate.
+- The rim lines are MediaPipe ids: no wire on a loaded rig file (rig test compares with rimK 0).
+
+**App options (same PR).** Layers panel: "Remove teeth completely (view and simulation)" (FaceSim.setTeeth rebuilds the contact without the teeth parts and the wall; lips and bone stay; test in test/contact.test.ts) and "Hide all landmarks and markers".
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -2404,3 +2462,7 @@ Return to rest (`bench/speech-rest.ts`, raw `bench/results/speech-rest-log34.txt
 - Carr, Beatson, Cherrie, Mitchell, Fright, McCallum, Evans. Reconstruction and Representation of 3D Objects with Radial Basis Functions. SIGGRAPH 2001.
 - Google. MediaPipe Face Landmarker (with 52 blendshape scores), model card, 2023.
 - Farkas. Anthropometry of the Head and Face, 2nd ed. Raven Press, 1994 (ear dimensions).
+- Ichim, Kadleček, Kavan, Pauly. Phace: Physics-based Face Modeling and Animation. ACM TOG (SIGGRAPH) 36(4), 2017.
+- Ichim, Kavan, Nimier-David, Pauly. Building and Animating User-Specific Volumetric Face Rigs. SCA 2016.
+- Cong, Bao, Bhat, Fedkiw. Fully Automatic Generation of Anatomical Face Simulation Models. SCA 2015.
+- Park, et al. (NVIDIA). Near-realtime Facial Animation by Deep 3D Simulation Super-Resolution. ACM TOG 2024.

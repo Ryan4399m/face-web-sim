@@ -8,6 +8,7 @@ import { SolverCache, WOODBURY_DROP, WoodburyFactor } from '../src/sim/solvers';
 import { DEFAULT_VISEMES, makeTimeline, poseAt, textToVisemes, timelineKeys, timelineLength, visemePose } from '../src/sim/visemes';
 import { buildTeethWall, teethWallEnergy } from '../src/sim/teethWall';
 import { GENERIC_MUSCLES } from '../src/sim/anatomy';
+import { LIP_LINES } from '../src/sim/lipLines';
 
 const obj = readFileSync(new URL('../public/data/canonical_face_model.obj', import.meta.url), 'utf8');
 const skull = decodeSkull(readFileSync(new URL('../public/anatomy/skull.bin', import.meta.url)));
@@ -56,7 +57,9 @@ describe('collisions', () => {
   });
 
   it('keep the lips from passing through each other in a pucker (they do without)', () => {
-    const off = new FaceSim(obj, { h: 1 / 60, maxIters: 6, collision: false });
+    // without collisions and without the lip-rim wire (decision log 35), which on its own
+    // already keeps the pucker's lips from crossing by more than ~1 mm
+    const off = new FaceSim(obj, { h: 1 / 60, maxIters: 6, collision: false, rimK: 0 });
     expect(animate(off, PUCKER, new FaceSim(obj).contact!).gap).toBeLessThan(-0.002); // crossed by > 2 mm
     const on = animate(new FaceSim(obj, { h: 1 / 60, maxIters: 6 }), PUCKER);
     expect(on.gap).toBeGreaterThan(0);
@@ -185,6 +188,10 @@ describe('collisions', () => {
     let edge = [0, 1, 0];
     for (const p of skull.parts) if (p.kind === 'teeth' && p.bone === 'skull') for (let i = 0; i < p.positions.length; i += 3)
       if (Math.abs(p.positions[i]) < 0.005 && p.positions[i + 1] < edge[1]) edge = [p.positions[i], p.positions[i + 1], p.positions[i + 2]];
+    const tips: number[] = [];
+    for (const p of skull.parts) if (p.kind === 'teeth' && p.bone === 'skull') for (let i = 0; i < p.positions.length; i += 3)
+      if (Math.abs(p.positions[i]) < 0.008 && p.positions[i + 1] < edge[1] + 0.004) tips.push(p.positions[i], p.positions[i + 1], p.positions[i + 2]);
+    const S = sim.mesh.nSurf, LOWER_LIP = [...LIP_LINES.innerLow, ...LIP_LINES.lo1];
     const items = makeTimeline(textToVisemes('have a vote', DEFAULT_VISEMES, false), DEFAULT_VISEMES);
     const keys = timelineKeys(items, DEFAULT_VISEMES, side);
     const rest = visemePose(DEFAULT_VISEMES.find((v) => v.name === 'rest')!, side);
@@ -196,10 +203,15 @@ describe('collisions', () => {
       const t = f / 60;
       sim.setPose(poseAt(keys, t, lerpPose)); sim.step();
       if (t + 1e-9 < fKeys[k].t) continue;
-      // inner lower-lip midpoint (14) vs the upper central incisor tip: at the edge height, not in
-      // front of it (log 30 wall: 9-10 mm below the edge)
+      // inner lower-lip midpoint (14) at the upper incisor edge height (log 30 wall: 9-10 mm
+      // below it), and the lower lip touching the upper central incisors. Until log 34 the skin
+      // rim itself curled under the edge (14 within 1 mm of the tip); with the lip-rim wire
+      // (log 35) the rim stays smooth and the lip's inner face touches the incisors (0.8 mm
+      // held, the rim 4 mm in front of the tip)
       expect(Math.abs(sim.x[14 * 3 + 1] - edge[1])).toBeLessThan(1.5e-3);
-      expect(sim.x[14 * 3 + 2] - edge[2]).toBeLessThan(1e-3);
+      let near = Infinity;
+      for (let L = 0; L <= 3; L++) for (const id of LOWER_LIP) { const v = L * S + id; for (let i = 0; i < tips.length; i += 3) near = Math.min(near, Math.hypot(sim.x[v * 3] - tips[i], sim.x[v * 3 + 1] - tips[i + 1], sim.x[v * 3 + 2] - tips[i + 2])); }
+      expect(near).toBeLessThan(1.5e-3);
       k++;
     }
   }, 180000);

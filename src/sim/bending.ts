@@ -12,6 +12,39 @@ export interface Bending {
   h: Uint32Array;
   k: Float64Array;
   theta0: Float64Array;
+  /**
+   * Optional lip-rim "wire" (decision log 35): node stencils along a lip line with
+   * E = k/2 |sum_j c_j x_j - h0|^2: order 2, c = (-1/2, 1, -1/2), resists any change of the
+   * line's curvature; order 4, c = (1/4, -1, 3/2, -1, 1/4) (second difference of the second
+   * difference), lets the curvature change smoothly and resists only wiggles. Quadratic with a
+   * constant Hessian, so it adds exactly to the initial Hessian (pair weights -k c_i c_j). Not
+   * rotation invariant: the error is ~ |R - I| |h0|, h0 being the rest value (< 1 mm).
+   */
+  rim?: { t: Uint32Array; n: number; c: number[]; k: number; h0: Float64Array };
+}
+
+export const RIM_STENCIL: Record<2 | 4, number[]> = { 2: [-0.5, 1, -0.5], 4: [0.25, -1, 1.5, -1, 0.25] };
+
+/** Lip-rim wire stencils for the node chains given (every window of each chain). */
+export function buildRim(chains: number[][], rest: ArrayLike<number>, k: number, order: 2 | 4 = 2): NonNullable<Bending['rim']> {
+  const c = RIM_STENCIL[order], n = c.length, t: number[] = [];
+  for (const ch of chains) for (let i = 0; i + n <= ch.length; i++) t.push(...ch.slice(i, i + n));
+  const m = t.length / n, h0 = new Float64Array(m * 3);
+  for (let q = 0; q < m; q++) for (let j = 0; j < n; j++) for (let d = 0; d < 3; d++) h0[q * 3 + d] += c[j] * rest[t[q * n + j] * 3 + d];
+  return { t: Uint32Array.from(t), n, c, k, h0 };
+}
+
+function rimEnergy(r: NonNullable<Bending['rim']>, x: ArrayLike<number>, g?: Float64Array): number {
+  let E = 0;
+  const m = r.t.length / r.n;
+  for (let q = 0; q < m; q++)
+    for (let d = 0; d < 3; d++) {
+      let h = -r.h0[q * 3 + d];
+      for (let j = 0; j < r.n; j++) h += r.c[j] * x[r.t[q * r.n + j] * 3 + d];
+      E += 0.5 * r.k * h * h;
+      if (g) { const f = r.k * h; for (let j = 0; j < r.n; j++) g[r.t[q * r.n + j] * 3 + d] += f * r.c[j]; }
+    }
+  return E;
 }
 
 /** Signed dihedral angle of hinge q and its gradient (12 numbers) for x1..x4. */
@@ -89,6 +122,7 @@ export function bendingEnergy(b: Bending, x: ArrayLike<number>, g?: Float64Array
       for (let a = 0; a < 4; a++) { const p = b.h[q * 4 + a] * 3; g[p] += f * gq[a * 3]; g[p + 1] += f * gq[a * 3 + 1]; g[p + 2] += f * gq[a * 3 + 2]; }
     }
   }
+  if (b.rim) E += rimEnergy(b.rim, x, g);
   return E;
 }
 
@@ -101,6 +135,15 @@ export function bendingHessVec(b: Bending, x: ArrayLike<number>, v: ArrayLike<nu
     s *= 2 * b.k[q];
     for (let a = 0; a < 4; a++) { const p = b.h[q * 4 + a] * 3; y[p] += s * gq[a * 3]; y[p + 1] += s * gq[a * 3 + 1]; y[p + 2] += s * gq[a * 3 + 2]; }
   }
+  const r = b.rim;
+  if (r)
+    for (let q = 0; q < r.t.length / r.n; q++)
+      for (let d = 0; d < 3; d++) {
+        let h = 0;
+        for (let j = 0; j < r.n; j++) h += r.c[j] * v[r.t[q * r.n + j] * 3 + d];
+        h *= r.k;
+        for (let j = 0; j < r.n; j++) y[r.t[q * r.n + j] * 3 + d] += h * r.c[j];
+      }
 }
 
 /**
@@ -128,6 +171,16 @@ export function bendingPairs(b: Bending, rest: ArrayLike<number>): { a: Uint32Ar
         acc.set(key, (acc.get(key) ?? 0) - 2 * b.k[q] * c[i] * c[j]);
       }
   }
+  const r = b.rim;
+  if (r)
+    for (let q = 0; q < r.t.length / r.n; q++)
+      for (let i = 0; i < r.n; i++)
+        for (let j = i + 1; j < r.n; j++) {
+          const u = r.t[q * r.n + i], v = r.t[q * r.n + j];
+          if (u === v) continue;
+          const key = u < v ? `${u},${v}` : `${v},${u}`;
+          acc.set(key, (acc.get(key) ?? 0) - r.k * r.c[i] * r.c[j]);
+        }
   const A: number[] = [], B: number[] = [], K: number[] = [];
   for (const [key, k] of acc) { const [u, v] = key.split(',').map(Number); A.push(u); B.push(v); K.push(k); }
   return { a: Uint32Array.from(A), b: Uint32Array.from(B), k: Float64Array.from(K) };
