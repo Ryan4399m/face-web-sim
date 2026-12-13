@@ -1039,7 +1039,7 @@ rate.oninput = () => ($('rateVal').textContent = `${(+rate.value).toFixed(2)}×`
 $('makeTimeline').onclick = () => {
   try {
     const names = textToVisemes($<HTMLInputElement>('wordText').value, visemes, $<HTMLInputElement>('phonemeMode').checked);
-    tl = makeTimeline(names, visemes, +rate.value);
+    tl = makeTimeline(names, visemes, +rate.value, $<HTMLInputElement>('evenSpacing').checked);
     $('wordInfo').textContent = names.length ? `Phonemes: ${names.filter((n) => n !== 'rest').join(' ')}. Spelling rules are a rough English approximation; tick "Text is phoneme names" to spell exactly.` : 'No phonemes found.';
     renderTimeline();
   } catch (e) {

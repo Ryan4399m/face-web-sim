@@ -175,10 +175,17 @@ export interface TimelineKey {
 export const VOWEL_S = 0.16;
 export const CONSONANT_S = 0.09;
 
-/** Default durations; rate > 1 speaks faster. Rest pads at both ends. */
-export function makeTimeline(names: string[], table: Viseme[], rate = 1): TimelineItem[] {
+/** even spacing: every phoneme gets the mean of the two (same total for a word with as many vowels as consonants) */
+export const EVEN_S = (VOWEL_S + CONSONANT_S) / 2;
+
+/**
+ * Default durations; rate > 1 speaks faster. Rest pads at both ends. Vowels are held longer
+ * than consonants by default, as in speech (ASSUMPTION: typical English values; consonant
+ * closures are brief, vowels carry the syllable); even = every phoneme EVEN_S.
+ */
+export function makeTimeline(names: string[], table: Viseme[], rate = 1, even = false): TimelineItem[] {
   const byName = new Map(table.map((v) => [v.name, v]));
-  const items = names.map((n) => ({ name: n, duration: (byName.get(n)?.kind === 'v' ? VOWEL_S : CONSONANT_S) / rate }));
+  const items = names.map((n) => ({ name: n, duration: (even ? EVEN_S : byName.get(n)?.kind === 'v' ? VOWEL_S : CONSONANT_S) / rate }));
   return [{ name: 'rest', duration: 0.2 }, ...items, { name: 'rest', duration: 0.3 }];
 }
 

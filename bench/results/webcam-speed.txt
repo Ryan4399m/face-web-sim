@@ -1,0 +1,2 @@
+{"name":"wireOff","buildMs":349,"meanMs":60.5,"p50":62.2,"p95":69.5,"factorizations":0}
+{"name":"wireOn","buildMs":292,"meanMs":41.3,"p50":41.8,"p95":51.5,"factorizations":0}

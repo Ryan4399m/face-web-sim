@@ -48,3 +48,13 @@ describe('phonemes and timeline', () => {
     expect(gA).toBeGreaterThan(g0 + 5);
   }, 30000); // the fitted muscle targets (decision log 20) are larger, so the static solves take longer
 });
+
+describe('timeline spacing', () => {
+  it('even spacing gives every phoneme the same length (john, Dec 13); default holds vowels longer', () => {
+    const names = textToVisemes('ilofetik', DEFAULT_VISEMES, false);
+    const even = makeTimeline(names, DEFAULT_VISEMES, 1, true).slice(1, -1).map((i) => i.duration);
+    expect(new Set(even).size).toBe(1);
+    const dflt = makeTimeline(names, DEFAULT_VISEMES).slice(1, -1).map((i) => i.duration);
+    expect(new Set(dflt).size).toBe(2);
+  });
+});
