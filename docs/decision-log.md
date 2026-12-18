@@ -2476,14 +2476,60 @@ A refactorisation (new landmark set) costs the same with or without the wire (90
 
 Removing the teeth more than halves the frame time (lip-lip contact alone costs ~1.6 ms over no collisions). In the browser (Playwright, Smile preset, converged frames) the worker's solve is 5.7-8.6 ms in every combination.
 
+## 38. More realistic muscles: an anatomical muscle set drawn as real muscle shapes (Dec 18)
+
+**Request (john, Dec 18):** "find a way to make the muscles a lot more realistic while maintaining performance". Reading chosen: both how the muscles look (X-ray / muscle layer) and how they act, with the frame time kept near the ~22 ms of section 37.
+
+**What was unrealistic (measured on main, 97411f2).** 17 muscle instances drawn as 2D regions in the frontal plane: each tet belonged to at most one muscle, fibres were straight, and the drawn muscles were the outlines of their tets (blobs, picture before/after: /mnt/project-files/face-web-sim/screens/muscles-before-after.png). Missing: zygomaticus minor, levator labii alaeque nasi, levator anguli oris, buccinator, mentalis, platysma, procerus. As actuators they were weak: at activation 0.6 zygomaticus major moved the skin 2.7 mm, and muscles alone reproduced the Face Cap ARKit expressions poorly (below).
+
+**Metric (bench/muscle-realism.ts).** "Can the muscles alone make real expressions?" Each muscle instance at activation 0.6 (20-frame ramp + 40-frame hold, app simulator: rigid scalp, skull, collisions, no teeth) gives a skin displacement basis at the 468 MediaPipe ids; for each of 37 ARKit shapes at weight 0.6 (artist-made, three.js Face Cap; jawOpen, mouthClose and cheekPuff left out as jaw/air driven) activations in [0, 1] are fitted by bounded least squares, then simulated for real. relErr = |s - P| / |P| over all ids (1 = no better than not moving), cos = cosine of simulated vs target field. Limitation: the targets are one artist's shapes on another head, so absolute values are pessimistic; the comparison between muscle sets is what matters.
+
+**Changes.**
+1. Anatomical set (src/sim/anatomy.ts GENERIC_MUSCLES, 31 instances; the old set is GENERIC_MUSCLES_V1): each new muscle is a curved Catmull-Rom path from its origin to its insertion with a half-width at each end, placed by textbook anatomy on the canonical face (origins/insertions are ASSUMPTIONS, hand-placed, not fitted to scans). Zygomaticus major, risorius, levator anguli oris, buccinator and depressor anguli oris converge on a modiolus 1 cm lateral to the mouth corner. Superficial muscles in tet layer 1, deep ones (levator anguli oris, buccinator) in layer 2; bone-origin muscles also occupy layer 2 over the first 25 % of their length, so they are anchored where they arise. The three landmark-driven lab muscles keep their v1 regions (the landmark spread runs through them), except frontalis: layer 1 only, extended down to the brow (y 5.1 cm).
+2. Fibres follow the path tangent (curved), membership falls off smoothly at the edges (cosine from 0.7 to 1.3 half-widths), and a tet can hold two overlapping muscles (`Fibers.muscle2/dir2/w/w2`, volume fractions summing to <= 1), e.g. levator labii blending into orbicularis oris. Landmark-driven muscles keep the primary slot.
+3. Max active stress 0.15 -> 0.3 MPa (the full peak isometric stress of skeletal muscle, Zajac 1989; the old value was an unexplained half). Full zygomaticus major now moves the skin ~6 mm, frontalis ~8 mm (were ~4 / ~5).
+4. Drawing: each muscle is drawn from its own smooth lens-shaped slab (thick in the middle, tapered to the edges and ends; bone-origin muscles dive to the bone at their origin), embedded in the tets like the skin, with a fibre texture along the muscle (main.ts fibreTexture). Activation colour as before.
+5. Tables refitted for the new muscles with the app's configuration (no teeth; tools/fit-muscle-targets.ts now sets that, TEETH=1 for teeth): lab poses + visemes and the ARKit webcam basis.
+
+**Results.**
+
+| | v1 (main) | v2 (this) |
+|---|---|---|
+| muscle instances / muscle tets / tets with a 2nd muscle | 17 / 3420 / 0 | 31 / 4131 / 573 |
+| ARKit shapes by muscles alone, mean relErr (37 shapes) | 0.852 | **0.819** |
+| same, mean cos | 0.504 | **0.576** |
+| same, linear best with unbounded activations (pattern only) | 0.838 | 0.768 |
+| by region relErr: brows (5) / eyes+cheeks (8) / mouth+nose (24) | 0.882 / 0.873 / 0.839 | 0.859 / 0.899 / **0.784** |
+| shapes improved | | 25 of 37 |
+| pose tables (39 poses) mean / max skin error after fit | 1.35 / 4.24 mm | **1.27 / 3.71 mm** |
+| skin follow (how much of the pose the skin reaches) | 0.74 | **0.80** |
+| EH landmark target needed for 6.2 mm of skin | 20.9 mm | 13.7 mm |
+| ARKit webcam basis (40 shapes) mean / mean max error | 0.47 / 3.33 mm | 0.51 / 3.59 mm (now fitted without teeth) |
+| webcam-like stream, ms/frame mean (3 interleaved runs) | 23.3 / 24.0 / 23.0 | 24.5 / 24.3 / 23.9 |
+| muscle-only stream, ms/frame mean | 19.4 | 19.8 |
+
+- The muscles now do more of the work in every tabled pose (follow 0.74 -> 0.80) and the landmark targets are about a third smaller, so the landmark springs, the source of the lip creasing in sections 25 and 33, pull less.
+- The mouth improves most; the eye/cheek shapes are slightly worse (orbicularis oculi unchanged except the stress), the eyelid shapes need a palpebral part not modelled.
+- Cost: about +1 ms per frame (+4 %); p95 lower. Before the refit (v2 muscles driven by v1 tables) it was +4-5 ms, and Math.hypot in the fibre term cost ~0.5 ms (replaced by sqrt). The drawn muscles cost nothing extra in the solver; building them adds ~0.7 s at load.
+- Raw: bench/results/muscle-realism-v1.json, -v2.json, muscle-realism-speed-log38.txt, muscle-targets-fit.md, arkit-muscle-basis.md. All 103 tests pass.
+
+**Tried, not adopted.**
+- Sliding layer (FaceSim option `slidingLayer`, off by default): deep tets under the muscles' footprints, outside the retaining ligaments (Furnas 1989) and the nose, made soft (3 kPa, then 300 Pa) as loose areolar tissue (Mendelson & Jacobson 2008). Peak skin motion of zygomaticus 2.56 -> 2.52 mm, relErr 0.819 -> 0.814: no measurable effect, so the deep attachment is not what limits the muscles here.
+- Softer tissue (E 15 -> 5 kPa): relErr 0.802; with double stress 0.835. Doubling the stress alone: linear fit better (0.787) but simulated 0.823. Poisson 0.49 -> 0.3 (locking check): zygomaticus 2.6 -> 3.75 mm, some locking but not the main limit. None changed the pattern enough to justify changing tissue properties that the rest of the app was tuned on.
+
+**Known limits.** The muscle paths are hand-placed (to be replaced by the lab's Ziva muscles); on this coarse mesh (tets ~1 cm) a narrow muscle spans one or two tets, which caps how localised its pull can be; the drawn shape near the sides (risorius, buccinator origins) sits over the masseter region where the face mesh turns sideways; rig files still export one muscle per tet (the second slot is not saved).
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
 - Barbic, James. Real-Time Subspace Integration for St. Venant-Kirchhoff Deformable Models. ACM TOG 24(3), 2005.
 - Bouaziz, Martin, Liu, Kavan, Pauly. Projective Dynamics: Fusing Constraint Projections for Fast Simulation. ACM TOG 33(4), 2014.
 - Chen, Liu, Yang, Yuksel. Vertex Block Descent. ACM TOG 43(4), 2024.
+- Furnas. The retaining ligaments of the cheek. Plast. Reconstr. Surg. 83(1), 1989.
 - Flash, Hogan. The coordination of arm movements: an experimentally confirmed mathematical model. J. Neuroscience 5(7), 1985.
 - Grishchenko, Ablavatski, Kartynnik, Raveendran, Grundmann. Attention Mesh: High-fidelity Face Mesh Prediction in Real-time. CVPR Workshops, 2020 (arXiv 2006.10962).
+- Mendelson, Jacobson. Surgical anatomy of the midcheek: facial layers, spaces, and the midcheek segments. Clin. Plast. Surg. 35(3), 2008.
+- Standring (ed.). Gray's Anatomy: The Anatomical Basis of Clinical Practice, "Face and scalp". Elsevier.
 - Hill. The heat of shortening and the dynamic constants of muscle. Proc. R. Soc. B 126, 1938.
 - Gast, Schroeder, Stomakhin, Jiang, Teran. Optimization Integrator for Large Time Steps. IEEE TVCG 21(10), 2015.
 - Kane, Marsden, Ortiz, West. Variational integrators and the Newmark algorithm for conservative and dissipative mechanical systems. IJNME 49, 2000.

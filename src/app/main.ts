@@ -85,6 +85,38 @@ let photoImg: Img | undefined;
 let lookReady = false;
 const boneMat = new THREE.MeshStandardMaterial({ color: 0xe8dfc6, roughness: 0.9, side: THREE.DoubleSide });
 const MUSCLE_REST = new THREE.Color(0xb86b6b), MUSCLE_ACTIVE = new THREE.Color(0xe0141e);
+/**
+ * Fibre texture for the drawn anatomical muscles (decision log 38): grey, tinted by the muscle
+ * colour; u runs along the fibres, v across them, so fascicles show as lines along the muscle
+ * and the edges darken a little to read as rounded bellies.
+ */
+function fibreTexture(): THREE.Texture {
+  const W = 256, H = 128, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d')!, img = g.createImageData(W, H);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const fasc = Array.from({ length: 24 }, () => 0.8 + 0.2 * rnd()); // fascicle brightness
+  const fine = Array.from({ length: H }, () => rnd());
+  for (let y = 0; y < H; y++) {
+    const v = y / (H - 1), fi = Math.min(23, Math.floor(v * 24)), fv = v * 24 - fi;
+    const groove = 1 - 0.22 * Math.exp(-((fv - 0) ** 2) / 0.004) - 0.22 * Math.exp(-((fv - 1) ** 2) / 0.004);
+    const edge = 0.75 + 0.25 * Math.sin(Math.PI * v);
+    for (let x = 0; x < W; x++) {
+      const along = 0.97 + 0.03 * Math.sin(x * 0.37 + fine[y] * 40);
+      const b = Math.max(0, Math.min(1, fasc[fi] * groove * edge * along * (0.93 + 0.07 * fine[y])));
+      const o = (y * W + x) * 4;
+      img.data[o] = img.data[o + 1] = img.data[o + 2] = Math.round(255 * b);
+      img.data[o + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+let fibreTex: THREE.Texture | undefined;
 
 // ---------------------------------------------------------------- skull, jaw and teeth (display; BodyParts3D, CC BY-SA 2.1 JP)
 let skullGeo: SkullGeometry | undefined;
@@ -388,7 +420,19 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     if (skinBacking) scene.remove(skinBacking);
     skinBacking = new THREE.Mesh(skinRender.mesh.geometry, facecapBackMat);
     scene.add(skinBacking);
-    m.render.muscles.forEach((r: RenderMesh, i: number) => muscleRenders.push(embedded(r, muscleMeshes[i].material as THREE.Material)));
+    m.render.muscles.forEach((r: RenderMesh, i: number) => {
+      const e = embedded(r, muscleMeshes[i].material as THREE.Material);
+      if (r.uv) {
+        // anatomical muscle shape: fibre texture along the muscle (decision log 38)
+        e.mesh.geometry.setAttribute('uv', new THREE.BufferAttribute(r.uv, 2));
+        const mat = (muscleMeshes[i].material as THREE.MeshStandardMaterial);
+        mat.map = fibreTex ??= fibreTexture();
+        mat.roughness = 0.5;
+        mat.needsUpdate = true;
+        muscleMeshes[i].geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((m.rest.length / 3) * 2).fill(0.5), 2));
+      }
+      muscleRenders.push(e);
+    });
     renderInfo = `render: ${m.render.skin.rest.length / 3 + m.render.muscles.reduce((a: number, r: RenderMesh) => a + r.rest.length / 3, 0)} embedded vertices (built in ${m.renderBuildMs.toFixed(0)} ms)`;
     applyVisibility();
     boneMesh = new THREE.Mesh(layerGeo(m.boneTris), boneMat);

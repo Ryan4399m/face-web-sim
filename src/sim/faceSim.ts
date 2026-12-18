@@ -9,7 +9,7 @@ import { buildContact, contactPreconditioner, DEFAULT_CONTACT, type Contact, typ
 import { warpMesh, warpSkull, type ShapeWarp } from './headShape';
 import { BONE_FREE, BONE_JAW, buildFaceMesh, DEFAULT_FACE_OPTIONS, type FaceMesh, type FaceMeshOptions } from './faceMesh';
 import { buildTetModel, DEFAULT_MATERIAL, snhParams, type Attachments, type Material, type StepState, type TetModel } from './model';
-import { buildFibers, LAB_MUSCLES, type MuscleDef } from './anatomy';
+import { buildFibers, LAB_MUSCLES, slidingTets, type MuscleDef } from './anatomy';
 import type { LoadedRig } from './rig';
 import type { Fibers } from './model';
 import { SolverCache, solveNewton, solveLbfgs, type SolveResult } from './solvers';
@@ -104,6 +104,12 @@ export interface FaceSimOptions {
    * near the new pose instead of dragging the lower face along behind the bone.
    */
   jawWarmStart: boolean;
+  /**
+   * Sliding layer under the muscles (decision log 38): Young's modulus (Pa) of the deep tets
+   * (tet layer 2) under a muscle's footprint that are not muscle, outside the retaining
+   * ligaments and the nose (anatomy.ts slidingTets). 0 or undefined = off (same tissue as the rest).
+   */
+  slidingLayer?: number;
   /** move the teeth back by this much (m) for contact only; the mesh is built with the registered teeth (decision log 37; the app uses TEETH_SETBACK) */
   teethSetback?: number;
 }
@@ -193,6 +199,8 @@ export class FaceSim {
   last?: SolveResult;
 
   private rigFibers?: Fibers;
+  /** sliding-layer tets (computed on the generic face, like the fibres) */
+  private slideMask?: Uint8Array;
   /** when fitted to a person: nodes whose warp was relaxed to keep tets valid, and the warp strength used */
   shapeFit?: { relaxed: number; strength: number };
   private fixed?: Uint8Array;
@@ -204,7 +212,10 @@ export class FaceSim {
       this.mesh = buildFaceMesh(source, this.opts.mesh);
       if (this.opts.shape) {
         // fit to a person (headShape.ts): muscle regions are assigned on the generic face, then carried by the warp
-        if (this.opts.muscles.length) this.rigFibers = buildFibers(this.mesh, this.opts.muscles);
+        if (this.opts.muscles.length) {
+          this.rigFibers = buildFibers(this.mesh, this.opts.muscles);
+          this.slideMask = slidingTets(this.mesh, this.rigFibers, this.opts.muscles);
+        }
         this.shapeFit = warpMesh(this.opts.shape, this.mesh);
         if (this.opts.mesh.skull) this.opts.mesh = { ...this.opts.mesh, skull: warpSkull(this.opts.shape, this.opts.mesh.skull, this.shapeFit.strength) };
       }
@@ -308,6 +319,12 @@ export class FaceSim {
       const act = this.model?.fiber?.act;
       m.fiber = fib;
       if (act && act.length === m.fiber.act.length) m.fiber.act.set(act);
+      const E = this.opts.slidingLayer ?? 0;
+      if (E > 0 && !this.rigFibers?.ribbons && !this.slideMask && this.opts.muscles.length) this.slideMask = slidingTets(this.mesh, fib, this.opts.muscles);
+      if (E > 0 && this.slideMask) {
+        const sp = snhParams({ ...this.opts.material, youngs: E });
+        for (let e = 0; e < m.nt; e++) if (this.slideMask[e]) { m.mu[e] = sp.mu; m.lambda[e] = sp.lambda; }
+      }
     }
     return m;
   }

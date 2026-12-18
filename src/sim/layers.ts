@@ -3,6 +3,7 @@
 
 import type { FaceMesh } from './faceMesh';
 import type { Fibers, TetModel } from './model';
+import { ribbonPositions } from './anatomy';
 import { deformEmbedded, displacementSmoother, embedPoints, smoothDisplacement, loopSubdivide, subdivide, taubinSmooth, type DisplacementSmoother, type Embedding } from './embed';
 
 const FACES = [[1, 2, 3], [0, 3, 2], [0, 1, 3], [0, 2, 1]]; // outward for a positive tet
@@ -48,6 +49,9 @@ export interface RenderMesh {
   emb: Embedding;
   /** displacement smoothing applied after the embedding each frame (decision log 24) */
   smooth: DisplacementSmoother;
+  /** drawn anatomical muscles (decision log 38): (along the fibres, across) per vertex, and whether the ends are tendon */
+  uv?: Float32Array;
+  tendon?: boolean;
 }
 
 /** Taubin passes on the render displacement per frame (0 = plain piecewise-linear embedding) */
@@ -98,7 +102,10 @@ function makeRender(m: TetModel, pos: number[], tris: number[], subdivisions: nu
 export function renderMeshes(mesh: FaceMesh, m: TetModel, layers: LayerSurfaces, opts = { skinSub: 2, muscleSub: 1, skinSmooth: RENDER_SMOOTH_ITERS.skin, muscleSmooth: RENDER_SMOOTH_ITERS.muscle }): { skin: RenderMesh; muscles: RenderMesh[] } {
   const sk = extract(mesh.rest, mesh.skinTris);
   const skin = makeRender(m, sk.pos, sk.tris, opts.skinSub, SKIN_REST_SMOOTH, opts.skinSmooth, true); // Loop subdivision: smooth skin (section 28)
-  const muscles = layers.muscles.map((t) => {
+  const rb = m.fiber?.ribbons;
+  const muscles = layers.muscles.map((t, i) => {
+    // anatomical muscles (decision log 38): drawn from their own smooth shape, embedded like the skin
+    if (rb?.[i] && rb[i].tris.length) return { ...makeRender(m, ribbonPositions(mesh, rb[i]), Array.from(rb[i].tris), 0, 0, opts.muscleSmooth), uv: rb[i].uv, tendon: rb[i].tendon };
     const e = extract(mesh.rest, t);
     return makeRender(m, e.pos, e.tris, opts.muscleSub, MUSCLE_REST_SMOOTH, opts.muscleSmooth);
   });

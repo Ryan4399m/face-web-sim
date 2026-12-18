@@ -1,0 +1,332 @@
+{
+ "muscles": "v1",
+ "instances": 17,
+ "muscleTets": 3420,
+ "secondSlots": 0,
+ "buildMs": 537,
+ "basisPeakMm": {
+  "zygomaticus major R": 2.68,
+  "zygomaticus major L": 2.64,
+  "levator labii R": 2.27,
+  "levator labii L": 2.28,
+  "risorius R": 0.91,
+  "risorius L": 0.99,
+  "depressor anguli oris R": 1.83,
+  "depressor anguli oris L": 1.97,
+  "depressor labii inf. R": 1.75,
+  "depressor labii inf. L": 1.81,
+  "corrugator R": 1.65,
+  "corrugator L": 1.68,
+  "orbicularis oris": 6.11,
+  "orbicularis oculi R": 5,
+  "orbicularis oculi L": 5,
+  "frontalis R": 3.27,
+  "frontalis L": 3.36
+ },
+ "express": {
+  "shapes": 37,
+  "meanRelErr": 0.852,
+  "meanLinRelErr": 0.844,
+  "meanCos": 0.504,
+  "meanRmsErrMm": 1.216,
+  "basisSeconds": 19.3
+ },
+ "expressRows": [
+  {
+   "shape": "browInnerUp",
+   "linRelErr": 0.905,
+   "relErr": 0.913,
+   "cos": 0.41,
+   "rmsErrMm": 1.18,
+   "top": "frontalis R 0.383, frontalis L 0.36, zygomaticus major R 0.132"
+  },
+  {
+   "shape": "browDown_L",
+   "linRelErr": 0.903,
+   "relErr": 0.909,
+   "cos": 0.419,
+   "rmsErrMm": 0.95,
+   "top": "corrugator L 0.972, corrugator R 0.365, orbicularis oculi L 0.103"
+  },
+  {
+   "shape": "browDown_R",
+   "linRelErr": 0.902,
+   "relErr": 0.908,
+   "cos": 0.419,
+   "rmsErrMm": 1,
+   "top": "corrugator R 1, corrugator L 0.317, orbicularis oculi R 0.105"
+  },
+  {
+   "shape": "browOuterUp_L",
+   "linRelErr": 0.824,
+   "relErr": 0.825,
+   "cos": 0.565,
+   "rmsErrMm": 1.23,
+   "top": "frontalis L 0.798, zygomaticus major L 0.083, depressor labii inf. R 0.046"
+  },
+  {
+   "shape": "browOuterUp_R",
+   "linRelErr": 0.856,
+   "relErr": 0.857,
+   "cos": 0.516,
+   "rmsErrMm": 1.3,
+   "top": "frontalis R 0.757, zygomaticus major R 0.103, depressor labii inf. L 0.054"
+  },
+  {
+   "shape": "eyeBlink_L",
+   "linRelErr": 0.813,
+   "relErr": 0.824,
+   "cos": 0.597,
+   "rmsErrMm": 0.35,
+   "top": "orbicularis oculi L 0.13, levator labii L 0.058, corrugator L 0.029"
+  },
+  {
+   "shape": "eyeBlink_R",
+   "linRelErr": 0.823,
+   "relErr": 0.834,
+   "cos": 0.583,
+   "rmsErrMm": 0.33,
+   "top": "orbicularis oculi R 0.119, levator labii R 0.05, corrugator R 0.033"
+  },
+  {
+   "shape": "eyeSquint_L",
+   "linRelErr": 0.788,
+   "relErr": 0.785,
+   "cos": 0.64,
+   "rmsErrMm": 0.37,
+   "top": "orbicularis oculi L 0.159, frontalis L 0.104, risorius L 0.035"
+  },
+  {
+   "shape": "eyeSquint_R",
+   "linRelErr": 0.774,
+   "relErr": 0.772,
+   "cos": 0.657,
+   "rmsErrMm": 0.37,
+   "top": "orbicularis oculi R 0.166, frontalis R 0.109, risorius R 0.037"
+  },
+  {
+   "shape": "eyeWide_L",
+   "linRelErr": 0.916,
+   "relErr": 0.93,
+   "cos": 0.379,
+   "rmsErrMm": 0.11,
+   "top": "frontalis L 0.044, levator labii L 0.017, zygomaticus major L 0.008"
+  },
+  {
+   "shape": "eyeWide_R",
+   "linRelErr": 0.91,
+   "relErr": 0.924,
+   "cos": 0.393,
+   "rmsErrMm": 0.12,
+   "top": "frontalis R 0.05, zygomaticus major R 0.015, levator labii R 0.014"
+  },
+  {
+   "shape": "cheekSquint_L",
+   "linRelErr": 0.954,
+   "relErr": 0.954,
+   "cos": 0.311,
+   "rmsErrMm": 0.89,
+   "top": "orbicularis oculi L 0.153, frontalis L 0.079"
+  },
+  {
+   "shape": "cheekSquint_R",
+   "linRelErr": 0.959,
+   "relErr": 0.96,
+   "cos": 0.291,
+   "rmsErrMm": 0.93,
+   "top": "orbicularis oculi R 0.149, frontalis R 0.086"
+  },
+  {
+   "shape": "mouthFunnel",
+   "linRelErr": 0.972,
+   "relErr": 0.977,
+   "cos": 0.224,
+   "rmsErrMm": 3.39,
+   "top": "orbicularis oris 0.331, depressor labii inf. L 0.109, depressor labii inf. R 0.008"
+  },
+  {
+   "shape": "mouthPucker",
+   "linRelErr": 0.923,
+   "relErr": 0.931,
+   "cos": 0.371,
+   "rmsErrMm": 2.6,
+   "top": "orbicularis oris 0.426, levator labii L 0.014, levator labii R 0.012"
+  },
+  {
+   "shape": "mouthRollUpper",
+   "linRelErr": 0.869,
+   "relErr": 0.884,
+   "cos": 0.478,
+   "rmsErrMm": 1.47,
+   "top": "risorius L 0.985, risorius R 0.9, depressor anguli oris R 0.738"
+  },
+  {
+   "shape": "mouthRollLower",
+   "linRelErr": 0.795,
+   "relErr": 0.807,
+   "cos": 0.599,
+   "rmsErrMm": 1.49,
+   "top": "risorius R 1, risorius L 0.991, orbicularis oris 0.529"
+  },
+  {
+   "shape": "mouthShrugUpper",
+   "linRelErr": 0.801,
+   "relErr": 0.809,
+   "cos": 0.591,
+   "rmsErrMm": 0.61,
+   "top": "levator labii R 0.294, levator labii L 0.287, frontalis R 0.03"
+  },
+  {
+   "shape": "mouthShrugLower",
+   "linRelErr": 0.864,
+   "relErr": 0.885,
+   "cos": 0.475,
+   "rmsErrMm": 1.46,
+   "top": "zygomaticus major L 0.523, zygomaticus major R 0.502, orbicularis oris 0.327"
+  },
+  {
+   "shape": "mouthSmile_L",
+   "linRelErr": 0.795,
+   "relErr": 0.811,
+   "cos": 0.596,
+   "rmsErrMm": 1.86,
+   "top": "risorius L 1, levator labii L 0.7, zygomaticus major L 0.562"
+  },
+  {
+   "shape": "mouthSmile_R",
+   "linRelErr": 0.81,
+   "relErr": 0.824,
+   "cos": 0.576,
+   "rmsErrMm": 1.88,
+   "top": "risorius R 1, levator labii R 0.774, risorius L 0.471"
+  },
+  {
+   "shape": "mouthUpperUp_L",
+   "linRelErr": 0.93,
+   "relErr": 0.927,
+   "cos": 0.375,
+   "rmsErrMm": 1.18,
+   "top": "levator labii L 0.343, risorius L 0.255, levator labii R 0.217"
+  },
+  {
+   "shape": "mouthUpperUp_R",
+   "linRelErr": 0.924,
+   "relErr": 0.922,
+   "cos": 0.389,
+   "rmsErrMm": 1.18,
+   "top": "levator labii R 0.362, risorius R 0.304, levator labii L 0.213"
+  },
+  {
+   "shape": "mouthLowerDown_L",
+   "linRelErr": 0.718,
+   "relErr": 0.719,
+   "cos": 0.698,
+   "rmsErrMm": 0.72,
+   "top": "depressor labii inf. L 0.696, depressor anguli oris L 0.282, depressor labii inf. R 0.252"
+  },
+  {
+   "shape": "mouthLowerDown_R",
+   "linRelErr": 0.711,
+   "relErr": 0.713,
+   "cos": 0.704,
+   "rmsErrMm": 0.68,
+   "top": "depressor labii inf. R 0.7, depressor anguli oris R 0.279, depressor labii inf. L 0.234"
+  },
+  {
+   "shape": "mouthPress_L",
+   "linRelErr": 0.9,
+   "relErr": 0.914,
+   "cos": 0.407,
+   "rmsErrMm": 1.83,
+   "top": "levator labii L 0.61, zygomaticus major L 0.541, risorius R 0.448"
+  },
+  {
+   "shape": "mouthPress_R",
+   "linRelErr": 0.908,
+   "relErr": 0.917,
+   "cos": 0.4,
+   "rmsErrMm": 1.81,
+   "top": "levator labii R 0.645, zygomaticus major R 0.421, risorius L 0.391"
+  },
+  {
+   "shape": "mouthStretch_L",
+   "linRelErr": 0.727,
+   "relErr": 0.748,
+   "cos": 0.694,
+   "rmsErrMm": 1.46,
+   "top": "risorius L 1, depressor anguli oris L 1, depressor labii inf. L 0.36"
+  },
+  {
+   "shape": "mouthStretch_R",
+   "linRelErr": 0.765,
+   "relErr": 0.783,
+   "cos": 0.647,
+   "rmsErrMm": 1.52,
+   "top": "risorius R 1, depressor anguli oris R 1, depressor labii inf. R 0.386"
+  },
+  {
+   "shape": "mouthFrown_L",
+   "linRelErr": 0.669,
+   "relErr": 0.689,
+   "cos": 0.727,
+   "rmsErrMm": 0.61,
+   "top": "depressor anguli oris L 1, risorius R 0.297, zygomaticus major R 0.185"
+  },
+  {
+   "shape": "mouthFrown_R",
+   "linRelErr": 0.693,
+   "relErr": 0.71,
+   "cos": 0.71,
+   "rmsErrMm": 0.62,
+   "top": "depressor anguli oris R 1, risorius L 0.27, zygomaticus major L 0.171"
+  },
+  {
+   "shape": "mouthDimple_L",
+   "linRelErr": 0.806,
+   "relErr": 0.815,
+   "cos": 0.592,
+   "rmsErrMm": 1.1,
+   "top": "risorius L 1, risorius R 0.355, levator labii L 0.263"
+  },
+  {
+   "shape": "mouthDimple_R",
+   "linRelErr": 0.829,
+   "relErr": 0.838,
+   "cos": 0.555,
+   "rmsErrMm": 1.12,
+   "top": "risorius R 1, risorius L 0.331, levator labii R 0.287"
+  },
+  {
+   "shape": "noseSneer_L",
+   "linRelErr": 0.982,
+   "relErr": 0.984,
+   "cos": 0.192,
+   "rmsErrMm": 0.86,
+   "top": "risorius L 0.103, orbicularis oculi L 0.085, corrugator R 0.046"
+  },
+  {
+   "shape": "noseSneer_R",
+   "linRelErr": 0.981,
+   "relErr": 0.982,
+   "cos": 0.2,
+   "rmsErrMm": 0.84,
+   "top": "risorius R 0.103, orbicularis oculi R 0.086, corrugator L 0.029"
+  },
+  {
+   "shape": "mouthLeft",
+   "linRelErr": 0.755,
+   "relErr": 0.772,
+   "cos": 0.639,
+   "rmsErrMm": 2.77,
+   "top": "zygomaticus major L 1, risorius L 1, depressor labii inf. L 1"
+  },
+  {
+   "shape": "mouthRight",
+   "linRelErr": 0.76,
+   "relErr": 0.78,
+   "cos": 0.628,
+   "rmsErrMm": 2.79,
+   "top": "zygomaticus major R 1, levator labii R 1, risorius R 1"
+  }
+ ]
+}
