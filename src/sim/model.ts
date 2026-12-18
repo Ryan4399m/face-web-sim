@@ -83,6 +83,17 @@ export interface Fibers {
   act: Float64Array; // per muscle activation in [0, 1]
   sigma: Float64Array; // per muscle max active stress (Pa)
   names: string[];
+  /**
+   * Optional soft membership (decision log 38): volume fraction of the tet that is muscle
+   * `muscle` (default 1), and a second overlapping muscle per tet (`muscle2`, -1 = none)
+   * with its own fibre direction and fraction, e.g. zygomaticus major over buccinator.
+   */
+  w?: Float64Array;
+  muscle2?: Int16Array;
+  dir2?: Float64Array;
+  w2?: Float64Array;
+  /** drawn shape of each muscle instance (anatomy.ts muscleRibbons) */
+  ribbons?: import('./anatomy').Ribbon[];
 }
 
 export function buildTetModel(rest: Float64Array, tets: Uint32Array, mat: Material): TetModel {
@@ -248,40 +259,43 @@ export function snhDPdF(F: Float64Array, mu: number, lambda: number, A: Float64A
 const Ftmp = new Float64Array(9);
 const Ptmp = new Float64Array(9);
 
-/** Active fibre energy density of tet e; adds its stress to P if given. */
-export function fiberPsi(m: TetModel, e: number, F: Float64Array, P?: Float64Array): number {
-  const fb = m.fiber;
-  if (!fb) return 0;
-  const mi = fb.muscle[e];
-  if (mi < 0) return 0;
-  const T0 = fb.act[mi] * fb.sigma[mi];
+/** Fibre energy density of one slot (muscle mi, unit rest direction d0..d2, volume fraction wv); adds its stress to P. */
+function slotPsi(fb: Fibers, mi: number, d0: number, d1: number, d2: number, wv: number, F: Float64Array, P?: Float64Array): number {
+  const T0 = fb.act[mi] * fb.sigma[mi] * wv;
   if (T0 === 0) return 0;
-  const d0 = fb.dir[e * 3], d1 = fb.dir[e * 3 + 1], d2 = fb.dir[e * 3 + 2];
   const f0 = F[0] * d0 + F[1] * d1 + F[2] * d2;
   const f1 = F[3] * d0 + F[4] * d1 + F[5] * d2;
   const f2 = F[6] * d0 + F[7] * d1 + F[8] * d2;
-  const len = Math.hypot(f0, f1, f2);
+  const len = Math.sqrt(f0 * f0 + f1 * f1 + f2 * f2);
   const w = FIBER_FL_WIDTH;
   const u = (len - 1) / w;
   if (P && len > 1e-12) {
     const c = (T0 * Math.exp(-u * u)) / len;
-    const f = [f0 * c, f1 * c, f2 * c], d = [d0, d1, d2];
-    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) P[i * 3 + j] += f[i] * d[j];
+    const fa = f0 * c, fbb = f1 * c, fc = f2 * c;
+    P[0] += fa * d0; P[1] += fa * d1; P[2] += fa * d2;
+    P[3] += fbb * d0; P[4] += fbb * d1; P[5] += fbb * d2;
+    P[6] += fc * d0; P[7] += fc * d1; P[8] += fc * d2;
   }
   return T0 * w * 0.886226925452758 * erf(u); // sqrt(pi)/2
 }
 
-/** Adds the fibre tangent to A (9x9): T/l (I - fh fh^T) (x) dd^T + T'(l) fh fh^T (x) dd^T. */
-export function addFiberDPdF(m: TetModel, e: number, F: Float64Array, A: Float64Array): void {
+/** Active fibre energy density of tet e; adds its stress to P if given. */
+export function fiberPsi(m: TetModel, e: number, F: Float64Array, P?: Float64Array): number {
   const fb = m.fiber;
-  if (!fb) return;
+  if (!fb) return 0;
+  let E = 0;
   const mi = fb.muscle[e];
-  if (mi < 0) return;
-  const T0 = fb.act[mi] * fb.sigma[mi];
+  if (mi >= 0) E += slotPsi(fb, mi, fb.dir[e * 3], fb.dir[e * 3 + 1], fb.dir[e * 3 + 2], fb.w ? fb.w[e] : 1, F, P);
+  const m2 = fb.muscle2 ? fb.muscle2[e] : -1;
+  if (m2 >= 0) E += slotPsi(fb, m2, fb.dir2![e * 3], fb.dir2![e * 3 + 1], fb.dir2![e * 3 + 2], fb.w2![e], F, P);
+  return E;
+}
+
+function addSlotDPdF(fb: Fibers, mi: number, d: number[], wv: number, F: Float64Array, A: Float64Array): void {
+  const T0 = fb.act[mi] * fb.sigma[mi] * wv;
   if (T0 === 0) return;
-  const d = [fb.dir[e * 3], fb.dir[e * 3 + 1], fb.dir[e * 3 + 2]];
   const f = [0, 1, 2].map((i) => F[i * 3] * d[0] + F[i * 3 + 1] * d[1] + F[i * 3 + 2] * d[2]);
-  const len = Math.hypot(f[0], f[1], f[2]);
+  const len = Math.sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
   if (len < 1e-12) return;
   const w = FIBER_FL_WIDTH;
   const u = (len - 1) / w;
@@ -294,6 +308,16 @@ export function addFiberDPdF(m: TetModel, e: number, F: Float64Array, A: Float64
       if (c === 0) continue;
       for (let j = 0; j < 3; j++) for (let l = 0; l < 3; l++) A[(i * 3 + j) * 9 + k * 3 + l] += c * d[j] * d[l];
     }
+}
+
+/** Adds the fibre tangent to A (9x9): T/l (I - fh fh^T) (x) dd^T + T'(l) fh fh^T (x) dd^T, per slot. */
+export function addFiberDPdF(m: TetModel, e: number, F: Float64Array, A: Float64Array): void {
+  const fb = m.fiber;
+  if (!fb) return;
+  const mi = fb.muscle[e];
+  if (mi >= 0) addSlotDPdF(fb, mi, [fb.dir[e * 3], fb.dir[e * 3 + 1], fb.dir[e * 3 + 2]], fb.w ? fb.w[e] : 1, F, A);
+  const m2 = fb.muscle2 ? fb.muscle2[e] : -1;
+  if (m2 >= 0) addSlotDPdF(fb, m2, [fb.dir2![e * 3], fb.dir2![e * 3 + 1], fb.dir2![e * 3 + 2]], fb.w2![e], F, A);
 }
 
 /** Total incremental potential. */

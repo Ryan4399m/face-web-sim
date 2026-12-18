@@ -24,7 +24,7 @@
 //      total displacement from rest (jaw carry + P), so a target the skin cannot
 //      reach (contact, tissue) does not run away.
 // The best iterate (lowest mean skin error) is kept. Simulator = the app's: full
-// head, rigid scalp, BodyParts3D skull/teeth, collisions on, every generic muscle,
+// head, rigid scalp, BodyParts3D skull, no teeth (TEETH=1: teeth 6 mm back), collisions on, every generic muscle,
 // default stiffness, h = 1/60 s, 6 iterations per frame.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { FaceSim, lerpPose, minJerk, NEUTRAL, type Pose } from '../src/sim/faceSim';
@@ -43,10 +43,12 @@ const only = process.env.ONLY;
 const obj = readFileSync(new URL('../public/data/canonical_face_model.obj', import.meta.url), 'utf8');
 const skull = decodeSkull(readFileSync(new URL('../public/anatomy/skull.bin', import.meta.url)));
 const mesh = { ...DEFAULT_FACE_OPTIONS, head: { ...DEFAULT_HEAD, scalp: 'rigid' as const }, skull };
-const sim = new FaceSim(obj, { h: 1 / 60, maxIters: 6, mesh, muscles: GENERIC_MUSCLES });
+const sim = new FaceSim(obj, { h: 1 / 60, maxIters: 6, mesh, muscles: GENERIC_MUSCLES, teethSetback: 0.006 });
+// the app's default since decision log 37: no teeth (from decision log 38 the fit uses it too)
+sim.setTeeth(process.env.TEETH === '1');
 const rest = sim.x.slice();
 const sideOf = (id: number) => Math.sign(rest[id * 3]) || 1; // same rule as the app (main.ts side())
-const UPPER = /corrugator|frontalis|oculi/;
+const UPPER = /corrugator|frontalis|oculi|procerus/;
 const lipIds = new Set(LIP_LANDMARKS);
 
 const tmp = new Float64Array(3);
