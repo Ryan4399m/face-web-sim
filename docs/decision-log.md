@@ -2540,7 +2540,7 @@ Removing the teeth more than halves the frame time (lip-lip contact alone costs 
 | zygomaticus minor | zygomatic bone behind the zygomaticomaxillary suture -> outer upper lip | correct | origin y 0.45 -> 0.6 | AU11 | 1.1 / 0.93 |
 | levator labii sup. | infraorbital margin above the foramen -> upper lip | origin 1 cm below the margin | origin (-2.95, 0.85) -> (-2.7, 1.25) | AU10 | 1.1 / 0.92 |
 | levator labii sup. alaeque nasi | frontal process of maxilla -> ala and upper lip | correct (one path past the alar groove; the alar slip is not separate) | none | AU9/10 | 1.3 / 0.95 |
-| levator anguli oris | canine fossa below the infraorbital foramen -> modiolus | origin too low (y -1.1); in the deep layer that is glued to bone, so it **did not move** the corner (0.1 mm) | origin (-2.3, -0.4); body in layer 1 (bone-tied only at its origin) | AU13 | 0.7 / 0.99 |
+| levator anguli oris | canine fossa below the infraorbital foramen -> modiolus | origin too low (y -1.1); in the deep layer that is glued to bone, so it **did not move** the corner (0.1 mm) | origin (-2.3, -0.4); layers 1-2 instead of the bone-tied layer 2 only | AU13 | 0.8 / 0.98 |
 | risorius | parotid/masseteric fascia (no bone) -> modiolus | correct | none | AU20 | 1.2 / 1.00 |
 | buccinator | alveolar processes at the molars + pterygomandibular raphe -> modiolus, deep | correct within the 12 mm tissue (the real one is deeper) | none | AU14 | 0.7 / 0.98 |
 | depressor anguli oris | oblique line of mandible -> modiolus, triangular | correct | none | AU15 | 1.2 / 0.98 |
@@ -2550,7 +2550,18 @@ Removing the teeth more than halves the frame time (lip-lip contact alone costs 
 
 **Tried and left out:** nasalis (transverse and alar) and depressor septi. The ala is about 1 cm across, one tet on this mesh. A transverse nasalis moved the ala 0.4 mm upward instead of toward the midline (cos 0.47), and the alar part moved it 0.07 mm the wrong way. **Not modelled:** the palpebral orbicularis oculi (the lids are holes), the auricular muscles, and the jaw muscles (the jaw is driven by angle).
 
-**Other checks.** All 104 tests pass. The pose tables and the ARKit webcam basis were refitted (numbers below). The X-ray before/after picture is /mnt/project-files/face-web-sim/screens/muscles-anatomy-audit.png.
+**Other effects** (same benches as section 38):
+
+| | section 38 (main) | now |
+|---|---|---|
+| muscle instances pulling the expected way | 27 of 31 | **31 of 31** |
+| ARKit shapes by muscles alone, mean relErr / cos | 0.819 / 0.576 | **0.803 / 0.598** |
+| pose tables (39 poses), mean / max skin error after fit | 1.27 / 3.71 mm | 1.27 / 3.75 mm |
+| ARKit webcam basis, mean / mean max error | 0.51 / 3.59 mm | 0.51 / 3.62 mm |
+| webcam-like stream ms/frame, p50 (3 interleaved runs) | 26.3 / 27.4 / 28.3 | 26.3 / 25.6 / 26.6 |
+
+- Speed trap found on the way: levator anguli oris in layer 1 only (first fix) made the webcam stream ~10 ms/frame slower (37-39 vs 26-28 ms) with identical iteration counts. The fitted poses with it caused more line-search work and contact (profile: more gradient, bending and contact evaluations per iteration). Layers 1-2 passes the action check and costs nothing.
+- All 104 tests pass (new: test/muscleActions.test.ts). X-ray before/after: /mnt/project-files/face-web-sim/screens/muscles-anatomy-audit.png. Raw: bench/results/muscle-actions-v1.json, -v2.json, muscle-realism-v2.json, muscle-targets-fit.md, arkit-muscle-basis.md.
 
 ## References
 
