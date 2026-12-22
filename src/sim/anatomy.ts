@@ -109,8 +109,8 @@ export const GENERIC_MUSCLES: MuscleDef[] = [
   { name: 'levator labii', side: 'pair', shape: { kind: 'path', pts: [[-2.7, 1.25], [-2.25, -1.1], [-1.6, -3.4]], width: [0.6, 0.45] }, sigma: SIGMA_MAX, layers: SUP, originBone: true },
   // frontal process of the maxilla beside the nose -> alar groove and upper lip
   { name: 'levator labii alaeque nasi', side: 'pair', shape: { kind: 'path', pts: [[-1.0, 2.4], [-1.4, 0.4], [-1.6, -1.4], [-1.25, -3.4]], width: [0.25, 0.35] }, sigma: SIGMA_MAX, layers: SUP, originBone: true },
-  // canine fossa below the infraorbital foramen -> modiolus; deep to levator labii / zygomaticus minor, but free of the bone below its origin
-  { name: 'levator anguli oris', side: 'pair', shape: { kind: 'path', pts: [[-2.3, -0.4], [-2.75, -2.5], [-3.05, -4.1]], width: [0.45, 0.35] }, sigma: SIGMA_MAX, layers: SUP, originBone: true },
+  // canine fossa below the infraorbital foramen -> modiolus; deep (layers 1-2), not only in the bone-tied deepest layer
+  { name: 'levator anguli oris', side: 'pair', shape: { kind: 'path', pts: [[-2.3, -0.4], [-2.75, -2.5], [-3.05, -4.1]], width: [0.45, 0.35] }, sigma: SIGMA_MAX, layers: [1, 2], originBone: true },
   // parotid / masseteric fascia (no bone) -> modiolus
   { name: 'risorius', side: 'pair', shape: { kind: 'path', pts: [[-6.0, -4.8], [-4.5, -4.55], MOD], width: [0.5, 0.3] }, sigma: SIGMA_MAX, layers: SUP },
   // alveolar processes opposite the molars + pterygomandibular raphe -> modiolus, deep
