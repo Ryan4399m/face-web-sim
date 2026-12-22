@@ -1,0 +1,462 @@
+{
+ "which": "v2",
+ "ok": 31,
+ "n": 35,
+ "rows": [
+  {
+   "muscle": "frontalis R",
+   "au": "AU1+2",
+   "node": 105,
+   "moveMm": [
+    0.57,
+    5.07,
+    0.63
+   ],
+   "frontalMm": 5.1,
+   "cos": 0.99,
+   "pass": true
+  },
+  {
+   "muscle": "frontalis L",
+   "au": "AU1+2",
+   "node": 334,
+   "moveMm": [
+    -0.54,
+    5.13,
+    0.64
+   ],
+   "frontalMm": 5.16,
+   "cos": 0.99,
+   "pass": true
+  },
+  {
+   "muscle": "corrugator R",
+   "au": "AU4",
+   "node": 107,
+   "moveMm": [
+    0.75,
+    -0.12,
+    0.41
+   ],
+   "frontalMm": 0.76,
+   "cos": 0.93,
+   "pass": true
+  },
+  {
+   "muscle": "corrugator L",
+   "au": "AU4",
+   "node": 336,
+   "moveMm": [
+    -0.31,
+    0,
+    0.38
+   ],
+   "frontalMm": 0.31,
+   "cos": 0.86,
+   "pass": true
+  },
+  {
+   "muscle": "procerus R",
+   "au": "AU4 (with corrugator)",
+   "node": 9,
+   "moveMm": [
+    -0.1,
+    -2.02,
+    -0.07
+   ],
+   "frontalMm": 2.02,
+   "cos": 1,
+   "pass": true
+  },
+  {
+   "muscle": "procerus L",
+   "au": "AU4 (with corrugator)",
+   "node": 9,
+   "moveMm": [
+    0.05,
+    -2.02,
+    -0.07
+   ],
+   "frontalMm": 2.02,
+   "cos": 1,
+   "pass": true
+  },
+  {
+   "muscle": "orbicularis oculi R",
+   "au": "AU6/AU7",
+   "node": 230,
+   "moveMm": [
+    1.8,
+    2.31,
+    0.93
+   ],
+   "frontalMm": 2.93,
+   "cos": 0.98,
+   "pass": true
+  },
+  {
+   "muscle": "orbicularis oculi L",
+   "au": "AU6/AU7",
+   "node": 450,
+   "moveMm": [
+    -1.8,
+    2.31,
+    0.93
+   ],
+   "frontalMm": 2.93,
+   "cos": 0.98,
+   "pass": true
+  },
+  {
+   "muscle": "orbicularis oris",
+   "au": "AU18/AU22-24",
+   "node": 61,
+   "moveMm": [
+    6.27,
+    -0.11,
+    2.86
+   ],
+   "frontalMm": 6.27,
+   "cos": 1,
+   "pass": true
+  },
+  {
+   "muscle": "zygomaticus major R",
+   "au": "AU12",
+   "node": 61,
+   "moveMm": [
+    -1.04,
+    0.97,
+    -0.63
+   ],
+   "frontalMm": 1.43,
+   "cos": 0.99,
+   "pass": true
+  },
+  {
+   "muscle": "zygomaticus major L",
+   "au": "AU12",
+   "node": 291,
+   "moveMm": [
+    1.12,
+    1.06,
+    -0.69
+   ],
+   "frontalMm": 1.54,
+   "cos": 0.99,
+   "pass": true
+  },
+  {
+   "muscle": "zygomaticus minor R",
+   "au": "AU11",
+   "node": 40,
+   "moveMm": [
+    -0.72,
+    0.76,
+    -0.19
+   ],
+   "frontalMm": 1.05,
+   "cos": 0.93,
+   "pass": true
+  },
+  {
+   "muscle": "zygomaticus minor L",
+   "au": "AU11",
+   "node": 270,
+   "moveMm": [
+    0.72,
+    0.75,
+    -0.11
+   ],
+   "frontalMm": 1.04,
+   "cos": 0.93,
+   "pass": true
+  },
+  {
+   "muscle": "levator labii R",
+   "au": "AU10",
+   "node": 39,
+   "moveMm": [
+    -0.41,
+    0.95,
+    -0.01
+   ],
+   "frontalMm": 1.03,
+   "cos": 0.92,
+   "pass": true
+  },
+  {
+   "muscle": "levator labii L",
+   "au": "AU10",
+   "node": 269,
+   "moveMm": [
+    0.4,
+    0.95,
+    -0.01
+   ],
+   "frontalMm": 1.03,
+   "cos": 0.92,
+   "pass": true
+  },
+  {
+   "muscle": "levator labii alaeque nasi R",
+   "au": "AU9/AU10",
+   "node": 39,
+   "moveMm": [
+    -0.31,
+    1,
+    -0.03
+   ],
+   "frontalMm": 1.05,
+   "cos": 0.95,
+   "pass": true
+  },
+  {
+   "muscle": "levator labii alaeque nasi L",
+   "au": "AU9/AU10",
+   "node": 269,
+   "moveMm": [
+    0.28,
+    1.01,
+    -0.02
+   ],
+   "frontalMm": 1.05,
+   "cos": 0.96,
+   "pass": true
+  },
+  {
+   "muscle": "levator anguli oris R",
+   "au": "AU13",
+   "node": 61,
+   "moveMm": [
+    0.11,
+    0.71,
+    0.13
+   ],
+   "frontalMm": 0.72,
+   "cos": 0.99,
+   "pass": true
+  },
+  {
+   "muscle": "levator anguli oris L",
+   "au": "AU13",
+   "node": 291,
+   "moveMm": [
+    -0.12,
+    0.76,
+    0.14
+   ],
+   "frontalMm": 0.77,
+   "cos": 0.99,
+   "pass": true
+  },
+  {
+   "muscle": "risorius R",
+   "au": "AU20",
+   "node": 61,
+   "moveMm": [
+    -1.24,
+    0.08,
+    -1.17
+   ],
+   "frontalMm": 1.24,
+   "cos": 1,
+   "pass": true
+  },
+  {
+   "muscle": "risorius L",
+   "au": "AU20",
+   "node": 291,
+   "moveMm": [
+    1.32,
+    0.06,
+    -1.24
+   ],
+   "frontalMm": 1.32,
+   "cos": 1,
+   "pass": true
+  },
+  {
+   "muscle": "buccinator R",
+   "au": "AU14",
+   "node": 61,
+   "moveMm": [
+    -0.69,
+    -0.15,
+    0.04
+   ],
+   "frontalMm": 0.71,
+   "cos": 0.98,
+   "pass": true
+  },
+  {
+   "muscle": "buccinator L",
+   "au": "AU14",
+   "node": 291,
+   "moveMm": [
+    0.82,
+    -0.16,
+    -0.05
+   ],
+   "frontalMm": 0.84,
+   "cos": 0.98,
+   "pass": true
+  },
+  {
+   "muscle": "depressor anguli oris R",
+   "au": "AU15",
+   "node": 61,
+   "moveMm": [
+    -0.6,
+    -1.07,
+    -0.66
+   ],
+   "frontalMm": 1.22,
+   "cos": 0.98,
+   "pass": true
+  },
+  {
+   "muscle": "depressor anguli oris L",
+   "au": "AU15",
+   "node": 291,
+   "moveMm": [
+    0.62,
+    -1.11,
+    -0.69
+   ],
+   "frontalMm": 1.27,
+   "cos": 0.98,
+   "pass": true
+  },
+  {
+   "muscle": "depressor labii inf. R",
+   "au": "AU16",
+   "node": 181,
+   "moveMm": [
+    -1.01,
+    -1.49,
+    -0.57
+   ],
+   "frontalMm": 1.8,
+   "cos": 0.92,
+   "pass": true
+  },
+  {
+   "muscle": "depressor labii inf. L",
+   "au": "AU16",
+   "node": 405,
+   "moveMm": [
+    1.08,
+    -1.59,
+    -0.62
+   ],
+   "frontalMm": 1.92,
+   "cos": 0.92,
+   "pass": true
+  },
+  {
+   "muscle": "mentalis R",
+   "au": "AU17",
+   "node": 200,
+   "moveMm": [
+    0.53,
+    3.07,
+    -0.79
+   ],
+   "frontalMm": 3.11,
+   "cos": 0.99,
+   "pass": true
+  },
+  {
+   "muscle": "mentalis L",
+   "au": "AU17",
+   "node": 200,
+   "moveMm": [
+    -0.65,
+    3.03,
+    -0.79
+   ],
+   "frontalMm": 3.1,
+   "cos": 0.98,
+   "pass": true
+  },
+  {
+   "muscle": "platysma R",
+   "au": "AU20 (with risorius)",
+   "node": 61,
+   "moveMm": [
+    -0.56,
+    -0.71,
+    -0.55
+   ],
+   "frontalMm": 0.9,
+   "cos": 0.98,
+   "pass": true
+  },
+  {
+   "muscle": "platysma L",
+   "au": "AU20 (with risorius)",
+   "node": 291,
+   "moveMm": [
+    0.59,
+    -0.74,
+    -0.57
+   ],
+   "frontalMm": 0.95,
+   "cos": 0.98,
+   "pass": true
+  },
+  {
+   "muscle": "nasalis (transverse) R",
+   "au": "AU38/39",
+   "node": 129,
+   "moveMm": [
+    0.09,
+    0.41,
+    0.26
+   ],
+   "frontalMm": 0.42,
+   "cos": 0.47,
+   "pass": false
+  },
+  {
+   "muscle": "nasalis (transverse) L",
+   "au": "AU38/39",
+   "node": 358,
+   "moveMm": [
+    -0.09,
+    0.43,
+    0.27
+   ],
+   "frontalMm": 0.44,
+   "cos": 0.48,
+   "pass": false
+  },
+  {
+   "muscle": "nasalis (alar) R",
+   "au": "AU38",
+   "node": 64,
+   "moveMm": [
+    -0.05,
+    0.05,
+    0.21
+   ],
+   "frontalMm": 0.07,
+   "cos": -0.67,
+   "pass": false
+  },
+  {
+   "muscle": "nasalis (alar) L",
+   "au": "AU38",
+   "node": 294,
+   "moveMm": [
+    0.05,
+    0.04,
+    0.21
+   ],
+   "frontalMm": 0.06,
+   "cos": -0.59,
+   "pass": false
+  }
+ ]
+}
