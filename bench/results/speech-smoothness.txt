@@ -1,0 +1,47 @@
+jaw target, worst over frog, health, have a vote, papa, the cat sat
+  stop at each (before)                    180 deg/s  4430 deg/s^2  missed: consonants 0.00, vowels 0.00 deg  overshoot 0.00 deg
+  flow, 0 ms                               144 deg/s  4559 deg/s^2  missed: consonants 0.00, vowels 0.00 deg  overshoot 0.00 deg
+  flow, 15 ms                              136 deg/s  3738 deg/s^2  missed: consonants 0.00, vowels 0.45 deg  overshoot 0.02 deg
+  flow, 25 ms                              121 deg/s  3164 deg/s^2  missed: consonants 0.00, vowels 1.12 deg  overshoot 0.04 deg
+  flow, 35 ms                              103 deg/s  2590 deg/s^2  missed: consonants 0.00, vowels 1.97 deg  overshoot 0.07 deg
+  flow, 50 ms                              83 deg/s  2032 deg/s^2  missed: consonants 0.03, vowels 3.57 deg  overshoot 0.08 deg
+  flow, 25 ms, all sounds may undershoot   121 deg/s  3164 deg/s^2  missed: consonants 0.94, vowels 1.12 deg  overshoot 0.00 deg
+
+frog (simulated face)
+  stop at each (before)                    F 2.0deg/6.2mm  R 8.0deg/20.8mm  AA 12.0deg/28.4mm  K 3.0deg/10.4mm  | peak lip speed 283 mm/s, 27.8 ms/frame
+  flow, 25 ms                              F 2.0deg/3.6mm  R 8.0deg/20.1mm  AA 11.5deg/27.4mm  K 3.0deg/10.2mm  | peak lip speed 267 mm/s, 29.5 ms/frame
+  flow, 25 ms, all sounds may undershoot   F 2.3deg/4.6mm  R 7.8deg/19.9mm  AA 11.5deg/27.3mm  K 3.3deg/10.6mm  | peak lip speed 238 mm/s, 32.8 ms/frame
+
+papa (simulated face)
+  stop at each (before)                    M 0.0deg/0.4mm  A 12.0deg/28.5mm  M 0.0deg/-0.9mm  A 12.0deg/28.8mm  | peak lip speed 632 mm/s, 31.5 ms/frame
+  flow, 25 ms                              M 0.6deg/0.4mm  A 10.9deg/25.6mm  M 1.1deg/0.5mm  A 11.3deg/26.3mm  | peak lip speed 388 mm/s, 28.6 ms/frame
+  flow, 25 ms, all sounds may undershoot   M 0.6deg/0.4mm  A 10.9deg/25.6mm  M 1.1deg/0.5mm  A 11.3deg/26.3mm  | peak lip speed 388 mm/s, 26.4 ms/frame
+
+health (simulated face)
+  stop at each (before)                    E 6.0deg/17.5mm  L 6.0deg/17.5mm  TH 5.0deg/15.3mm  | peak lip speed 398 mm/s, 26.9 ms/frame
+  flow, 25 ms                              E 5.9deg/17.2mm  L 6.0deg/17.5mm  TH 5.0deg/15.0mm  | peak lip speed 342 mm/s, 28.8 ms/frame
+  flow, 25 ms, all sounds may undershoot   E 5.9deg/17.3mm  L 5.9deg/17.4mm  TH 4.9deg/14.6mm  | peak lip speed 343 mm/s, 28.3 ms/frame
+
+have a vote (simulated face)
+  stop at each (before)                    A 12.0deg/28.5mm  F 2.0deg/7.2mm  A 12.0deg/28.1mm  F 2.0deg/7.2mm  O 3.0deg/8.8mm  T 3.0deg/10.6mm  | peak lip speed 399 mm/s, 27.7 ms/frame
+  flow, 25 ms                              A 11.2deg/26.3mm  F 2.0deg/7.1mm  A 11.0deg/26.3mm  F 2.0deg/7.3mm  O 2.9deg/8.9mm  T 3.0deg/10.7mm  | peak lip speed 329 mm/s, 32.1 ms/frame
+  flow, 25 ms, all sounds may undershoot   A 11.2deg/26.5mm  F 2.9deg/9.1mm  A 11.1deg/26.4mm  F 2.5deg/8.4mm  O 3.0deg/8.9mm  T 2.9deg/10.3mm  | peak lip speed 322 mm/s, 32.3 ms/frame
+
+the cat sat (simulated face)
+  stop at each (before)                    TH 5.0deg/15.3mm  E 6.0deg/17.5mm  K 3.0deg/10.3mm  A 12.0deg/28.6mm  T 4.0deg/12.4mm  S 2.0deg/7.2mm  A 12.0deg/28.2mm  T 4.0deg/12.4mm  | peak lip speed 366 mm/s, 26.4 ms/frame
+  flow, 25 ms                              TH 5.0deg/15.8mm  E 5.8deg/17.1mm  K 3.0deg/10.6mm  A 11.2deg/27.1mm  T 4.0deg/11.5mm  S 2.0deg/7.2mm  A 11.2deg/26.8mm  T 4.0deg/12.2mm  | peak lip speed 283 mm/s, 26.9 ms/frame
+  flow, 25 ms, all sounds may undershoot   TH 4.9deg/15.1mm  E 5.8deg/17.1mm  K 3.6deg/11.8mm  A 11.3deg/27.0mm  T 4.3deg/12.0mm  S 2.6deg/8.4mm  A 11.2deg/26.9mm  T 4.2deg/12.5mm  | peak lip speed 310 mm/s, 26.7 ms/frame
+
+map (simulated face)
+  stop at each (before)                    M 0.0deg/0.4mm  A 12.0deg/28.5mm  M 0.0deg/-0.9mm  | peak lip speed 632 mm/s, 24.4 ms/frame
+  flow, 25 ms                              M 0.6deg/0.4mm  A 10.9deg/25.6mm  M 0.6deg/-0.9mm  | peak lip speed 388 mm/s, 26.6 ms/frame
+  flow, 25 ms, all sounds may undershoot   M 0.6deg/0.4mm  A 10.9deg/25.6mm  M 0.6deg/-0.9mm  | peak lip speed 388 mm/s, 27.9 ms/frame
+
+jaw target, worst over frog
+  stop at each (before)                    135 deg/s  4270 deg/s^2  missed: consonants 0.00, vowels 0.00 deg  overshoot 0.00 deg
+  flow, 0 ms                               102 deg/s  2940 deg/s^2  missed: consonants 0.00, vowels 0.00 deg  overshoot 0.00 deg
+  flow, 15 ms                              98 deg/s  2028 deg/s^2  missed: consonants 0.00, vowels 0.19 deg  overshoot 0.00 deg
+  flow, 25 ms                              92 deg/s  1724 deg/s^2  missed: consonants 0.00, vowels 0.50 deg  overshoot 0.00 deg
+  flow, 35 ms                              83 deg/s  1453 deg/s^2  missed: consonants 0.00, vowels 0.90 deg  overshoot 0.00 deg
+  flow, 50 ms                              74 deg/s  1207 deg/s^2  missed: consonants 0.03, vowels 1.59 deg  overshoot 0.00 deg
+  flow, 25 ms, all sounds may undershoot   88 deg/s  1663 deg/s^2  missed: consonants 0.32, vowels 0.49 deg  overshoot 0.00 deg

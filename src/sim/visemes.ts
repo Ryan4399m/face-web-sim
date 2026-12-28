@@ -54,7 +54,7 @@ export const DEFAULT_VISEMES: Viseme[] = [
   { name: 'SH', jaw: 3, spread: -3, protrude: 4, close: 1, tuck: 0, kind: 'c' }, // also CH, J
   { name: 'R', jaw: 4, spread: -3, protrude: 2, close: 0, tuck: 0, kind: 'c' },
   { name: 'W', jaw: 0, spread: -8, protrude: 6, close: 5, tuck: 0, kind: 'c' }, // Dec 9: nearly closed (john)
-  { name: 'K', jaw: 6, spread: 1, protrude: 0, close: 0, tuck: 0, kind: 'c' }, // also G, NG
+  { name: 'K', jaw: 3, spread: 1, protrude: 0, close: 1, tuck: 0, kind: 'c' }, // also G, NG; Dec 28: closes more (john, decision log 41)
   { name: 'Y', jaw: 3, spread: 4, protrude: 0, close: 0, tuck: 0, kind: 'c' },
   // The lab's phoneme poses (ARPAbet names, lab paper Table 1); start as copies of
   // the matching rows above so they can be tuned separately.
@@ -147,9 +147,9 @@ export function visemePose(v: Viseme, sideOf: (id: number) => number, jaw = v.ja
 }
 
 /** Consonants made with the tongue while the jaw is free: it stays part-way toward the neighbouring vowels. */
-const JAW_FOLLOWERS = new Set(['L', 'R', 'K', 'N', 'TH']);
-/** The other tabled consonants need their own nearly closed jaw or lips (S, SH, T, F/V, M/B/P, W, Y). */
-const JAW_CLOSERS = new Set(['S', 'SH', 'T', 'F', 'V', 'M', 'W', 'Y']);
+const JAW_FOLLOWERS = new Set(['L', 'R', 'N', 'TH']);
+/** The other tabled consonants need their own nearly closed jaw or lips (S, SH, T, K/G, F/V, M/B/P, W, Y). */
+const JAW_CLOSERS = new Set(['S', 'SH', 'T', 'K', 'F', 'V', 'M', 'W', 'Y']);
 /** Close vowels glide into a following vowel as a new syllable ("piano", "dual"), so they do not bound it. */
 const CLOSE_VOWELS = new Set(['I', 'IY', 'U', 'UW']);
 /** How far a follower's jaw moves from its own opening toward the vowels' (ASSUMPTION: 0 = none, 1 = all the way). */
@@ -160,7 +160,7 @@ export const JAW_FOLLOW = 0.5;
  * 1. A vowel directly after another vowel opens no further than it (E A = one held opening), unless the
  *    first is a close vowel. After a consonant a vowel always takes its own opening ("frog": R -> O opens).
  * 2. A consonant opens no further than the vowels around it (mean of the nearest vowel on each side).
- * 3. L, R, K, N and TH also stay part-way open next to a more open vowel.
+ * 3. L, R, N and TH also stay part-way open next to a more open vowel.
  * Rest and phonemes added by the user keep their own value as consonants.
  */
 export function syllableJaw(names: string[], table: Viseme[]): number[] {
@@ -228,6 +228,8 @@ export interface TimelineKey {
   /** time (s) at which the pose is reached */
   t: number;
   pose: Pose;
+  /** consonants except M/B/P: the smoothed motion still reaches this pose (the closure is what makes the sound visible) */
+  reach?: boolean;
 }
 
 export const VOWEL_S = 0.16;
@@ -247,6 +249,9 @@ export function makeTimeline(names: string[], table: Viseme[], rate = 1, even = 
   return [{ name: 'rest', duration: 0.2 }, ...items, { name: 'rest', duration: 0.3 }];
 }
 
+/** M/B/P press the lips together with margin: smoothed they still meet, forced they would be pushed through each other. */
+const UNFORCED = new Set(['M', 'rest']);
+
 /** Each item's pose is reached at the middle of its slot; neighbours blend with minimum jerk (coarticulation). jawRule: jaw opening from syllableJaw, else straight from the table. */
 export function timelineKeys(items: TimelineItem[], table: Viseme[], sideOf: (id: number) => number, jawRule = true): TimelineKey[] {
   const byName = new Map(table.map((v) => [v.name, v]));
@@ -254,7 +259,7 @@ export function timelineKeys(items: TimelineItem[], table: Viseme[], sideOf: (id
   let t = 0;
   return items.map((it, i) => {
     const v = byName.get(it.name) ?? byName.get('rest') ?? DEFAULT_VISEMES[0];
-    const key = { t: t + it.duration / 2, pose: visemePose(v, sideOf, byName.has(it.name) ? jaw?.[i] : undefined) };
+    const key = { t: t + it.duration / 2, pose: visemePose(v, sideOf, byName.has(it.name) ? jaw?.[i] : undefined), reach: v.kind === 'c' && !UNFORCED.has(v.name) };
     t += it.duration;
     return key;
   });
@@ -264,7 +269,58 @@ export function timelineLength(items: TimelineItem[]): number {
   return items.reduce((a, b) => a + b.duration, 0);
 }
 
-/** Pose at time t: hold before the first key and after the last, min-jerk between keys. */
+/** Default smoothing of the motion between phonemes: standard deviation (s) of the Gaussian (section 41). */
+export const SPEECH_SMOOTH_S = 0.025;
+
+/**
+ * Pose over time through the keys without stopping at each one (section 41). Every channel (jaw, landmark axes,
+ * activations) is a monotone cubic through its key values (Fritsch & Carlson 1980: it only turns where the keys
+ * turn, no overshoot), smoothed with a Gaussian. Smoothing cuts the peaks a little: vowels are left so (undershoot
+ * in running speech), keys marked `reach` are moved outward until the smoothed curve passes through them.
+ */
+export function smoothTimeline(keys: TimelineKey[], sigma = SPEECH_SMOOTH_S): (t: number) => Pose {
+  const T = keys.map((k) => k.t), n = T.length;
+  const ids = [...new Set(keys.flatMap((k) => Object.keys(k.pose.landmarks).map(Number)))];
+  const mus = [...new Set(keys.flatMap((k) => Object.keys(k.pose.muscles ?? {})))];
+  const values = keys.map(({ pose: p }) => [p.jaw, ...ids.flatMap((id) => p.landmarks[id] ?? [0, 0, 0]), ...mus.map((m) => p.muscles?.[m] ?? 0)]);
+  const channels = values[0].map((_, c) => values.map((v) => v[c]));
+  const slopes = (y: number[]) => y.map((_, i) => {
+    if (i === 0 || i === n - 1) return 0;
+    const h0 = T[i] - T[i - 1], h1 = T[i + 1] - T[i], d0 = (y[i] - y[i - 1]) / h0, d1 = (y[i + 1] - y[i]) / h1;
+    return d0 * d1 > 0 ? (3 * (h0 + h1)) / ((2 * h1 + h0) / d0 + (h1 + 2 * h0) / d1) : 0;
+  });
+  const cubic = (y: number[], m: number[], t: number) => {
+    if (t <= T[0]) return y[0];
+    if (t >= T[n - 1]) return y[n - 1];
+    let i = 1;
+    while (t > T[i]) i++;
+    const h = T[i] - T[i - 1], u = (t - T[i - 1]) / h, w = 1 - u;
+    return w * w * (y[i - 1] * (1 + 2 * u) + h * m[i - 1] * u) + u * u * (y[i] * (3 - 2 * u) - h * m[i] * w);
+  };
+  // Gaussian, sampled every sigma / 2 out to 3 sigma
+  const taps = sigma > 0 ? Array.from({ length: 13 }, (_, k) => (k - 6) / 2) : [0];
+  const weights = taps.map((z) => Math.exp(-0.5 * z * z)), total = weights.reduce((a, b) => a + b, 0);
+  const smooth = (y: number[], m: number[], t: number) => taps.reduce((a, z, k) => a + weights[k] * cubic(y, m, t + z * sigma), 0) / total;
+  const curves = channels.map((y) => {
+    const q = [...y];
+    for (let it = 0; it < 6; it++) {
+      const m = slopes(q), miss = keys.map((k, i) => (k.reach ? y[i] - smooth(q, m, T[i]) : 0));
+      miss.forEach((d, i) => (q[i] += d));
+    }
+    const m = slopes(q);
+    return (t: number) => smooth(q, m, t);
+  });
+  return (t) => {
+    const v = curves.map((f) => f(t));
+    return {
+      jaw: v[0],
+      landmarks: Object.fromEntries(ids.map((id, i) => [id, [v[1 + 3 * i], v[2 + 3 * i], v[3 + 3 * i]] as [number, number, number]])),
+      muscles: Object.fromEntries(mus.map((m, i) => [m, Math.min(1, Math.max(0, v[1 + 3 * ids.length + i]))])),
+    };
+  };
+}
+
+/** Pose at time t with a stop at every key (min-jerk between keys): the motion before section 41, kept for comparison. */
 export function poseAt(keys: TimelineKey[], t: number, lerp: (a: Pose, b: Pose, s: number) => Pose): Pose {
   if (t <= keys[0].t) return keys[0].pose;
   for (let i = 1; i < keys.length; i++)
