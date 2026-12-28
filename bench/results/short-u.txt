@@ -1,0 +1,22 @@
+
+jump
+  table SH 3.0deg/10.4mm  AH 9.0deg/23.0mm  M 0.0deg/-0.3mm
+  rule  SH 3.0deg/10.4mm  AH 9.0deg/23.0mm  M 0.0deg/-0.3mm
+
+but
+  table M 0.0deg/0.4mm  AH 9.0deg/23.0mm  T 4.0deg/12.4mm
+  rule  M 0.0deg/0.4mm  AH 9.0deg/23.0mm  T 4.0deg/12.4mm
+
+put
+  table M 0.0deg/0.4mm  U 2.0deg/5.1mm  T 4.0deg/12.4mm
+  rule  M 0.0deg/0.4mm  U 2.0deg/5.1mm  T 2.0deg/8.8mm
+
+blue
+  table M 0.0deg/0.4mm  L 6.0deg/17.5mm  U 2.0deg/8.1mm
+  rule  M 0.0deg/0.4mm  L 2.0deg/7.3mm  U 2.0deg/8.1mm
+
+phonemes SH U M
+  table SH 3.0deg/10.4mm  U 2.0deg/8.1mm  M 0.0deg/0.5mm
+  rule  SH 2.0deg/7.7mm  U 2.0deg/8.1mm  M 0.0deg/0.5mm
+
+ms/frame: table 25.0, rule 24.5
