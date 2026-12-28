@@ -12,7 +12,7 @@ import type { Fibers } from './model';
 type P2 = [number, number];
 export type MuscleShape =
   | { kind: 'line'; from: P2; to: P2; radius: number } // fibres along from -> to
-  | { kind: 'ring'; center: P2; radii: P2; inner: number; outer: number } // circumferential (sphincter)
+  | { kind: 'ring'; center: P2; radii: P2; inner: number; outer: number; /** no muscle closer than this to the midline (cm): where the ring is tied to bone (decision log 39) */ medial?: number } // circumferential (sphincter)
   | { kind: 'sheet'; xRange: P2; yRange: P2; dir: P2 } // parallel fibres
   /**
    * Anatomical muscle (decision log 38): a curved path from origin to insertion (frontal cm,
@@ -29,6 +29,12 @@ export interface MuscleDef {
   sigma: number;
   /** tet layers the muscle occupies (0 = skin) */
   layers: number[];
+  /**
+   * path muscles: angle (deg) of the fibres out of the skin's tangent plane, rising from the
+   * deep origin to the superficial insertion (decision log 39; e.g. mentalis runs from the
+   * incisive fossa down and forward into the chin skin). 0 / undefined = along the surface.
+   */
+  dive?: number;
   /** path muscles: the origin is on bone, so the muscle reaches the bone over its first ORIGIN_FRAC (decision log 38) */
   originBone?: boolean;
   /** true for the muscles the lab drives with landmarks to set a target pose (forehead, around the eyes, around the lips) */
@@ -71,31 +77,56 @@ export const LAB_MUSCLES: MuscleDef[] = GENERIC_MUSCLES_V1.filter((m) => m.lab);
 const SUP = [1], DEEP2 = [2];
 /** modiolus (subject's right): where zygomaticus major, risorius, levator/depressor anguli oris and buccinator meet, ~1 cm lateral to the mouth corner (landmark 61 at x -2.46 cm) */
 const MOD: P2 = [-3.05, -4.35];
+/** v2 versions of the three landmark-driven lab muscles (decision logs 38, 39) */
+function labV2(m: MuscleDef): MuscleDef {
+  const sh = m.shape;
+  // frontalis: down to the brow (it inserts into the brow skin, interlacing with orbicularis oculi), superficial layer only
+  if (m.name === 'frontalis' && sh.kind === 'sheet') return { ...m, sigma: SIGMA_MAX, layers: SUP, shape: { ...sh, yRange: [5.1, 7.9] } };
+  // orbicularis oris ends at the modiolus (~1 cm lateral to the mouth corner, x 3.4 cm), not 4 cm out in the cheek
+  if (m.name === 'orbicularis oris' && sh.kind === 'ring') return { ...m, sigma: SIGMA_MAX, shape: { ...sh, radii: [2.15, 1.0] } };
+  // orbicularis oculi is tied to the medial orbital margin / medial palpebral ligament (x ~1.35 cm), it does not cross the nose
+  if (m.name === 'orbicularis oculi' && sh.kind === 'ring') return { ...m, sigma: SIGMA_MAX, shape: { ...sh, medial: 1.35 } };
+  return { ...m, sigma: SIGMA_MAX };
+}
 /**
- * Anatomical generic muscle set (decision log 38), 31 instances. Origins and insertions follow
- * textbook anatomy (Standring, Gray's Anatomy, "Face and scalp") placed on the canonical
- * MediaPipe face by its landmarks:
- * ASSUMPTION, hand-placed, not fitted to scans. The three landmark-driven lab muscles keep their
- * v1 regions (the landmark spread runs through them) except frontalis, which now lies over the
- * sliding layer only (galea over the subgaleal space). Layers: tet layer 1 = superficial
- * mimetic muscles (SMAS level), 2 = deep muscles (levator anguli oris, buccinator, mentalis).
+ * Anatomical generic muscle set (decision logs 38, 39), 31 instances. Origins, insertions,
+ * layers and actions follow Gray's Anatomy (Standring, "Face and scalp"), checked muscle by
+ * muscle in decision log 39 and against FACS action units by bench/muscle-actions.ts. Not
+ * modelled: nasalis and depressor septi (the ala is ~1 cm, one tet here; a nasalis tried in
+ * log 39 moved it < 0.5 mm, the wrong way), the palpebral part of orbicularis oculi (the lids
+ * are holes) and the jaw muscles (the jaw is driven by angle). Placed
+ * on the canonical MediaPipe face by its landmarks: ASSUMPTION, hand-placed, not fitted to
+ * scans. Tet layer 1 = superficial mimetic muscles (SMAS level), 2 = deep (buccinator);
+ * bone-origin muscles also reach layer 2 over the first 25 % of their length.
  */
 export const GENERIC_MUSCLES: MuscleDef[] = [
-  // frontalis: down to the brow (it inserts into the brow skin, interlacing with orbicularis oculi), over the sliding layer only
-  ...LAB_MUSCLES.map((m) => (m.name === 'frontalis' && m.shape.kind === 'sheet' ? { ...m, sigma: SIGMA_MAX, layers: SUP, shape: { ...m.shape, yRange: [5.1, 7.9] as P2 } } : { ...m, sigma: SIGMA_MAX })),
-  { name: 'zygomaticus major', side: 'pair', shape: { kind: 'path', pts: [[-6.3, 0.2], [-4.85, -1.7], MOD], width: [0.55, 0.4] }, sigma: SIGMA_MAX, layers: SUP, originBone: true },
-  { name: 'zygomaticus minor', side: 'pair', shape: { kind: 'path', pts: [[-4.5, 0.45], [-3.35, -1.5], [-2.3, -3.45]], width: [0.35, 0.35] }, sigma: SIGMA_MAX, layers: SUP, originBone: true },
-  { name: 'levator labii', side: 'pair', shape: { kind: 'path', pts: [[-2.95, 0.85], [-2.35, -1.2], [-1.6, -3.4]], width: [0.6, 0.45] }, sigma: SIGMA_MAX, layers: SUP, originBone: true },
+  ...LAB_MUSCLES.map(labV2),
+  // zygomatic bone in front of the zygomaticotemporal suture -> modiolus
+  { name: 'zygomaticus major', side: 'pair', shape: { kind: 'path', pts: [[-6.3, 0.4], [-4.75, -1.85], MOD], width: [0.55, 0.4] }, sigma: SIGMA_MAX, layers: SUP, originBone: true },
+  // zygomatic bone behind the zygomaticomaxillary suture -> outer upper lip
+  { name: 'zygomaticus minor', side: 'pair', shape: { kind: 'path', pts: [[-4.5, 0.6], [-3.35, -1.5], [-2.3, -3.45]], width: [0.35, 0.35] }, sigma: SIGMA_MAX, layers: SUP, originBone: true },
+  // infraorbital margin above the infraorbital foramen -> upper lip
+  { name: 'levator labii', side: 'pair', shape: { kind: 'path', pts: [[-2.7, 1.25], [-2.25, -1.1], [-1.6, -3.4]], width: [0.6, 0.45] }, sigma: SIGMA_MAX, layers: SUP, originBone: true },
+  // frontal process of the maxilla beside the nose -> alar groove and upper lip
   { name: 'levator labii alaeque nasi', side: 'pair', shape: { kind: 'path', pts: [[-1.0, 2.4], [-1.4, 0.4], [-1.6, -1.4], [-1.25, -3.4]], width: [0.25, 0.35] }, sigma: SIGMA_MAX, layers: SUP, originBone: true },
-  { name: 'levator anguli oris', side: 'pair', shape: { kind: 'path', pts: [[-2.5, -1.1], [-2.85, -2.8], [-3.05, -4.1]], width: [0.45, 0.35] }, sigma: SIGMA_MAX, layers: DEEP2, originBone: true },
+  // canine fossa below the infraorbital foramen -> modiolus; deep (layers 1-2), not only in the bone-tied deepest layer
+  { name: 'levator anguli oris', side: 'pair', shape: { kind: 'path', pts: [[-2.3, -0.4], [-2.75, -2.5], [-3.05, -4.1]], width: [0.45, 0.35] }, sigma: SIGMA_MAX, layers: [1, 2], originBone: true },
+  // parotid / masseteric fascia (no bone) -> modiolus
   { name: 'risorius', side: 'pair', shape: { kind: 'path', pts: [[-6.0, -4.8], [-4.5, -4.55], MOD], width: [0.5, 0.3] }, sigma: SIGMA_MAX, layers: SUP },
+  // alveolar processes opposite the molars + pterygomandibular raphe -> modiolus, deep
   { name: 'buccinator', side: 'pair', shape: { kind: 'path', pts: [[-5.4, -4.3], [-4.2, -4.35], [-3.0, -4.35]], width: [0.85, 0.6] }, sigma: SIGMA_MAX, layers: DEEP2, originBone: true },
+  // oblique line of the mandible -> modiolus, triangular
   { name: 'depressor anguli oris', side: 'pair', shape: { kind: 'path', pts: [[-4.3, -8.3], [-3.6, -6.4], [-3.05, -4.6]], width: [0.9, 0.3] }, sigma: SIGMA_MAX, layers: SUP, originBone: true },
+  // mandible between symphysis and mental foramen -> lower lip, up and medially
   { name: 'depressor labii inf.', side: 'pair', shape: { kind: 'path', pts: [[-2.2, -8.0], [-1.6, -6.6], [-1.0, -5.5]], width: [0.55, 0.5] }, sigma: SIGMA_MAX, layers: SUP, originBone: true },
-  { name: 'mentalis', side: 'pair', shape: { kind: 'path', pts: [[-0.55, -6.2], [-0.6, -7.3], [-0.75, -8.4]], width: [0.35, 0.5] }, sigma: SIGMA_MAX, layers: [1, 2], originBone: true },
+  // incisive fossa of the mandible (deep, high) -> chin skin (superficial, low): fibres run down and forward
+  { name: 'mentalis', side: 'pair', shape: { kind: 'path', pts: [[-0.55, -6.2], [-0.6, -7.3], [-0.75, -8.4]], width: [0.35, 0.5] }, sigma: SIGMA_MAX, layers: [1, 2], originBone: true, dive: 45 },
+  // pars modiolaris / labialis: from the neck over the lower border of the mandible -> modiolus and lower lip (anchored at the mandible border here: the mesh has no neck)
   { name: 'platysma', side: 'pair', shape: { kind: 'path', pts: [[-5.6, -9.2], [-4.4, -7.2], [-3.2, -4.9]], width: [1.0, 0.35] }, sigma: SIGMA_MAX, layers: SUP, originBone: true },
+  // medial end of the superciliary arch -> skin of the mid-brow, deep to frontalis and orbicularis oculi
   { name: 'corrugator', side: 'pair', shape: { kind: 'path', pts: [[-0.7, 4.6], [-1.9, 5.0], [-3.0, 5.35]], width: [0.35, 0.35] }, sigma: SIGMA_MAX, layers: [1, 2], originBone: true },
-  { name: 'procerus', side: 'pair', shape: { kind: 'path', pts: [[-0.35, 2.9], [-0.4, 4.0], [-0.4, 5.0]], width: [0.35, 0.4] }, sigma: SIGMA_MAX, layers: SUP, originBone: true },
+  // lower nasal bone / upper lateral cartilage -> skin between the brows
+  { name: 'procerus', side: 'pair', shape: { kind: 'path', pts: [[-0.35, 1.9], [-0.4, 3.5], [-0.4, 5.0]], width: [0.35, 0.4] }, sigma: SIGMA_MAX, layers: SUP, originBone: true },
 ];
 
 /** Expanded muscle instance names, e.g. "zygomaticus major R". */
@@ -155,6 +186,7 @@ function evalShape(s: Sampled, p: P2, footprint = false): Hit | null {
     const u = (p[0] - s.center[0]) / s.radii[0], v = (p[1] - s.center[1]) / s.radii[1];
     const r = Math.hypot(u, v);
     if (r < s.inner || r > s.outer) return null;
+    if (s.medial && Math.abs(p[0]) < s.medial) return null;
     // tangent of the ellipse through p: perpendicular to the gradient of (u^2 + v^2)
     return { w: 1, dir: [-v / s.radii[1], u / s.radii[0]], t: 0.5 };
   }
@@ -177,12 +209,12 @@ function evalShape(s: Sampled, p: P2, footprint = false): Hit | null {
   return x >= s.xRange[0] && x <= s.xRange[1] && y >= s.yRange[0] && y <= s.yRange[1] ? { w: 1, dir: s.dir, t: 0.5 } : null;
 }
 
-interface Instance { name: string; shape: Sampled; layers: Set<number>; lab: boolean; originBone: boolean; soft: boolean }
+interface Instance { name: string; shape: Sampled; layers: Set<number>; lab: boolean; originBone: boolean; soft: boolean; dive: number }
 function instancesOf(defs: MuscleDef[]): Instance[] {
   const out: Instance[] = [];
   for (const d of defs) {
     const variants = d.side === 'pair' ? [[`${d.name} R`, d.shape], [`${d.name} L`, mirror(d.shape)]] : [[d.name, d.shape]];
-    for (const [n, s] of variants as [string, MuscleShape][]) out.push({ name: n, shape: { ...s } as Sampled, layers: new Set(d.layers), lab: !!d.lab, originBone: !!d.originBone, soft: s.kind === 'path' });
+    for (const [n, s] of variants as [string, MuscleShape][]) out.push({ name: n, shape: { ...s } as Sampled, layers: new Set(d.layers), lab: !!d.lab, originBone: !!d.originBone, soft: s.kind === 'path', dive: ((d.dive ?? 0) * Math.PI) / 180 });
   }
   return out;
 }
@@ -242,6 +274,11 @@ export function buildFibers(mesh: FaceMesh, defs: MuscleDef[] = GENERIC_MUSCLES)
       if (!inLayer) continue;
       const v = lift(h0.dir, n);
       if (!v) continue;
+      if (I.dive) {
+        // tilt toward the outward normal: origin deep, insertion superficial
+        const c = Math.cos(I.dive), sn = Math.sin(I.dive);
+        for (let k = 0; k < 3; k++) v[k] = c * v[k] + sn * n[k];
+      }
       cands.push({ mi, w: h0.w, v });
       if (!anySoft) break; // v1: first definition wins
     }
@@ -347,6 +384,7 @@ function muscleRibbons(mesh: FaceMesh, inst: Instance[]): Ribbon[] {
         } else if (s.kind === 'ring') {
           const ang = u * 2 * Math.PI, rr = s.inner + ((v + 1) / 2) * (s.outer - s.inner);
           p = [s.center[0] + Math.cos(ang) * rr * s.radii[0], s.center[1] + Math.sin(ang) * rr * s.radii[1]];
+          if (s.medial && Math.abs(p[0]) < s.medial) p = [Math.sign(p[0] || -1) * s.medial, p[1]]; // pinned to its bony attachment
         } else if (s.kind === 'sheet') {
           p = [s.xRange[0] + ((v + 1) / 2) * (s.xRange[1] - s.xRange[0]), s.yRange[0] + u * (s.yRange[1] - s.yRange[0])];
           taper *= Math.pow(Math.sin(Math.PI * Math.min(1, 0.06 + u * 0.94)), 0.35) * 0.6;

@@ -55,13 +55,13 @@ if (part === 'all' || part === 'speed') {
   const streams: Record<string, [Pose, Pose]> = { webcam: [fill(a), fill(b)], muscles: [smile, frown] };
   for (const [name, [A, B]] of Object.entries(streams)) {
     sim.reset(); sim.setPose(NEUTRAL); sim.step();
-    const ms: number[] = [];
+    const ms: number[] = []; let its = 0, inner = 0;
     for (let f = 0; f < 240; f++) {
       const s = 0.5 - 0.5 * Math.cos((f / 60) * 2 * Math.PI) + 0.02 * Math.sin(f * 1.7);
-      const t = performance.now(); sim.setPose(lerpPose(A, B, s)); sim.step(); ms.push(performance.now() - t);
+      const t = performance.now(); sim.setPose(lerpPose(A, B, s)); const res = sim.step(); ms.push(performance.now() - t); its += res.iters; inner += res.innerIters ?? 0;
     }
     ms.sort((p, q) => p - q);
-    const r = { stream: name, meanMs: +(ms.reduce((p, q) => p + q, 0) / ms.length).toFixed(1), p50: +ms[120].toFixed(1), p95: +ms[228].toFixed(1) };
+    const r = { stream: name, meanMs: +(ms.reduce((p, q) => p + q, 0) / ms.length).toFixed(1), p50: +ms[120].toFixed(1), p95: +ms[228].toFixed(1), iters: +(its / 240).toFixed(2), inner: +(inner / 240).toFixed(2) };
     out[`speed_${name}`] = r;
     console.log(JSON.stringify(r));
   }

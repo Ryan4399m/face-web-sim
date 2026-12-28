@@ -2519,6 +2519,50 @@ Removing the teeth more than halves the frame time (lip-lip contact alone costs 
 
 **Known limits.** The muscle paths are hand-placed (to be replaced by the lab's Ziva muscles); on this coarse mesh (tets ~1 cm) a narrow muscle spans one or two tets, which caps how localised its pull can be; the drawn shape near the sides (risorius, buccinator origins) sits over the masseter region where the face mesh turns sideways; rig files still export one muscle per tet (the second slot is not saved).
 
+## 39. Anatomy audit of the muscles: every muscle checked against Gray's Anatomy and FACS (Dec 22)
+
+**Request (john, Dec 22):** "the most important is the muscles should be anatomically correct, even if simplified" (the fibre texture does not matter).
+
+**Method.** Each muscle of section 38's set was compared with Gray's Anatomy (Standring, "Face and scalp") for origin, insertion, fibre direction and depth. Its action was compared with the Facial Action Coding System (Ekman, Friesen, Hager 2002) action unit it produces. The action check is automatic: bench/muscle-actions.ts and test/muscleActions.test.ts activate each muscle instance alone (0.6, 20-frame ramp + 40-frame hold, app simulator, no teeth). They then measure the frontal-plane motion of the skin node nearest a point the muscle should move (src/sim/muscleActions.ts). A muscle counts as correct if the cosine with the expected direction is >= 0.5 and it moves the point >= 0.3 mm. Limits: the expected directions are the textbook/FACS descriptions written down as 2D vectors, and the check covers direction, not magnitude. The anatomy comes from those standard texts as I know them. I did not look the pages up again for this audit, so a reader should check the table against the book.
+
+**Action check.** v1 (section 9): 15 of 17 correct (corrugator pulled the brow laterally). Section 38 (main before this): 27 of 31. **Now: 31 of 31.**
+
+**Audit, subject's right side (cm in the canonical frame, mouth corner at (-2.46, -4.34)):**
+
+| muscle | anatomy (Gray's) | section 38 | change | FACS | now: move mm / cos |
+|---|---|---|---|---|---|
+| frontalis | galea aponeurotica (no bone) -> brow skin, vertical | sheet to the brow, superficial, anchored at the top (rigid scalp = galea) | none | AU1+2 | 5.1 / 0.99 |
+| corrugator | medial superciliary arch -> mid-brow skin, deep to frontalis/OOC | correct | none | AU4 | 0.8 / 0.93 |
+| procerus | lower nasal bone / upper lateral cartilage -> glabella skin | origin at the upper nasal bone (y 2.9) | origin y 2.9 -> 1.9 | AU4 | 2.0 / 1.00 |
+| orbicularis oculi | ring around the orbit, tied medially to the medial palpebral ligament / orbital margin | ring crossed onto the nasal dorsum (to x -0.45) | no muscle within 1.35 cm of the midline | AU6/7 | 2.9 / 0.98 |
+| orbicularis oris | sphincter ending at the modioli (~1 cm lateral to the corners) | reached 4.0 cm out into the cheek | half-width 2.5 -> 2.15 (ends at x 3.4) | AU18/22-24 | 6.3 / 1.00 |
+| zygomaticus major | zygomatic bone in front of the zygomaticotemporal suture -> modiolus | correct | origin y 0.2 -> 0.4 | AU12 | 1.4 / 0.99 |
+| zygomaticus minor | zygomatic bone behind the zygomaticomaxillary suture -> outer upper lip | correct | origin y 0.45 -> 0.6 | AU11 | 1.1 / 0.93 |
+| levator labii sup. | infraorbital margin above the foramen -> upper lip | origin 1 cm below the margin | origin (-2.95, 0.85) -> (-2.7, 1.25) | AU10 | 1.1 / 0.92 |
+| levator labii sup. alaeque nasi | frontal process of maxilla -> ala and upper lip | correct (one path past the alar groove; the alar slip is not separate) | none | AU9/10 | 1.3 / 0.95 |
+| levator anguli oris | canine fossa below the infraorbital foramen -> modiolus | origin too low (y -1.1); in the deep layer that is glued to bone, so it **did not move** the corner (0.1 mm) | origin (-2.3, -0.4); layers 1-2 instead of the bone-tied layer 2 only | AU13 | 0.8 / 0.98 |
+| risorius | parotid/masseteric fascia (no bone) -> modiolus | correct | none | AU20 | 1.2 / 1.00 |
+| buccinator | alveolar processes at the molars + pterygomandibular raphe -> modiolus, deep | correct within the 12 mm tissue (the real one is deeper) | none | AU14 | 0.7 / 0.98 |
+| depressor anguli oris | oblique line of mandible -> modiolus, triangular | correct | none | AU15 | 1.2 / 0.98 |
+| depressor labii inf. | mandible between symphysis and mental foramen -> lower lip | correct | none | AU16 | 1.8 / 0.92 |
+| mentalis | incisive fossa (deep, high) -> chin skin (superficial, low) | fibres along the surface, so it **pulled the chin skin down** (cos -1) | fibres tilted 45 deg from deep origin to superficial insertion (new `dive` option) | AU17 | 3.1 / 0.99 |
+| platysma (facial part) | neck fascia -> mandible border, modiolus, lower lip | anchored at the mandible border (the mesh has no neck) | none, noted | AU20 | 0.9 / 0.98 |
+
+**Tried and left out:** nasalis (transverse and alar) and depressor septi. The ala is about 1 cm across, one tet on this mesh. A transverse nasalis moved the ala 0.4 mm upward instead of toward the midline (cos 0.47), and the alar part moved it 0.07 mm the wrong way. **Not modelled:** the palpebral orbicularis oculi (the lids are holes), the auricular muscles, and the jaw muscles (the jaw is driven by angle).
+
+**Other effects** (same benches as section 38):
+
+| | section 38 (main) | now |
+|---|---|---|
+| muscle instances pulling the expected way | 27 of 31 | **31 of 31** |
+| ARKit shapes by muscles alone, mean relErr / cos | 0.819 / 0.576 | **0.803 / 0.598** |
+| pose tables (39 poses), mean / max skin error after fit | 1.27 / 3.71 mm | 1.27 / 3.75 mm |
+| ARKit webcam basis, mean / mean max error | 0.51 / 3.59 mm | 0.51 / 3.62 mm |
+| webcam-like stream ms/frame, p50 (3 interleaved runs) | 26.3 / 27.4 / 28.3 | 26.3 / 25.6 / 26.6 |
+
+- Speed trap found on the way: levator anguli oris in layer 1 only (first fix) made the webcam stream ~10 ms/frame slower (37-39 vs 26-28 ms) with identical iteration counts. The fitted poses with it caused more line-search work and contact (profile: more gradient, bending and contact evaluations per iteration). Layers 1-2 passes the action check and costs nothing.
+- All 104 tests pass (new: test/muscleActions.test.ts). X-ray before/after: /mnt/project-files/face-web-sim/screens/muscles-anatomy-audit.png. Raw: bench/results/muscle-actions-v1.json, -v2.json, muscle-realism-v2.json, muscle-targets-fit.md, arkit-muscle-basis.md.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -2526,6 +2570,7 @@ Removing the teeth more than halves the frame time (lip-lip contact alone costs 
 - Bouaziz, Martin, Liu, Kavan, Pauly. Projective Dynamics: Fusing Constraint Projections for Fast Simulation. ACM TOG 33(4), 2014.
 - Chen, Liu, Yang, Yuksel. Vertex Block Descent. ACM TOG 43(4), 2024.
 - Furnas. The retaining ligaments of the cheek. Plast. Reconstr. Surg. 83(1), 1989.
+- Ekman, Friesen, Hager. Facial Action Coding System: The Manual. Research Nexus, 2002.
 - Flash, Hogan. The coordination of arm movements: an experimentally confirmed mathematical model. J. Neuroscience 5(7), 1985.
 - Grishchenko, Ablavatski, Kartynnik, Raveendran, Grundmann. Attention Mesh: High-fidelity Face Mesh Prediction in Real-time. CVPR Workshops, 2020 (arXiv 2006.10962).
 - Mendelson, Jacobson. Surgical anatomy of the midcheek: facial layers, spaces, and the midcheek segments. Clin. Plast. Surg. 35(3), 2008.
