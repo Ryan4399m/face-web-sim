@@ -24,6 +24,8 @@ export interface Viseme {
   protrude: number;
   close: number;
   tuck: number;
+  /** upper lip raised (mm), as in SH and S; absent = 0 (decision log 43) */
+  lift?: number;
   /** 'v' vowel (longer), 'c' consonant */
   kind: 'v' | 'c';
 }
@@ -123,7 +125,7 @@ export function visemeSkinPose(v: Viseme, sideOf: (id: number) => number): Pose 
   // corner narrowing beyond what the pucker gives, and lip closing / tucking: geometric
   const narrow = Math.max(0, -v.spread - (w.mouthPucker ?? 0) * k.narrow);
   for (const id of LIP_CORNERS) lm[id][0] -= sideOf(id) * narrow * mm;
-  for (const id of LIP_UPPER) lm[id][1] -= 0.5 * v.close * mm;
+  for (const id of LIP_UPPER) lm[id][1] += ((v.lift ?? 0) - 0.5 * v.close) * mm;
   for (const id of LIP_LOWER) { lm[id][1] += (0.5 * v.close + 0.5 * v.tuck) * mm; lm[id][2] -= v.tuck * mm; }
   return { jaw: (v.jaw * Math.PI) / 180, landmarks: lm, muscles: {} };
 }

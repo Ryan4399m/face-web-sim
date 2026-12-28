@@ -17,6 +17,7 @@ import { initPhotoPanel } from './photoPanel';
 import { fitShapeWarp, landmarkNeighbours, mirrorMap, shapeOffsets, warpSkull, type ShapeWarp } from '../sim/headShape';
 import { canalPoint, earMesh, placeEar } from '../sim/ear';
 import { applyGains } from '../sim/muscleTargets';
+import { MEASURED_VISEMES, parseDictionary, speechSegments, speechTimeline, textToSounds, type Dictionary } from '../sim/speech';
 import { crownsOnly, tongueMesh, tongueShape, type TriMesh } from '../sim/teeth';
 import { buildFacecap, hideMouthBag, loadFacecap, weldedNormals, type FacecapScene } from './facecap';
 import { innerLip, mouthBag, nearLipLine } from '../sim/facecapFit';
@@ -968,7 +969,26 @@ function applyVisibility() {
 
 // ---------------------------------------------------------------- phonemes, words and timeline
 const VKEY = 'face-web-sim.visemes.v3'; // v2: O, W, U more closed; lab phoneme rows. v3: rest closed
-let visemes: Viseme[] = loadVisemes();
+let visemes: Viseme[] = loadVisemes(); // hand-set table: lab poses, the rest pose, and speech when "measured" is off
+// Mouth shapes fitted to recorded speakers (decision log 43); rows the user added to the hand-set table come along
+const MKEY = 'face-web-sim.speech.v1';
+let spoken: Viseme[] = loadSpoken();
+const measured = () => $<HTMLInputElement>('measuredSpeech').checked;
+const phonemes = () => (measured() ? spoken : visemes);
+function loadSpoken(): Viseme[] {
+  let v: Viseme[] | undefined;
+  try {
+    const j = JSON.parse(localStorage.getItem(MKEY) ?? 'null');
+    if (Array.isArray(j) && j.every((r) => typeof r.name === 'string')) v = j;
+  } catch { /* fall through */ }
+  const own = visemes.filter((r) => !DEFAULT_VISEMES.some((d) => d.name === r.name));
+  v ??= structuredClone(MEASURED_VISEMES);
+  for (const d of [...MEASURED_VISEMES, ...own]) if (!v.some((r) => r.name === d.name)) v.push(structuredClone(d));
+  return v;
+}
+let dictionary: Promise<Dictionary> | undefined;
+/** pronunciations, loaded the first time a word is spoken; empty (spelling rules only) if the file cannot be read */
+const loadDictionary = () => (dictionary ??= fetch('data/cmudict.txt').then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.text(); }).then(parseDictionary).catch(() => { dictionary = undefined; return new Map<string, string>(); }));
 let tl: TimelineItem[] = [];
 let tlTotal = 0;
 let tlRate = 1; // speaking rate the timeline was made with
@@ -988,16 +1008,16 @@ function loadVisemes(): Viseme[] {
   } catch { /* fall through */ }
   return structuredClone(DEFAULT_VISEMES);
 }
-const saveVisemes = () => localStorage.setItem(VKEY, JSON.stringify(visemes));
+const saveVisemes = () => { localStorage.setItem(VKEY, JSON.stringify(visemes)); localStorage.setItem(MKEY, JSON.stringify(spoken)); };
 const sideOf = (id: number) => (rest ? side(id) : id === 61 ? -1 : 1);
 
 function buildVisemeTable() {
   const t = $<HTMLTableElement>('visemeTable');
-  t.innerHTML = '<tr><th></th><th>jaw°</th><th>spread</th><th>fwd</th><th>close</th><th>tuck</th><th></th></tr>';
-  visemes.forEach((v, i) => {
+  t.innerHTML = '<tr><th></th><th>jaw°</th><th>spread</th><th>fwd</th><th>close</th><th>tuck</th><th>lift</th><th></th></tr>';
+  phonemes().forEach((v, i) => {
     const tr = document.createElement('tr');
     tr.innerHTML = `<td class="name" title="${v.kind === 'v' ? 'vowel' : 'consonant'}">${v.name}</td>` +
-      VISEME_PARAMS.map((p) => `<td><input type="number" step="0.5" data-p="${p}" value="${v[p]}" /></td>`).join('') +
+      [...VISEME_PARAMS, 'lift' as const].map((p) => `<td><input type="number" step="0.1" data-p="${p}" value="${v[p] ?? 0}" /></td>`).join('') +
       '<td><button data-a="preview" title="preview">▶</button><button data-a="add" title="add to timeline">+</button></td>';
     tr.querySelectorAll<HTMLInputElement>('input').forEach((inp) => {
       inp.onchange = () => {
@@ -1010,7 +1030,7 @@ function buildVisemeTable() {
     tr.querySelector<HTMLButtonElement>('[data-a=add]')!.onclick = () => {
       if (!tl.length) tl = [{ name: 'rest', duration: 0.2 }];
       else if (tl[tl.length - 1].name === 'rest' && tl.length > 1) tl.pop();
-      tl.push({ name: v.name, duration: v.kind === 'v' ? 0.16 : 0.09 }, { name: 'rest', duration: 0.3 });
+      tl.push({ name: v.name, duration: measured() ? 0.1 : v.kind === 'v' ? 0.16 : 0.09 }, { name: 'rest', duration: 0.3 });
       renderTimeline();
     };
     t.appendChild(tr);
@@ -1030,7 +1050,7 @@ function previewViseme(v: Viseme) {
   refreshMarkers();
   send({ type: 'goto', pose: structuredClone(p), duration: 0.25 });
   lastSent = structuredClone(p);
-  labGroup = LAB_POSES.find((l) => l.phoneme === v.name)?.group;
+  labGroup = measured() ? undefined : LAB_POSES.find((l) => l.phoneme === v.name)?.group;
   showLab();
 }
 
@@ -1038,8 +1058,8 @@ function renderTimeline() {
   const track = $('tlTrack');
   for (const el of [...track.querySelectorAll('.tlblock')]) el.remove();
   tlTotal = timelineLength(tl);
-  const kind = new Map(visemes.map((v) => [v.name, v.kind]));
-  const jaws = $<HTMLInputElement>('jawRule').checked ? syllableJaw(tl.map((it) => it.name), visemes) : tl.map((it) => visemes.find((v) => v.name === it.name)?.jaw ?? 0);
+  const kind = new Map(phonemes().map((v) => [v.name, v.kind]));
+  const jaws = !measured() && $<HTMLInputElement>('jawRule').checked ? syllableJaw(tl.map((it) => it.name), visemes) : tl.map((it) => phonemes().find((v) => v.name === it.name)?.jaw ?? 0);
   tl.forEach((it, i) => {
     const b = document.createElement('div');
     b.className = 'tlblock ' + (it.name === 'rest' ? 'rest' : kind.get(it.name) === 'v' ? 'v' : '');
@@ -1078,6 +1098,14 @@ function updatePlayhead(t: number) {
 
 $('tlPlay').onclick = () => {
   if (!tl.length || !rest) return;
+  if (measured()) {
+    const segments = speechSegments(tl, spoken, sideOf, +$<HTMLInputElement>('speechSize').value);
+    send({ type: 'speak', segments, stretch: 1 / tlRate });
+    lastSent = structuredClone(segments[segments.length - 1].pose);
+    labGroup = undefined;
+    showLab();
+    return;
+  }
   const keys = timelineKeys(tl, visemes, sideOf, $<HTMLInputElement>('jawRule').checked);
   send({ type: 'play', keys, smooth: +speechSmooth.value / 1e3 / tlRate }); // faster speech, shorter smoothing
   lastSent = structuredClone(keys[keys.length - 1].pose);
@@ -1091,8 +1119,28 @@ const speechSmooth = $<HTMLInputElement>('speechSmooth');
 speechSmooth.oninput = () => ($('speechSmoothVal').textContent = `${speechSmooth.value} ms`);
 const rate = $<HTMLInputElement>('rate');
 rate.oninput = () => ($('rateVal').textContent = `${(+rate.value).toFixed(2)}×`);
-$('makeTimeline').onclick = () => {
+const speechSize = $<HTMLInputElement>('speechSize');
+speechSize.oninput = () => ($('speechSizeVal').textContent = `${(+speechSize.value).toFixed(2)}×`);
+/** the two speech modes have different phoneme names, so the timeline starts over */
+$('measuredSpeech').onchange = () => {
+  $('measuredOnly').hidden = !measured();
+  $('handSetOnly').hidden = measured();
+  tl = [];
+  buildVisemeTable();
+  renderTimeline();
+};
+$('makeTimeline').onclick = async () => {
   try {
+    if (measured()) {
+      const phonemeMode = $<HTMLInputElement>('phonemeMode').checked;
+      const dict = phonemeMode ? new Map<string, string>() : await loadDictionary();
+      const { sounds, guessed } = textToSounds($<HTMLInputElement>('wordText').value, spoken, phonemeMode, dict);
+      tlRate = +rate.value;
+      tl = sounds.length ? speechTimeline(sounds, spoken, tlRate, $<HTMLInputElement>('evenSpacing').checked) : [];
+      $('wordInfo').textContent = !sounds.length ? 'No phonemes found.' : `Phonemes: ${sounds.map((s) => s.name).join(' ')}.` + (guessed.length ? ` ${dict.size ? 'Not in the dictionary' : 'The dictionary could not be loaded'}, guessed from the spelling: ${guessed.join(', ')}. Tick "Text is phoneme names" to spell exactly.` : '');
+      renderTimeline();
+      return;
+    }
     const names = textToVisemes($<HTMLInputElement>('wordText').value, visemes, $<HTMLInputElement>('phonemeMode').checked);
     tlRate = +rate.value;
     tl = makeTimeline(names, visemes, tlRate, $<HTMLInputElement>('evenSpacing').checked);
@@ -1104,16 +1152,16 @@ $('makeTimeline').onclick = () => {
 };
 $('addViseme').onclick = () => {
   const name = $<HTMLInputElement>('newViseme').value.trim();
-  if (!name || visemes.some((v) => v.name.toLowerCase() === name.toLowerCase())) return;
-  visemes.push({ name, jaw: 0, spread: 0, protrude: 0, close: 0, tuck: 0, kind: 'c' });
+  if (!name || phonemes().some((v) => v.name.toLowerCase() === name.toLowerCase())) return;
+  phonemes().push({ name, jaw: 0, spread: 0, protrude: 0, close: 0, tuck: 0, kind: 'c' });
   $<HTMLInputElement>('newViseme').value = '';
   saveVisemes();
   buildVisemeTable();
 };
-$('resetVisemes').onclick = () => { visemes = structuredClone(DEFAULT_VISEMES); saveVisemes(); buildVisemeTable(); };
+$('resetVisemes').onclick = () => { if (measured()) spoken = structuredClone(MEASURED_VISEMES); else visemes = structuredClone(DEFAULT_VISEMES); saveVisemes(); buildVisemeTable(); };
 $('downloadVisemes').onclick = () => {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify({ format: 'face-web-sim visemes', version: 1, units: 'jaw degrees; others mm', visemes }, null, 1)], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ format: 'face-web-sim visemes', version: 1, units: 'jaw degrees; others mm', visemes: phonemes() }, null, 1)], { type: 'application/json' }));
   a.download = 'phoneme-table.json';
   a.click();
   URL.revokeObjectURL(a.href);
@@ -1125,7 +1173,8 @@ $<HTMLInputElement>('loadVisemes').onchange = async (e) => {
     const j = JSON.parse(await f.text());
     const v = Array.isArray(j) ? j : j.visemes;
     if (!Array.isArray(v) || !v.every((r: Viseme) => typeof r.name === 'string' && VISEME_PARAMS.every((p) => typeof r[p] === 'number'))) throw new Error('expected a list of phonemes with jaw, spread, protrude, close, tuck');
-    visemes = v.map((r: Viseme) => ({ ...r, kind: r.kind === 'v' ? 'v' : 'c' }));
+    const rows = v.map((r: Viseme) => ({ ...r, kind: r.kind === 'v' ? 'v' : 'c' }) as Viseme);
+    if (measured()) spoken = rows; else visemes = rows;
     saveVisemes();
     buildVisemeTable();
   } catch (err) {

@@ -1,0 +1,169 @@
+// Speech from real speakers (decision log 43).
+//
+// Mouth shapes, how strongly each sound holds its shape against its neighbours, how far ahead a
+// sound is prepared and how long sounds last were all fitted to 612 recorded sentences of 13 people
+// (Multiface, 3-D tracked faces with audio), instead of being set by eye. The motion is the
+// coproduction model of Cohen & Massaro (1993): every sound pulls on the lips and jaw all the time,
+// most strongly during its own slot, and the pose is the weighted mean of all pulls. Upper lip,
+// lower lip, mouth width, the two protrusions and the jaw each have their own weights, so in "papa" the lips
+// close while the jaw stays part-way open. The blended pose then goes to the FEM solver as before.
+
+import type { Pose } from './faceSim';
+import { GAINS } from './muscleTargets.data';
+import { DEFAULT_VISEMES, LIP_CORNERS, LIP_LANDMARKS, LIP_LOWER, LIP_UPPER, textToVisemes, visemePose, type TimelineItem, type Viseme } from './visemes';
+import { SOUNDS, SOUND_MS, FINAL_LENGTHENING, REACH } from './speechSounds.data';
+
+/** Order of the weights: upper lip height, lower lip height, mouth width, upper lip forward, lower lip forward, jaw. */
+export const SPEECH_CHANNELS = ['upper', 'lower', 'width', 'upperForward', 'lowerForward', 'jaw'] as const;
+
+/** Measured phoneme table (ARPAbet names). Diphthongs have a start and an end shape (AYa, AYb). 'rest' is the app's closed neutral. */
+export const MEASURED_VISEMES: Viseme[] = [DEFAULT_VISEMES[0], ...SOUNDS.map(({ strength: _s, ...v }) => v)];
+const STRENGTH = new Map(SOUNDS.map((s) => [s.name, s.strength]));
+/** how strongly a pause holds the closed rest pose (fitted: weakly, so the mouth opens early and closes late around speech) */
+const REST_STRENGTH = REACH.restStrength;
+
+const DIPHTHONGS = new Set(SOUNDS.filter((s) => s.name.endsWith('a')).map((s) => s.name.slice(0, -1)));
+/** Lip sounds whose closure must not be scaled by the articulation size. */
+const CLOSURES = new Set(['P', 'B', 'M', 'F', 'V', 'rest']);
+/** Names of the older hand-set table -> ARPAbet, for phoneme mode and for words spelled by rule. */
+const ALIAS: Record<string, string> = { A: 'AE', E: 'EH', I: 'IH', O: 'OW', U: 'UW' };
+
+export interface Sound { name: string; stress: boolean }
+
+/** word -> ARPAbet with stress digits, from the packed dictionary (tools/pack-cmudict.mjs) */
+export type Dictionary = Map<string, string>;
+export function parseDictionary(text: string): Dictionary {
+  const [head, ...lines] = text.split('\n');
+  const symbols = head.split(' ');
+  const dict: Dictionary = new Map();
+  for (const l of lines) {
+    const i = l.indexOf(' ');
+    if (i > 0) dict.set(l.slice(0, i), [...l.slice(i + 1)].map((c) => symbols[c.charCodeAt(0) - 35]).join(' '));
+  }
+  return dict;
+}
+
+/** Function words are spoken without stress in running speech (same list as the fit). */
+const UNSTRESSED = new Set("a an the to of and or in on at it is was be been you your he she they we i me my his her their them us our that this for from with as are would could should have has had do does did can will if when than then em i'd it's i'm by".split(' '));
+
+/** Pronunciation of one word, or undefined when the dictionary has neither it nor its stem. */
+export function pronounce(word: string, dict: Dictionary): Sound[] | undefined {
+  let p = dict.get(word);
+  if (!p && /'s$/.test(word)) { const stem = dict.get(word.slice(0, -2)); if (stem) p = `${stem} ${/(S|Z|SH|ZH|CH|JH)$/.test(stem) ? 'IH0 Z' : /[PTKF]$|TH$/.test(stem) ? 'S' : 'Z'}`; }
+  if (!p) return undefined;
+  return p.split(' ').map((s) => ({ name: s.replace(/\d/, ''), stress: s.endsWith('1') && !UNSTRESSED.has(word) }));
+}
+
+/** Text -> sounds. Phoneme mode takes names (ARPAbet, the older table's names, or rows added by the user). Words missing from the dictionary fall back to the spelling rules and are listed in `guessed`. */
+export function textToSounds(text: string, table: Viseme[], phonemeMode: boolean, dict: Dictionary): { sounds: Sound[]; guessed: string[] } {
+  const names = new Map(table.map((v) => [v.name.toLowerCase(), v.name]));
+  for (const d of DIPHTHONGS) if (names.has(`${d}a`.toLowerCase())) names.set(d.toLowerCase(), d);
+  const resolve = (t: string) => names.get(t.toLowerCase()) ?? names.get(ALIAS[t.toUpperCase()]?.toLowerCase());
+  if (phonemeMode) {
+    const sounds = text.split(/[\s,;-]+/).filter(Boolean).map((t) => {
+      const name = resolve(t.replace(/\d$/, ''));
+      if (!name) throw new Error(`unknown phoneme "${t}" (not in the table)`);
+      return { name, stress: !t.endsWith('0') };
+    });
+    return { sounds, guessed: [] };
+  }
+  const guessed: string[] = [];
+  const sounds = text.toLowerCase().replace(/[‘’]/g, "'").split(/[^a-z']+/).map((w) => w.replace(/^'+(?!em$)|'+$/g, '')).filter(Boolean).flatMap((w) => {
+    const p = pronounce(w, dict);
+    if (p) return p;
+    guessed.push(w);
+    return textToVisemes(w, DEFAULT_VISEMES, false).map((n) => ({ name: resolve(n) ?? 'AH', stress: true }));
+  });
+  return { sounds, guessed };
+}
+
+/** Durations measured on the same recordings: per sound and stress, the last two sounds of the phrase longer. even = every sound the mean length. */
+export function speechTimeline(sounds: Sound[], table: Viseme[], rate = 1, even = false): TimelineItem[] {
+  const kind = new Map(table.map((v) => [v.name, v.kind]));
+  const vowel = (n: string) => DIPHTHONGS.has(n) || kind.get(n) === 'v';
+  const items = sounds.flatMap(({ name, stress }, i) => {
+    const ms = SOUND_MS[name] ?? (vowel(name) ? [70, 100] : [80]);
+    let d = (even ? 85 : (stress ? ms[1] : undefined) ?? ms[0]) / 1e3 / rate;
+    if (!even && i >= sounds.length - 2) d *= FINAL_LENGTHENING[vowel(name) ? 1 : 0];
+    return DIPHTHONGS.has(name) ? [{ name: `${name}a`, duration: d / 2 }, { name: `${name}b`, duration: d / 2 }] : [{ name, duration: d }];
+  });
+  return [{ name: 'rest', duration: 0.3 }, ...items, { name: 'rest', duration: 0.35 }];
+}
+
+/** One sound of a phrase as the worker needs it: muscle-space pose, time slot and weights. */
+export interface SpeechSegment { start: number; end: number; pose: Pose; strength: number[] }
+
+/**
+ * Default articulation size. The simulated tissue follows its targets a little short, so at 1 the mouth opens
+ * 0.82 times as far as the recorded speakers' (31 sentences, decision log 43).
+ */
+export const SPEECH_SIZE = 1.1;
+
+/** size scales every pose's distance from rest, except where the lips must meet. */
+export function speechSegments(items: TimelineItem[], table: Viseme[], sideOf: (id: number) => number, size = SPEECH_SIZE): SpeechSegment[] {
+  const byName = new Map(table.map((v) => [v.name, v]));
+  const restPose = visemePose(byName.get('rest') ?? DEFAULT_VISEMES[0], sideOf);
+  const cache = new Map<string, Pose>();
+  let t = 0;
+  return items.map((it) => {
+    const v = byName.get(it.name);
+    if (!cache.has(it.name)) {
+      const p = v && v.name !== 'rest' ? visemePose(v, sideOf) : restPose;
+      cache.set(it.name, size === 1 || CLOSURES.has(it.name) ? p : scaleFrom(restPose, p, size));
+    }
+    const seg = { start: t, end: t + it.duration, pose: cache.get(it.name)!, strength: it.name === 'rest' ? REST_STRENGTH : STRENGTH.get(it.name) ?? [0, 0, 0, 0, 0, 0] };
+    t += it.duration;
+    return seg;
+  });
+}
+
+function scaleFrom(a: Pose, b: Pose, k: number): Pose {
+  const muscles: Record<string, number> = {};
+  for (const m of new Set([...Object.keys(a.muscles ?? {}), ...Object.keys(b.muscles ?? {})])) muscles[m] = Math.min(1, Math.max(0, (a.muscles?.[m] ?? 0) + k * ((b.muscles?.[m] ?? 0) - (a.muscles?.[m] ?? 0))));
+  const landmarks = Object.fromEntries(LIP_LANDMARKS.map((id) => [id, [0, 1, 2].map((c) => a.landmarks[id][c] + k * (b.landmarks[id][c] - a.landmarks[id][c])) as [number, number, number]]));
+  return { jaw: a.jaw + k * (b.jaw - a.jaw), landmarks, muscles };
+}
+
+/**
+ * How the lower-lip landmarks ride on the jaw (m per rad, y and z): the hinge carries them, and
+ * their pose offsets are relative to that. Used when lips and jaw are blended with different
+ * weights, so the lip still arrives where its own blend wants it. Checked against FaceSim.carrier in test/speech.test.ts.
+ */
+export const JAW_CARRY: Record<number, [number, number]> = {
+  14: [-0.0923, -0.0498], 17: [-0.0932, -0.0581], 91: [-0.0863, -0.0524], 321: [-0.0863, -0.0524], 178: [-0.0895, -0.0489], 402: [-0.0895, -0.0489],
+};
+
+/** Pose over time: weighted mean of all sounds, per channel. Weight = exp(strength - (time outside the slot's core / reach)^1.5). stretch scales the reach with the speaking rate. */
+export function coarticulate(segs: SpeechSegment[], stretch = 1): (t: number) => Pose {
+  const n = segs.length, names = [...new Set(segs.flatMap((s) => Object.keys(s.pose.muscles ?? {})))];
+  const w = SPEECH_CHANNELS.map(() => new Float64Array(n));
+  return (t) => {
+    for (let c = 0; c < 6; c++) {
+      let max = -Infinity, sum = 0;
+      segs.forEach((s, i) => {
+        const dt = t - (s.start + s.end) / 2 - REACH.shift[c] * stretch, h = ((s.end - s.start) / 2) * REACH.flat;
+        // the pauses at both ends go on for ever
+        const early = i === 0 ? 0 : Math.max(0, -dt - h) / (REACH.before[c] * stretch), late = i === n - 1 ? 0 : Math.max(0, dt - h) / (REACH.after[c] * stretch);
+        w[c][i] = s.strength[c] - early ** 1.5 - late ** 1.5;
+        max = Math.max(max, w[c][i]);
+      });
+      for (let i = 0; i < n; i++) sum += w[c][i] = Math.exp(w[c][i] - max);
+      for (let i = 0; i < n; i++) w[c][i] /= sum;
+    }
+    const mean = (f: (p: Pose) => number, ...ch: number[]) => {
+      let a = 0;
+      for (let i = 0; i < n; i++) { let q = 0; for (const c of ch) q += w[c][i]; a += (q / ch.length) * f(segs[i].pose); }
+      return a;
+    };
+    const jaw = mean((p) => p.jaw, 5), landmarks: Pose['landmarks'] = {};
+    for (const id of LIP_CORNERS) landmarks[id] = [mean((p) => p.landmarks[id][0], 2), mean((p) => p.landmarks[id][1], 0, 1), mean((p) => p.landmarks[id][2], 3, 4)];
+    for (const id of LIP_UPPER) landmarks[id] = [mean((p) => p.landmarks[id][0], 2), mean((p) => p.landmarks[id][1], 0), mean((p) => p.landmarks[id][2], 3)];
+    // jaw angle the lip's own blend assumed, minus the jaw's actual angle: the lip makes up the difference
+    const dy = mean((p) => p.jaw, 1) - jaw, dz = mean((p) => p.jaw, 4) - jaw;
+    for (const id of LIP_LOWER) {
+      const g = GAINS[id] ?? [1, 1, 1];
+      landmarks[id] = [mean((p) => p.landmarks[id][0], 2), mean((p) => p.landmarks[id][1], 1) + g[1] * JAW_CARRY[id][0] * dy, mean((p) => p.landmarks[id][2], 4) + g[2] * JAW_CARRY[id][1] * dz];
+    }
+    return { jaw, landmarks, muscles: Object.fromEntries(names.map((m) => [m, mean((p) => p.muscles?.[m] ?? 0, 0, 1, 2, 3, 4)])) };
+  };
+}

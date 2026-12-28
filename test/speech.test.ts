@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { makeSim } from '../bench/lib/speechSim';
+import { DEFAULT_VISEMES, LIP_LANDMARKS, LIP_LOWER, visemePose } from '../src/sim/visemes';
+import { coarticulate, JAW_CARRY, MEASURED_VISEMES, parseDictionary, pronounce, speechSegments, speechTimeline, textToSounds } from '../src/sim/speech';
+import { pack } from '../tools/pack-cmudict.mjs';
+
+const sideOf = (id: number) => ([61, 40, 81, 91, 178].includes(id) ? -1 : 1);
+const dict = parseDictionary(pack());
+const sounds = (text: string) => textToSounds(text, MEASURED_VISEMES, false, dict).sounds.map((s) => s.name).join(' ');
+const play = (text: string, size = 1) => {
+  const items = speechTimeline(textToSounds(text, MEASURED_VISEMES, false, dict).sounds, MEASURED_VISEMES), segs = speechSegments(items, MEASURED_VISEMES, sideOf, size);
+  const at = (name: string) => { const s = segs[items.findIndex((it) => it.name === name)]; return (s.start + s.end) / 2; };
+  return { items, segs, pose: coarticulate(segs), at, end: segs[segs.length - 1].end };
+};
+const deg = (r: number) => (r * 180) / Math.PI;
+
+describe('speech from recorded speakers (decision log 43)', () => {
+  it('words are pronounced from the dictionary, not the spelling', () => {
+    expect(sounds('love')).toBe('L AH V');
+    expect(sounds('make')).toBe('M EY K');
+    expect(sounds('like')).toBe('L AY K');
+    expect(sounds('frog jump health')).toBe('F R AA G JH AH M P HH EH L TH');
+    expect(sounds("Don't you know?")).toBe('D OW N T Y UW N OW');
+    expect(pronounce("frog's", dict)!.at(-1)!.name).toBe('Z');
+  });
+  it('unknown words fall back to the spelling rules and are reported; phoneme mode takes both sets of names', () => {
+    const r = textToSounds('blorf the', MEASURED_VISEMES, false, dict);
+    expect(r.guessed).toEqual(['blorf']);
+    expect(r.sounds.every((s) => ['AY', 'OW', 'EY', 'AW', 'OY'].includes(s.name) || MEASURED_VISEMES.some((v) => v.name === s.name))).toBe(true);
+    expect(textToSounds('T A V ay', MEASURED_VISEMES, true, dict).sounds.map((s) => s.name)).toEqual(['T', 'AE', 'V', 'AY']);
+    expect(() => textToSounds('T Q9', MEASURED_VISEMES, true, dict)).toThrow(/unknown phoneme/);
+  });
+  it('every measured shape uses the lip landmark set and has a fitted muscle pose', () => {
+    for (const v of MEASURED_VISEMES) {
+      const p = visemePose(v, sideOf);
+      expect(Object.keys(p.landmarks).map(Number).sort((a, b) => a - b), v.name).toEqual([...LIP_LANDMARKS].sort((a, b) => a - b));
+      expect(Object.keys(p.muscles ?? {}).length, v.name).toBeGreaterThan(0);
+    }
+  });
+  it('starts and ends at rest, moves without jumps', () => {
+    const { pose, end } = play('have a vote'), rest = visemePose(DEFAULT_VISEMES[0], sideOf);
+    for (const t of [0, end + 0.25]) {
+      expect(Math.abs(deg(pose(t).jaw - rest.jaw))).toBeLessThan(0.1);
+      expect(Math.abs(pose(t).landmarks[14][1] - rest.landmarks[14][1]) * 1e3).toBeLessThan(0.3);
+    }
+    for (let t = 0; t < end; t += 0.002) expect(Math.abs(deg(pose(t + 0.002).jaw - pose(t).jaw)) / 0.002).toBeLessThan(120);
+  });
+  it('in "papa" the lips reach the P while the jaw stays part-way open', () => {
+    const { pose, items, segs } = play('papa');
+    const i = items.map((it) => it.name).lastIndexOf('P'), t = (segs[i].start + segs[i].end) / 2, q = pose(t);
+    const own = visemePose(MEASURED_VISEMES.find((v) => v.name === 'P')!, sideOf);
+    expect(deg(q.jaw)).toBeGreaterThan(deg(own.jaw) + 0.3);
+    const y = (p: typeof q) => p.landmarks[14][1] + JAW_CARRY[14][0] * p.jaw;
+    expect(Math.abs(y(q) - y(own)) * 1e3).toBeLessThan(3);
+  });
+  it('a sound changes with its neighbours: the S of "soon" is narrower than the S of "see"', () => {
+    const width = (w: string) => { const { pose, at } = play(w), p = pose(at('S')); return (p.landmarks[291][0] - p.landmarks[61][0]) * 1e3; };
+    expect(width('soon')).toBeLessThan(width('see') - 0.5);
+  });
+  it('size scales the opening but not the lip closures', () => {
+    const jaw = (size: number) => deg(play('father', size).segs[2].pose.jaw), m = (size: number) => play('mama', size).segs[1].pose;
+    expect(jaw(1.5)).toBeCloseTo(1.5 * jaw(1), 6);
+    expect(m(1.5)).toEqual(m(1));
+  });
+  it('JAW_CARRY is the slope of the simulator\'s own landmark carrier', () => {
+    const { sim } = makeSim(), a = new Float64Array(3), b = new Float64Array(3), j = 5 * Math.PI / 180;
+    for (const id of LIP_LOWER) {
+      sim.carrier(id, 0, a, 0); sim.carrier(id, j, b, 0);
+      expect((b[1] - a[1]) / j).toBeCloseTo(JAW_CARRY[id][0], 3);
+      expect((b[2] - a[2]) / j).toBeCloseTo(JAW_CARRY[id][1], 3);
+    }
+  });
+});
