@@ -971,12 +971,16 @@ const VKEY = 'face-web-sim.visemes.v3'; // v2: O, W, U more closed; lab phoneme 
 let visemes: Viseme[] = loadVisemes();
 let tl: TimelineItem[] = [];
 let tlTotal = 0;
+let tlRate = 1; // speaking rate the timeline was made with
 let playing = false;
 
 function loadVisemes(): Viseme[] {
   try {
     const v = JSON.parse(localStorage.getItem(VKEY) ?? 'null');
     if (Array.isArray(v) && v.every((r) => typeof r.name === 'string')) {
+      // a saved K still at the old default takes the new, more closed one (decision log 41)
+      const k = v.find((r: Viseme) => r.name === 'K');
+      if (k && k.jaw === 6 && k.spread === 1 && !k.protrude && !k.close && !k.tuck) Object.assign(k, DEFAULT_VISEMES.find((r) => r.name === 'K'));
       // keep the user's rows, add default rows they do not have yet
       for (const d of DEFAULT_VISEMES) if (!v.some((r: Viseme) => r.name === d.name)) v.push(structuredClone(d));
       return v;
@@ -1075,20 +1079,23 @@ function updatePlayhead(t: number) {
 $('tlPlay').onclick = () => {
   if (!tl.length || !rest) return;
   const keys = timelineKeys(tl, visemes, sideOf, $<HTMLInputElement>('jawRule').checked);
-  send({ type: 'play', keys });
+  send({ type: 'play', keys, smooth: +speechSmooth.value / 1e3 / tlRate }); // faster speech, shorter smoothing
   lastSent = structuredClone(keys[keys.length - 1].pose);
   labGroup = undefined;
   showLab();
 };
 $('jawRule').onchange = renderTimeline;
 $('tlStop').onclick = () => send({ type: 'stop' });
-$('tlClear').onclick = () => { tl = []; renderTimeline(); };
+$('tlClear').onclick = () => { tl = []; tlRate = 1; renderTimeline(); };
+const speechSmooth = $<HTMLInputElement>('speechSmooth');
+speechSmooth.oninput = () => ($('speechSmoothVal').textContent = `${speechSmooth.value} ms`);
 const rate = $<HTMLInputElement>('rate');
 rate.oninput = () => ($('rateVal').textContent = `${(+rate.value).toFixed(2)}×`);
 $('makeTimeline').onclick = () => {
   try {
     const names = textToVisemes($<HTMLInputElement>('wordText').value, visemes, $<HTMLInputElement>('phonemeMode').checked);
-    tl = makeTimeline(names, visemes, +rate.value, $<HTMLInputElement>('evenSpacing').checked);
+    tlRate = +rate.value;
+    tl = makeTimeline(names, visemes, tlRate, $<HTMLInputElement>('evenSpacing').checked);
     $('wordInfo').textContent = names.length ? `Phonemes: ${names.filter((n) => n !== 'rest').join(' ')}. Spelling rules are a rough English approximation; tick "Text is phoneme names" to spell exactly.` : 'No phonemes found.';
     renderTimeline();
   } catch (e) {

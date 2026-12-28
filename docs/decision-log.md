@@ -2618,6 +2618,53 @@ Frame time 27.7 (table) and 26.4 ms (rule), one run, so no measurable cost.
 
 Files: bench/results/jaw-rule.txt, bench/results/jaw-rule-cmudict.txt.
 
+## 41. Smooth motion through the phonemes, and a more closed G/K (Dec 28)
+
+**Request (john, Dec 28, after section 40 went live).** "the transition between each phoneme is too snappy it should flow smoothly, and for frog the g should be more noticeable (mouth closed more) after AA for the o."
+
+**Cause.** Each pair of neighbouring phonemes was joined by its own minimum-jerk curve (section 13). That curve starts and ends at zero speed, so the face stopped at every phoneme and rushed in between (peak speed 1.875 x the average). In "frog" the jaw stopped at F and at R on its way to one single opening.
+
+**Motion compared** (`bench/speech-smoothness.ts`; jaw target, worst over frog, health, have a vote, papa, the cat sat)
+
+| method | peak speed (deg/s) | peak acceleration (deg/s2) | consonants missed by | vowels missed by |
+|---|---|---|---|---|
+| stop at each phoneme (before) | 180 | 4430 | 0 | 0 |
+| monotone cubic, no smoothing | 144 | 4559 | 0 | 0 |
+| + Gaussian 15 ms | 136 | 3738 | 0 | 0.45 deg |
+| **+ Gaussian 25 ms (default)** | **121** | **3164** | 0 | 1.12 deg |
+| + Gaussian 35 ms | 103 | 2590 | 0 | 1.97 deg |
+| + Gaussian 50 ms | 83 | 2032 | 0.03 deg | 3.57 deg |
+| Gaussian 25 ms, consonants not held to their pose | 121 | 3164 | 0.94 deg | 1.12 deg |
+
+"frog" alone: 135 -> 92 deg/s and 4270 -> 1724 deg/s2.
+
+Also tried: one minimum-jerk curve through all phonemes (quintic spline with the phonemes as via points, after Flash & Hogan 1985). Smoothest (peak acceleration 3200 deg/s2 without missing any key) but it swings up to 1.65 deg past the poses, e.g. a jaw closed further than shut. Not used. That run was a throwaway script on a slightly different word list with the old K.
+
+**Method** (`smoothTimeline` in src/sim/visemes.ts)
+1. Jaw, landmark axes and muscle activations each follow a monotone cubic through the phoneme poses (Fritsch & Carlson 1980). It passes through without stopping and turns only where the poses turn, so it cannot overshoot.
+2. That curve is smoothed with a Gaussian (25 ms standard deviation, divided by the speaking rate).
+3. Smoothing shaves the peaks. Vowels are left slightly short of their pose. Consonants are corrected so the motion still reaches them, because the closure is what is seen. M/B/P are not corrected: their pose presses the lips together with margin and they still meet (0.4-0.5 mm, same as rest); corrected, the lips were pushed 1.5 mm through each other in "papa".
+
+The 25 ms is a choice by numbers, not a measured property of speech. Slider "Smoothing between phonemes", 0-50 ms. Moves between lab poses keep the old stop at neutral.
+
+**G/K.** Table row K (also G, NG): jaw 6 -> 3 deg, lips closed together 0 -> 1 mm, and K no longer follows the vowel half-way (replaces section 40's rule 4 for K). "frog" ends 12 -> 3 deg instead of 12 -> 9. This follows john's observation. I did not find published jaw heights for G or K that I could read. The new pose was fitted like the others: mean skin error 0.51 mm (max 0.73). A saved phoneme table whose K is still the old default is updated on load; an edited K is kept.
+
+**On the simulated face** (app settings, 60 Hz; jaw / inner-lip gap at each sound; "before" already has the new K)
+
+| word | before | now | peak lip-gap speed (mm/s) |
+|---|---|---|---|
+| frog | F 2 / 6.2, R 8 / 20.8, AA 12 / 28.4, K 3 / 10.4 | F 2 / 3.6, R 8 / 20.1, AA 11.5 / 27.4, K 3 / 10.2 | 283 -> 267 |
+| health | E 6 / 17.5, L 6 / 17.5, TH 5 / 15.3 | E 5.9 / 17.2, L 6 / 17.5, TH 5 / 15.0 | 398 -> 342 |
+| papa | A 12 / 28.5, second M 0 / -0.9 | A 10.9 / 25.6, second M 1.1 / 0.5 | 632 -> 388 |
+| have a vote | A 12 / 28.5, V 2 / 7.2 | A 11.2 / 26.3, V 2 / 7.1 | 399 -> 329 |
+| the cat sat | A 12 / 28.6, S 2 / 7.2 | A 11.2 / 27.1, S 2 / 7.2 | 366 -> 283 |
+
+With section 40's K the frog gap at the G was 22.7 mm; now 10.2 mm.
+
+**Limits.** The jaw still covers large angles in about 125 ms because the table's openings look too far apart (section 40); smaller openings would slow it further. In "frog" the peak lip speed falls only 6%, although the jaw's falls 32%.
+
+Raw: bench/results/speech-smoothness.txt.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -2688,3 +2735,4 @@ Files: bench/results/jaw-rule.txt, bench/results/jaw-rule-cmudict.txt.
 - Erickson, Svensson Lundmark, Huang. Jaw-Opening Patterns and Their Correspondence with Syllable Stress Patterns. In Rhythms of Speech and Language, ch. 2, Cambridge University Press. https://www.cambridge.org/core/books/rhythms-of-speech-and-language/jawopening-patterns-and-their-correspondence-with-syllable-stress-patterns/D513611A3F6BB5EF2B9035920FD36A60
 - Edwards, Landreth, Fiume, Singh. JALI: An Animator-Centric Viseme Model for Expressive Lip Synchronization. ACM TOG 35(4), 2016. https://dgp.toronto.edu/~elf/JALISIG16.pdf
 - The CMU Pronouncing Dictionary (npm cmu-pronouncing-dictionary 3.0.0).
+- Fritsch, Carlson. Monotone Piecewise Cubic Interpolation. SIAM J. Numerical Analysis 17(2), 1980.

@@ -9,7 +9,7 @@ import { exportRig, loadRig, type RigFile } from '../sim/rig';
 import { CONTROL_LANDMARKS, type NamedLandmark } from '../sim/landmarks';
 import { layerSurfaces, renderMeshes, type RenderMesh } from '../sim/layers';
 import { GENERIC_MUSCLES } from '../sim/anatomy';
-import { poseAt, type TimelineKey } from '../sim/visemes';
+import { poseAt, smoothTimeline, type TimelineKey } from '../sim/visemes';
 
 export type ToWorker =
   | { type: 'init'; obj?: string; rig?: RigFile; opts: Partial<FaceSimOptions> }
@@ -19,7 +19,7 @@ export type ToWorker =
   | { type: 'params'; landmarkK?: number; landmarkSpread?: number; gravityOn?: boolean; collisions?: boolean; teeth?: boolean; rimK?: number; mode?: 'dynamic' | 'static'; maxIters?: number }
   | { type: 'reset' }
   /** play a timeline of key poses (times in s from now, simulation time) */
-  | { type: 'play'; keys: TimelineKey[] }
+  | { type: 'play'; keys: TimelineKey[]; /** speech: flow through the keys, smoothed by this standard deviation (s); absent = stop at each */ smooth?: number }
   | { type: 'stop' }
   | { type: 'pause'; paused: boolean };
 
@@ -60,6 +60,7 @@ let teethOn = false; // app default: no teeth (john, Dec 13; decision log 37)
 let rimK: number | undefined;
 let controls: NamedLandmark[] = CONTROL_LANDMARKS;
 let timeline: TimelineKey[] | undefined;
+let timelinePose: ((t: number) => Pose) | undefined;
 let playStart = 0;
 
 const post = (m: FromWorker, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
@@ -71,7 +72,7 @@ function tick() {
   let play = -1;
   if (timeline) {
     play = elapsed - playStart;
-    current = poseAt(timeline, play, lerpPose);
+    current = timelinePose ? timelinePose(play) : poseAt(timeline, play, lerpPose);
     u = 1;
     if (play > timeline[timeline.length - 1].t + 0.25) {
       from = to = current;
@@ -161,6 +162,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       }
       case 'play':
         timeline = m.keys.length ? m.keys : undefined;
+        timelinePose = timeline && m.smooth !== undefined ? smoothTimeline(timeline, m.smooth) : undefined;
         playStart = elapsed;
         paused = false;
         break;

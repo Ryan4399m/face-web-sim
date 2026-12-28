@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FaceSim, lerpPose } from '../src/sim/faceSim';
-import { DEFAULT_VISEMES, LIP_LANDMARKS, makeTimeline, poseAt, syllableJaw, textToVisemes, timelineKeys, timelineLength, visemePose } from '../src/sim/visemes';
+import { FaceSim, lerpPose, type Pose } from '../src/sim/faceSim';
+import { DEFAULT_VISEMES, LIP_LANDMARKS, makeTimeline, poseAt, smoothTimeline, syllableJaw, textToVisemes, timelineKeys, timelineLength, visemePose } from '../src/sim/visemes';
 
 const obj = readFileSync(new URL('../public/data/canonical_face_model.obj', import.meta.url), 'utf8');
 const sideOf = (id: number) => (id === 61 ? -1 : id === 291 ? 1 : 0);
@@ -69,17 +69,17 @@ describe('jaw opening per syllable (decision log 40)', () => {
     expect(jaw('E A L TH', true)).toEqual({ '0E': 6, '1A': 6, '2L': 6, '3TH': 5 });
   });
   it('frog: the vowel opens further than the R before it', () => {
-    expect(jaw('frog')).toEqual({ '0F': 2, '1R': 8, '2AA': 12, '3K': 9 });
+    expect(jaw('frog')).toEqual({ '0F': 2, '1R': 8, '2AA': 12, '3K': 3 });
   });
   it('a new syllable opens on its own; a close vowel does not bound the next one', () => {
     expect(jaw('I T A', true)['2A']).toBe(12);
     expect(jaw('piano')['2A']).toBe(12);
   });
   it('consonants never open further than the vowels around them; user phonemes keep their value', () => {
-    expect(jaw('kick')).toEqual({ '0K': 4, '1I': 4, '2K': 4 });
+    expect(jaw('kick')).toEqual({ '0K': 3, '1I': 4, '2K': 3 });
     const table = [...DEFAULT_VISEMES, { ...V('K'), name: 'Q', jaw: 9 }];
     expect(syllableJaw(['I', 'Q', 'I'], table)).toEqual([4, 9, 4]);
-    expect(syllableJaw(['A', 'rest', 'K', 'rest'], DEFAULT_VISEMES)).toEqual([12, 0, 6, 0]);
+    expect(syllableJaw(['A', 'rest', 'K', 'rest'], DEFAULT_VISEMES)).toEqual([12, 0, 3, 0]);
   });
   it('short o is the open vowel, long o stays rounded', () => {
     for (const w of ['frog', 'hot', 'stop', 'bottle', 'hopping']) expect(textToVisemes(w, DEFAULT_VISEMES, false), w).toContain('AA');
@@ -90,5 +90,40 @@ describe('jaw opening per syllable (decision log 40)', () => {
     const deg = (on: boolean) => timelineKeys(items, DEFAULT_VISEMES, sideOf, on).map((k) => Math.round((k.pose.jaw * 180) / Math.PI));
     expect(deg(true)).toEqual([0, 6, 6, 0]);
     expect(deg(false)).toEqual([0, 6, 12, 0]);
+  });
+});
+
+describe('smooth motion through the phonemes (decision log 41)', () => {
+  const words = ['frog', 'health', 'have a vote', 'papa', 'piano'];
+  const keysOf = (w: string) => timelineKeys(makeTimeline(textToVisemes(w, DEFAULT_VISEMES, false), DEFAULT_VISEMES), DEFAULT_VISEMES, sideOf);
+  const deg = (p: Pose) => (p.jaw * 180) / Math.PI;
+  const peakSpeed = (f: (t: number) => Pose, T: number) => {
+    let v = 0;
+    for (let t = 0; t < T; t += 0.002) v = Math.max(v, Math.abs(deg(f(t + 0.002)) - deg(f(t))) / 0.002);
+    return v;
+  };
+  it('consonants are reached, vowels and M/B/P undershoot by at most 1.6 deg, nothing opens past the keys', () => {
+    for (const w of words) {
+      const keys = keysOf(w), f = smoothTimeline(keys), top = Math.max(...keys.map((k) => deg(k.pose)));
+      for (const k of keys) {
+        expect(Math.abs(deg(f(k.t)) - deg(k.pose)), w).toBeLessThan(k.reach ? 0.05 : 1.6);
+        if (k.reach) expect(Math.abs(f(k.t).landmarks[14][1] - k.pose.landmarks[14][1]) * 1e3, w).toBeLessThan(0.05);
+      }
+      for (let t = 0; t < keys[keys.length - 1].t; t += 0.005) {
+        expect(deg(f(t))).toBeLessThan(top + 0.05);
+        expect(deg(f(t))).toBeGreaterThan(-0.5);
+      }
+    }
+  });
+  it('the jaw moves at least 20% slower at its fastest than with a stop at every phoneme', () => {
+    for (const w of words) {
+      const keys = keysOf(w), T = keys[keys.length - 1].t;
+      expect(peakSpeed(smoothTimeline(keys), T), w).toBeLessThan(0.8 * peakSpeed((t) => poseAt(keys, t, lerpPose), T));
+    }
+  });
+  it('starts and ends exactly at rest', () => {
+    const keys = keysOf('frog'), f = smoothTimeline(keys);
+    expect(deg(f(0))).toBeCloseTo(0, 2);
+    expect(f(keys[keys.length - 1].t + 0.2)).toEqual(expect.objectContaining({ jaw: expect.closeTo(0, 6) }));
   });
 });

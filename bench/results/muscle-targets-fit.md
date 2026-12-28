@@ -45,3 +45,5 @@
 | lab Phoneme EH | 1.19 | 0.92 | 3.36 | 2.74 | 0.65 | 0.86 | 13.7 / 6.2 | orbicularis oris 0.02, zygomaticus major R 0.32, zygomaticus major L 0.32, zygomaticus minor R 0.06, zygomaticus minor L 0.06, levator labii R 0.04, levator labii L 0.04, levator labii alaeque nasi R 0.27, levator labii alaeque nasi L 0.27, levator anguli oris R 0.01, levator anguli oris L 0.01, risorius R 0.19, risorius L 0.19, buccinator R 0.02, buccinator L 0.02, depressor anguli oris R 0.03, depressor anguli oris L 0.03, depressor labii inf. R 0.38, depressor labii inf. L 0.38 |
 
 **39 poses: mean skin error 1.77 -> 1.27 mm, mean max error 4.94 -> 3.75 mm, skin follow 0.60 -> 0.80; 0 simulation runs, 0.0 min**
+
+Added Dec 28 (decision log 41, only this pose fitted; gains unchanged): viseme K at jaw 3 deg, close 1 mm: mean skin error 0.69 -> 0.51 mm, max 1.12 -> 0.73 mm. The row above is the old K (jaw 6 deg), whose fit L still uses.
