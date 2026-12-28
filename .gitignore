@@ -7,3 +7,4 @@ public/models/*.task
 public/basis
 bench/results/skin-look-shots/
 public/data/cmudict.txt
+__pycache__/
