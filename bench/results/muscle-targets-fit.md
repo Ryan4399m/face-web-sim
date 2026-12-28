@@ -47,3 +47,5 @@
 **39 poses: mean skin error 1.77 -> 1.27 mm, mean max error 4.94 -> 3.75 mm, skin follow 0.60 -> 0.80; 0 simulation runs, 0.0 min**
 
 Added Dec 28 (decision log 41, only this pose fitted; gains unchanged): viseme K at jaw 3 deg, close 1 mm: mean skin error 0.69 -> 0.51 mm, max 1.12 -> 0.73 mm. The row above is the old K (jaw 6 deg), whose fit L still uses.
+
+Added Dec 28 (decision log 42, only this pose fitted; gains unchanged): viseme AH at jaw 9 deg, spread 1 mm: mean skin error 1.89 -> 1.31 mm, max 4.19 -> 2.47 mm.

@@ -2665,6 +2665,28 @@ With section 40's K the frog gap at the G was 22.7 mm; now 10.2 mm.
 
 Raw: bench/results/speech-smoothness.txt.
 
+## 42. Short u, as in "jump" (Dec 28)
+
+**Request (john, Dec 28).** "for jump it sounds like joump, i think the u should have its jaw open more?"
+
+**Cause.** The spelling rules gave every `u` the rounded U of "blue": jaw 2 deg, lips pursed 7 mm in and 6 mm forward. "jump" has a different vowel (AH in the CMU dictionary), open and not rounded. So both the jaw and the lips were wrong.
+
+**Change**
+- New row AH: jaw 9 deg, corners 1 mm out, no rounding. The angle is interpolated from the first formant, which rises as the mouth opens: "bet" 530 Hz = EH 6 deg, "father" 730 Hz = AA 12 deg, "but" 640 Hz gives 9.3 deg (Peterson & Barney 1952 averages, as tabulated by Cook 1999). This puts it in the right order; the angle itself is still an estimate tied to the table's other rows.
+- Spelling: `u` before a consonant that ends the syllable is AH. Exceptions that keep U: pull/full/bull, push/bush, put/puts/putting, truth. Stressed single-letter u's in the CMU dictionary (7,458): right for 89.8%, before 36.2%.
+- Found on the way: "blue" was spoken with an extra E at the end. Final `ue` is now one U.
+
+**Result on the simulated face** (jaw / inner-lip gap when each sound is reached; `bench/jaw-rule.ts`, bench/results/short-u.txt)
+
+| word | before | now |
+|---|---|---|
+| jump | SH 2 / 7.7 mm, **U 2 / 8.1**, M 0 / 0.5 | SH 3 / 10.4, **AH 9 / 23.0**, M 0 / -0.3 |
+| put (unchanged) | | U 2 / 5.1 |
+
+(The bench plays the poses with a stop at each sound, so a vowel in the app opens slightly less, section 41.) The AH pose was fitted like the others: mean skin error 1.31 mm, max 2.47 mm.
+
+**Limits.** Short u spelled with other letters ("love", "come", "young") is not covered. "put" and "book" use the same U as "blue", although their vowel is a little more open.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -2736,3 +2758,4 @@ Raw: bench/results/speech-smoothness.txt.
 - Edwards, Landreth, Fiume, Singh. JALI: An Animator-Centric Viseme Model for Expressive Lip Synchronization. ACM TOG 35(4), 2016. https://dgp.toronto.edu/~elf/JALISIG16.pdf
 - The CMU Pronouncing Dictionary (npm cmu-pronouncing-dictionary 3.0.0).
 - Fritsch, Carlson. Monotone Piecewise Cubic Interpolation. SIAM J. Numerical Analysis 17(2), 1980.
+- Peterson, Barney. Control Methods Used in a Study of the Vowels. J. Acoust. Soc. Am. 24, 1952. Values from https://www.cs.princeton.edu/courses/archive/spr99/cs325/formants.html (Cook, 1999).

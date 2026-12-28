@@ -60,6 +60,7 @@ export const DEFAULT_VISEMES: Viseme[] = [
   // the matching rows above so they can be tuned separately.
   { name: 'N', jaw: 4, spread: 1, protrude: 0, close: 1, tuck: 0, kind: 'c' },
   { name: 'AA', jaw: 12, spread: 1, protrude: 0, close: 0, tuck: 0, kind: 'v' },
+  { name: 'AH', jaw: 9, spread: 1, protrude: 0, close: 0, tuck: 0, kind: 'v' }, // short u of "jump": open, lips not rounded (john, Dec 28; decision log 42)
   { name: 'EH', jaw: 6, spread: 4, protrude: 0, close: 0, tuck: 0, kind: 'v' },
   { name: 'IY', jaw: 4, spread: 5, protrude: 0, close: 0, tuck: 0, kind: 'v' },
   { name: 'UW', jaw: 2, spread: -7, protrude: 6, close: 2, tuck: 0, kind: 'v' },
@@ -74,6 +75,7 @@ export const GRAPHEMES: Record<string, string[]> = {
   b: ['M'], p: ['M'], m: ['M'], f: ['F'], v: ['F'],
   t: ['T'], d: ['T'], n: ['T'], l: ['L'], s: ['S'], z: ['S'], c: ['K'], k: ['K'], g: ['K'], q: ['K'], x: ['K', 'S'],
   ɑ: ['AA'], // short o, see SHORT_O
+  ʌ: ['AH'], // short u, see SHORT_U
   j: ['SH'], r: ['R'], w: ['W'], y: ['Y'],
   // H is breath, not a mouth shape: the lips already take the next sound's shape while it
   // is voiced, so it adds no pose of its own ("have a vote" -> A V A V O T; john, Dec 10)
@@ -86,6 +88,12 @@ export const GRAPHEMES: Record<string, string[]> = {
  * -oth and before r, w, h. Against CMUdict: right for 74% of stressed single-letter o's, 38% without (section 40).
  */
 const SHORT_O = /o(?!l[dtk]|lls?$|sts?$|th$)(?=[^aeiouywrh](?:[^aeiouy]|$))/g;
+
+/**
+ * Spelled 'u' in a closed syllable is the open, unrounded vowel of "jump", "but", "butter" (AH), not the rounded U
+ * of "blue" or "tune". Exceptions that keep U: pull/full/bull, push/bush, put, truth. Counts in section 42.
+ */
+const SHORT_U = /(?<![pbf])u(?!th$)(?=[^aeiouywrh](?:[^aeiouy]|$))|(?<=[pbf])u(?!ll|sh)(?<!^pu(?=t(?:s|ting)?$))(?=[^aeiouywrh](?:[^aeiouy]|$))/g;
 
 /** Lip landmarks driven by visemes (MediaPipe ids). Always all present, so the attachment set never changes during playback. */
 // 81/311 and 178/402 (inner lip, ~11 mm from the midline) were added in decision log 30:
@@ -202,9 +210,10 @@ export function textToVisemes(text: string, table: Viseme[], phonemeMode: boolea
   const words = text.toLowerCase().split(/[^a-z']+/).filter(Boolean);
   // words run together as they are spoken in one breath: no pause or rest pose between them
   words.forEach((w) => {
-    w = w.replace(/'/g, '');
+    w = w.replace(/'/g, '').replace(/ue$/, 'u'); // the e of "blue", "true" is silent
     // marked before doubled letters are merged; the o of a digraph (oo, ou, ao, eo...) is not a short o
     if (names.has('aa')) w = w.replace(SHORT_O, (o, at: number) => ('aeiou'.includes(w[at - 1] ?? '-') ? o : 'ɑ'));
+    if (names.has('ah')) w = w.replace(SHORT_U, (u, at: number) => ('aeiou'.includes(w[at - 1] ?? '-') ? u : 'ʌ'));
     w = w.replace(/(.)\1+/g, '$1');
     let i = 0;
     while (i < w.length) {
@@ -213,7 +222,7 @@ export function textToVisemes(text: string, table: Viseme[], phonemeMode: boolea
       i += g.length;
     }
     // a silent final 'e' after a consonant is not pronounced
-    if (w.length > 3 && w.endsWith('e') && !'aeiouɑ'.includes(w[w.length - 2]) && out[out.length - 1] === names.get('e')) out.pop();
+    if (w.length > 3 && w.endsWith('e') && !'aeiouɑʌ'.includes(w[w.length - 2]) && out[out.length - 1] === names.get('e')) out.pop();
   });
   return out;
 }

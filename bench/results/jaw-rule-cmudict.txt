@@ -2,3 +2,4 @@ next syllable's vowel more open than the previous one (3 height classes): 52608 
 two vowels in a row where the first is close or ends in a glide: 10455 of 15098 (69.2%)
 words with one "ea": one vowel 2786, two vowels 623, unclear 240
 stressed single-letter o: right with the short-o rule 8824 of 11974 (73.7%), before 4514 (37.7%)
+stressed single-letter u: right with the short-u rule 6700 of 7458 (89.8%), before 2698 (36.2%)

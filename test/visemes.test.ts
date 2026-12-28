@@ -85,6 +85,14 @@ describe('jaw opening per syllable (decision log 40)', () => {
     for (const w of ['frog', 'hot', 'stop', 'bottle', 'hopping']) expect(textToVisemes(w, DEFAULT_VISEMES, false), w).toContain('AA');
     for (const w of ['vote', 'go', 'cold', 'most', 'both', 'roll', 'boat', 'for', 'open', 'boot', 'out']) expect(textToVisemes(w, DEFAULT_VISEMES, false), w).not.toContain('AA');
   });
+  it('short u is open and unrounded, long u stays rounded (decision log 42)', () => {
+    expect(textToVisemes('jump', DEFAULT_VISEMES, false)).toEqual(['SH', 'AH', 'M']);
+    for (const w of ['jump', 'but', 'butter', 'up', 'sun', 'judge', 'summer', 'puppy', 'fun', 'much']) expect(textToVisemes(w, DEFAULT_VISEMES, false), w).toContain('AH');
+    for (const w of ['blue', 'tune', 'put', 'putting', 'push', 'full', 'pull', 'truth', 'music', 'boot', 'out', 'quick']) expect(textToVisemes(w, DEFAULT_VISEMES, false), w).not.toContain('AH');
+    expect(textToVisemes('blue', DEFAULT_VISEMES, false)).toEqual(['M', 'L', 'U']);
+    expect(V('AH').jaw).toBeGreaterThan(V('EH').jaw);
+    expect(V('AH').jaw).toBeLessThan(V('AA').jaw);
+  });
   it('timeline keys carry the rule; it can be switched off', () => {
     const items = makeTimeline(['E', 'A'], DEFAULT_VISEMES);
     const deg = (on: boolean) => timelineKeys(items, DEFAULT_VISEMES, sideOf, on).map((k) => Math.round((k.pose.jaw * 180) / Math.PI));
