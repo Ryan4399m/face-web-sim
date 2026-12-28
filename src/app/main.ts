@@ -11,7 +11,7 @@ import { decodeSkull, TEETH_SETBACK, type SkullGeometry } from '../sim/skull';
 import { RIM_K } from '../sim/lipLines';
 import { LAB_MUSCLES, muscleNames as defNames } from '../sim/anatomy';
 import { LAB_POSES, labPose, labSkinPose, route, transition } from '../sim/labPoses';
-import { DEFAULT_VISEMES, visemeSkinPose, makeTimeline, textToVisemes, timelineKeys, timelineLength, VISEME_PARAMS, visemePose, type TimelineItem, type Viseme } from '../sim/visemes';
+import { DEFAULT_VISEMES, visemeSkinPose, makeTimeline, syllableJaw, textToVisemes, timelineKeys, timelineLength, VISEME_PARAMS, visemePose, type TimelineItem, type Viseme } from '../sim/visemes';
 import type { FromWorker, ToWorker } from './sim.worker';
 import { initPhotoPanel } from './photoPanel';
 import { fitShapeWarp, landmarkNeighbours, mirrorMap, shapeOffsets, warpSkull, type ShapeWarp } from '../sim/headShape';
@@ -1035,12 +1035,13 @@ function renderTimeline() {
   for (const el of [...track.querySelectorAll('.tlblock')]) el.remove();
   tlTotal = timelineLength(tl);
   const kind = new Map(visemes.map((v) => [v.name, v.kind]));
+  const jaws = $<HTMLInputElement>('jawRule').checked ? syllableJaw(tl.map((it) => it.name), visemes) : tl.map((it) => visemes.find((v) => v.name === it.name)?.jaw ?? 0);
   tl.forEach((it, i) => {
     const b = document.createElement('div');
     b.className = 'tlblock ' + (it.name === 'rest' ? 'rest' : kind.get(it.name) === 'v' ? 'v' : '');
     b.style.width = `${(100 * it.duration) / (tlTotal || 1)}%`;
     b.textContent = it.name === 'rest' ? '·' : it.name;
-    b.title = `${it.name}: ${(it.duration * 1000).toFixed(0)} ms`;
+    b.title = `${it.name}: ${(it.duration * 1000).toFixed(0)} ms, jaw ${jaws[i].toFixed(1)}°`;
     b.ondblclick = () => { tl.splice(i, 1); renderTimeline(); };
     const grip = document.createElement('div');
     grip.className = 'grip';
@@ -1073,12 +1074,13 @@ function updatePlayhead(t: number) {
 
 $('tlPlay').onclick = () => {
   if (!tl.length || !rest) return;
-  const keys = timelineKeys(tl, visemes, sideOf);
+  const keys = timelineKeys(tl, visemes, sideOf, $<HTMLInputElement>('jawRule').checked);
   send({ type: 'play', keys });
   lastSent = structuredClone(keys[keys.length - 1].pose);
   labGroup = undefined;
   showLab();
 };
+$('jawRule').onchange = renderTimeline;
 $('tlStop').onclick = () => send({ type: 'stop' });
 $('tlClear').onclick = () => { tl = []; renderTimeline(); };
 const rate = $<HTMLInputElement>('rate');

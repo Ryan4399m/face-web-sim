@@ -14,7 +14,7 @@
 // for jaw, spread and protrude comes from the Face Cap ARKit shapes (section 26).
 
 import { minJerk, type Pose } from './faceSim';
-import { muscleTargets } from './muscleTargets';
+import { applyGains, muscleTargets } from './muscleTargets';
 import { arkitPose, shapeAt, JAW_OPEN_DEG, type Weights } from './arkit';
 
 export interface Viseme {
@@ -73,11 +73,19 @@ export const GRAPHEMES: Record<string, string[]> = {
   a: ['A'], e: ['E'], i: ['I'], o: ['O'], u: ['U'],
   b: ['M'], p: ['M'], m: ['M'], f: ['F'], v: ['F'],
   t: ['T'], d: ['T'], n: ['T'], l: ['L'], s: ['S'], z: ['S'], c: ['K'], k: ['K'], g: ['K'], q: ['K'], x: ['K', 'S'],
+  ɑ: ['AA'], // short o, see SHORT_O
   j: ['SH'], r: ['R'], w: ['W'], y: ['Y'],
   // H is breath, not a mouth shape: the lips already take the next sound's shape while it
   // is voiced, so it adds no pose of its own ("have a vote" -> A V A V O T; john, Dec 10)
   h: [],
 };
+
+/**
+ * Spelled 'o' in a closed syllable is the open vowel of "frog", "hot", "bottle" (AA), not the rounded O of
+ * "vote" or "go": o + consonant + (another consonant or the word's end), except -old/-olt/-olk, -oll, -ost,
+ * -oth and before r, w, h. Against CMUdict: right for 74% of stressed single-letter o's, 38% without (section 40).
+ */
+const SHORT_O = /o(?!l[dtk]|lls?$|sts?$|th$)(?=[^aeiouywrh](?:[^aeiouy]|$))/g;
 
 /** Lip landmarks driven by visemes (MediaPipe ids). Always all present, so the attachment set never changes during playback. */
 // 81/311 and 178/402 (inner lip, ~11 mm from the midline) were added in decision log 30:
@@ -124,9 +132,56 @@ function spreadScale(sideOf: (id: number) => number) {
   };
 }
 
-/** Target pose of a viseme for the muscle landmarks (fitted so the skin reaches visemeSkinPose; section 20). */
-export function visemePose(v: Viseme, sideOf: (id: number) => number): Pose {
-  return muscleTargets(visemeSkinPose(v, sideOf));
+/**
+ * Target pose of a viseme for the muscle landmarks (fitted so the skin reaches visemeSkinPose; section 20).
+ * jaw (deg) replaces the table's jaw opening. The fits exist only at the table's opening, so the fitted
+ * offsets and activations are kept and only the change in skin offsets goes through the gains (section 40).
+ */
+export function visemePose(v: Viseme, sideOf: (id: number) => number, jaw = v.jaw): Pose {
+  const p = muscleTargets(visemeSkinPose(v, sideOf));
+  if (jaw === v.jaw) return p;
+  const from = applyGains(visemeSkinPose(v, sideOf)), to = applyGains(visemeSkinPose({ ...v, jaw }, sideOf));
+  const landmarks: Pose['landmarks'] = {};
+  for (const id of LIP_LANDMARKS) landmarks[id] = [0, 1, 2].map((c) => p.landmarks[id][c] + to.landmarks[id][c] - from.landmarks[id][c]) as [number, number, number];
+  return { ...p, jaw: to.jaw, landmarks };
+}
+
+/** Consonants made with the tongue while the jaw is free: it stays part-way toward the neighbouring vowels. */
+const JAW_FOLLOWERS = new Set(['L', 'R', 'K', 'N', 'TH']);
+/** The other tabled consonants need their own nearly closed jaw or lips (S, SH, T, F/V, M/B/P, W, Y). */
+const JAW_CLOSERS = new Set(['S', 'SH', 'T', 'F', 'V', 'M', 'W', 'Y']);
+/** Close vowels glide into a following vowel as a new syllable ("piano", "dual"), so they do not bound it. */
+const CLOSE_VOWELS = new Set(['I', 'IY', 'U', 'UW']);
+/** How far a follower's jaw moves from its own opening toward the vowels' (ASSUMPTION: 0 = none, 1 = all the way). */
+export const JAW_FOLLOW = 0.5;
+
+/**
+ * Jaw opening (deg) of every sound in a sequence: one opening per syllable, set by its vowel (section 40).
+ * 1. A vowel directly after another vowel opens no further than it (E A = one held opening), unless the
+ *    first is a close vowel. After a consonant a vowel always takes its own opening ("frog": R -> O opens).
+ * 2. A consonant opens no further than the vowels around it (mean of the nearest vowel on each side).
+ * 3. L, R, K, N and TH also stay part-way open next to a more open vowel.
+ * Rest and phonemes added by the user keep their own value as consonants.
+ */
+export function syllableJaw(names: string[], table: Viseme[]): number[] {
+  const byName = new Map(table.map((v) => [v.name, v]));
+  const vs = names.map((n) => byName.get(n));
+  const jaw = vs.map((v) => v?.jaw ?? 0);
+  const isVowel = (i: number) => vs[i]?.kind === 'v';
+  for (let i = 1; i < vs.length; i++)
+    if (isVowel(i) && isVowel(i - 1) && !CLOSE_VOWELS.has(names[i - 1])) jaw[i] = Math.min(jaw[i], jaw[i - 1]);
+  const nearestVowel = (i: number, step: number) => {
+    for (let j = i + step; j >= 0 && j < vs.length && names[j] !== 'rest'; j += step) if (isVowel(j)) return [jaw[j]];
+    return [];
+  };
+  return jaw.map((own, i) => {
+    const follows = JAW_FOLLOWERS.has(names[i]);
+    if (isVowel(i) || !(follows || JAW_CLOSERS.has(names[i]))) return own;
+    const near = [...nearestVowel(i, -1), ...nearestVowel(i, 1)];
+    if (!near.length) return own;
+    const vowels = near.reduce((a, b) => a + b, 0) / near.length;
+    return vowels > own ? own + (follows ? JAW_FOLLOW : 0) * (vowels - own) : vowels;
+  });
 }
 
 /**
@@ -147,7 +202,10 @@ export function textToVisemes(text: string, table: Viseme[], phonemeMode: boolea
   const words = text.toLowerCase().split(/[^a-z']+/).filter(Boolean);
   // words run together as they are spoken in one breath: no pause or rest pose between them
   words.forEach((w) => {
-    w = w.replace(/'/g, '').replace(/(.)\1+/g, '$1');
+    w = w.replace(/'/g, '');
+    // marked before doubled letters are merged; the o of a digraph (oo, ou, ao, eo...) is not a short o
+    if (names.has('aa')) w = w.replace(SHORT_O, (o, at: number) => ('aeiou'.includes(w[at - 1] ?? '-') ? o : 'ɑ'));
+    w = w.replace(/(.)\1+/g, '$1');
     let i = 0;
     while (i < w.length) {
       const g = GRAPHEMES[w.slice(i, i + 2)] ? w.slice(i, i + 2) : w[i];
@@ -155,7 +213,7 @@ export function textToVisemes(text: string, table: Viseme[], phonemeMode: boolea
       i += g.length;
     }
     // a silent final 'e' after a consonant is not pronounced
-    if (w.length > 3 && w.endsWith('e') && !'aeiou'.includes(w[w.length - 2]) && out[out.length - 1] === names.get('e')) out.pop();
+    if (w.length > 3 && w.endsWith('e') && !'aeiouɑ'.includes(w[w.length - 2]) && out[out.length - 1] === names.get('e')) out.pop();
   });
   return out;
 }
@@ -189,13 +247,14 @@ export function makeTimeline(names: string[], table: Viseme[], rate = 1, even = 
   return [{ name: 'rest', duration: 0.2 }, ...items, { name: 'rest', duration: 0.3 }];
 }
 
-/** Each item's pose is reached at the middle of its slot; neighbours blend with minimum jerk (coarticulation). */
-export function timelineKeys(items: TimelineItem[], table: Viseme[], sideOf: (id: number) => number): TimelineKey[] {
+/** Each item's pose is reached at the middle of its slot; neighbours blend with minimum jerk (coarticulation). jawRule: jaw opening from syllableJaw, else straight from the table. */
+export function timelineKeys(items: TimelineItem[], table: Viseme[], sideOf: (id: number) => number, jawRule = true): TimelineKey[] {
   const byName = new Map(table.map((v) => [v.name, v]));
+  const jaw = jawRule ? syllableJaw(items.map((it) => it.name), table) : undefined;
   let t = 0;
-  return items.map((it) => {
+  return items.map((it, i) => {
     const v = byName.get(it.name) ?? byName.get('rest') ?? DEFAULT_VISEMES[0];
-    const key = { t: t + it.duration / 2, pose: visemePose(v, sideOf) };
+    const key = { t: t + it.duration / 2, pose: visemePose(v, sideOf, byName.has(it.name) ? jaw?.[i] : undefined) };
     t += it.duration;
     return key;
   });
