@@ -1,0 +1,46 @@
+
+health
+  table E 6.0deg/17.5mm  L 6.0deg/17.5mm  TH 4.0deg/13.6mm
+  rule  E 6.0deg/17.5mm  L 6.0deg/17.5mm  TH 5.0deg/15.3mm
+
+frog
+  table F 2.0deg/6.2mm  R 4.0deg/13.7mm  AA 12.0deg/28.4mm  K 6.0deg/17.5mm
+  rule  F 2.0deg/6.2mm  R 8.0deg/20.8mm  AA 12.0deg/28.4mm  K 9.0deg/22.7mm
+
+kick
+  table K 6.0deg/17.4mm  I 4.0deg/13.7mm  K 6.0deg/17.5mm
+  rule  K 4.0deg/13.8mm  I 4.0deg/13.6mm  K 4.0deg/13.9mm
+
+piano
+  table M 0.0deg/0.4mm  I 4.0deg/13.4mm  A 12.0deg/28.5mm  T 4.0deg/12.3mm  O 3.0deg/8.9mm
+  rule  M 0.0deg/0.4mm  I 4.0deg/13.4mm  A 12.0deg/28.5mm  T 4.0deg/12.3mm  O 3.0deg/8.9mm
+
+open
+  table O 3.0deg/8.6mm  M 0.0deg/0.4mm  E 6.0deg/17.4mm  T 4.0deg/12.4mm
+  rule  O 3.0deg/8.6mm  M 0.0deg/0.4mm  E 6.0deg/17.4mm  T 4.0deg/12.4mm
+
+have a vote
+  table A 12.0deg/28.5mm  F 2.0deg/7.2mm  A 12.0deg/28.1mm  F 2.0deg/7.2mm  O 3.0deg/8.8mm  T 4.0deg/12.4mm
+  rule  A 12.0deg/28.5mm  F 2.0deg/7.2mm  A 12.0deg/28.1mm  F 2.0deg/7.2mm  O 3.0deg/8.8mm  T 3.0deg/10.6mm
+
+phonemes E A L TH
+  table E 6.0deg/17.5mm  A 12.0deg/28.4mm  L 6.0deg/17.5mm  TH 4.0deg/13.5mm
+  rule  E 6.0deg/17.5mm  A 6.0deg/18.1mm  L 6.0deg/17.5mm  TH 5.0deg/15.3mm
+
+phonemes F R O K
+  table F 2.0deg/6.2mm  R 4.0deg/13.7mm  O 3.0deg/8.9mm  K 6.0deg/17.4mm
+  rule  F 2.0deg/6.2mm  R 3.0deg/12.0mm  O 3.0deg/8.9mm  K 3.0deg/12.2mm
+
+ms/frame: table 27.7, rule 26.4
+
+held pose, mean skin error at the lip landmarks (mm): gains only | fitted + gains on the change
+  TH@5     (table 4, error there 0.63): 1.30 | 0.81
+  R@8      (table 4, error there 1.10): 2.35 | 1.73
+  K@9      (table 6, error there 0.88): 2.18 | 1.44
+  K@4      (table 6, error there 0.88): 1.09 | 0.62
+  T@3      (table 4, error there 0.62): 0.90 | 0.52
+  A@6      (table 12, error there 1.76): 1.52 | 1.03
+  R@3      (table 4, error there 1.10): 1.44 | 1.02
+  K@3      (table 6, error there 0.88): 0.88 | 0.60
+
+lower-incisor travel (mm): 4deg 6.6, 6deg 9.9, 12deg 19.7

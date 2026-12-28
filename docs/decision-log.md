@@ -2563,6 +2563,61 @@ Removing the teeth more than halves the frame time (lip-lip contact alone costs 
 - Speed trap found on the way: levator anguli oris in layer 1 only (first fix) made the webcam stream ~10 ms/frame slower (37-39 vs 26-28 ms) with identical iteration counts. The fitted poses with it caused more line-search work and contact (profile: more gradient, bending and contact evaluations per iteration). Layers 1-2 passes the action check and costs nothing.
 - All 104 tests pass (new: test/muscleActions.test.ts). X-ray before/after: /mnt/project-files/face-web-sim/screens/muscles-anatomy-audit.png. Raw: bench/results/muscle-actions-v1.json, -v2.json, muscle-realism-v2.json, muscle-targets-fit.md, arkit-muscle-basis.md.
 
+## 40. One jaw opening per syllable (Dec 28)
+
+**Request (john, Dec 28).** "in the word health e and a should have the same static jaw open, a shouldn't become more open. Maybe the rule is if you have two consecutive jaw open phonemes the proceeding one is bound by the previous. But there's also exceptions like in frog o opens more than the previous r."
+
+**What the app did before.** Every phoneme took its jaw angle straight from the table, whatever was next to it.
+- "health" typed as a word was already E L TH (`ea` is one sound), 6 / 6 / 4 deg. Entered as separate phonemes, E A L TH, the A opened to 12 deg.
+- "frog" was F R O K at 2 / 4 / 3 / 6 deg: the vowel was *less* open than the R and the G around it. Two causes: the spelling rules gave "frog" the rounded O of "vote", and K/G has a fixed 6 deg.
+
+**What the literature says**
+
+| finding | source | used for |
+|---|---|---|
+| Speech is a series of jaw openings, one per syllable. Onset and coda consonants fall in the closed phases, the vowel in the open phase | Erickson et al., Rhythms of Speech and Language, ch. 2 | the vowel sets the opening |
+| Vowels are more open than consonants. Consonants change vowel jaw height little; vowels change consonant jaw height a lot (3 vowels, 10 consonants, English and Swedish) | Keating et al. 1994 (abstract only) | consonants adapt to vowels, not the reverse |
+| s, sh and t have their own closed jaw target; n and l sit lower and vary more with the vowel (German; /l/ lowest for most speakers) | Mooshammer, Hoole, Geumann 2007 | which consonants follow |
+| Jaw movement in VCV depends on both the vowel before and the vowel after; a model with fixed commands reproduces it | Ostry, Gribble, Gracco 1996 | looking at both sides; partial, not full, following |
+| Low vowels are about 2 mm more open than mid and 4 mm more than high vowels (English) | Menezes & Erickson 2013 and Williams et al. 2013, as cited by Erickson et al. | limits, below |
+| Animation practice: short stops and nasals do not move the jaw, sibilants narrow it | JALI, Edwards et al. 2016 | consonants never add an opening |
+
+I found no source that states john's rule as such (a sound bounded by the one before it). Taken literally for all neighbours it fails on frog (R would bound O). Taken for the vowels of successive syllables it fails on 26% of them: in the CMU dictionary the next vowel is a more open class (high / mid / low) in 52,608 of 199,019 pairs. It holds for two vowels written or entered next to each other, which is one syllable most of the time: of words with one `ea`, 2,786 have one vowel sound there and 623 have two.
+
+**The rule** (`syllableJaw` in src/sim/visemes.ts)
+1. A vowel directly after another vowel opens no further than it (john's rule; E A = one held opening). Exception: after I or U, which glide into a new syllable ("piano").
+2. After a consonant, a vowel always takes its own opening (john's exception: frog).
+3. A consonant opens no further than the vowels around it (mean of the nearest vowel on each side).
+4. L, R, K/G, N and TH move half-way from their own opening toward a more open vowel. S, SH, T/D, F/V, M/B/P, W, Y keep theirs.
+
+Phonemes added by the user (e.g. Squamish) keep their own jaw as consonants. Checkbox "One jaw opening per syllable" switches it off.
+
+Assumptions, not from the sources: the half-way factor 0.5; R, K/G and TH in the following group (the sources above cover l and n); the I/U exception as a stand-in for real syllable boundaries.
+
+**Short o.** In a closed syllable (o + consonant + another consonant or the word's end) `o` is now AA, the open vowel. Exceptions: -old, -olt, -olk, -oll, -ost, -oth. For 11,974 stressed single-letter o's in the CMU dictionary: right for 73.7%, before 37.7%. "vote", "go", "open" keep the tight O.
+
+**Results** (`bench/jaw-rule.ts`, app settings, 60 Hz; jaw angle / inner-lip gap at the moment each sound is reached)
+
+| word | table only | with the rule |
+|---|---|---|
+| health | E 6 / 17.5 mm, L 6 / 17.5, TH 4 / 13.6 | E 6 / 17.5, L 6 / 17.5, TH 5 / 15.3 |
+| E A L TH (entered as phonemes) | E 6 / 17.5, **A 12 / 28.4**, L 6 / 17.5, TH 4 / 13.5 | E 6 / 17.5, **A 6 / 18.1**, L 6 / 17.5, TH 5 / 15.3 |
+| frog (new spelling in both) | F 2 / 6.2, R 4 / 13.7, AA 12 / 28.4, K 6 / 17.5 | F 2 / 6.2, **R 8 / 20.8, AA 12 / 28.4**, K 9 / 22.7 |
+| kick | K 6 / 17.4, I 4 / 13.7, K 6 / 17.5 | K 4 / 13.8, I 4 / 13.6, K 4 / 13.9 |
+| piano | A 12 / 28.5 after I 4 | unchanged |
+
+Frame time 27.7 (table) and 26.4 ms (rule), one run, so no measurable cost.
+
+**Pose accuracy at a changed jaw angle.** The fitted muscle tables (section 20) exist only at the table's jaw angle. Falling back to gains drops the fitted activations. Instead the fitted pose is kept and only the change goes through the gains. Mean skin error at the 14 lip landmarks, held pose, eight changed poses: gains only 0.88-2.35 mm, fitted + change **0.52-1.73 mm**, better in all eight (at the table's own angle: 0.62-1.76 mm).
+
+**Limits**
+- The table's openings are visual estimates and look too far apart. A (12 deg) and E (6 deg) differ by about 10 mm at the lower incisors and A and I (4 deg) by about 13 mm, against 2 and 4 mm measured. Not changed here.
+- Stress is not modelled. It changes jaw opening in the same sources.
+- Spelling is still rule-based. Separate-syllable `ea` ("create") is treated as one sound, and some short o's are wrong ("gross", "body").
+- Keating et al. was read as an abstract only.
+
+Files: bench/results/jaw-rule.txt, bench/results/jaw-rule-cmudict.txt.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -2627,3 +2682,9 @@ Removing the teeth more than halves the frame time (lip-lip contact alone costs 
 - Ichim, Kavan, Nimier-David, Pauly. Building and Animating User-Specific Volumetric Face Rigs. SCA 2016.
 - Cong, Bao, Bhat, Fedkiw. Fully Automatic Generation of Anatomical Face Simulation Models. SCA 2015.
 - Park, et al. (NVIDIA). Near-realtime Facial Animation by Deep 3D Simulation Super-Resolution. ACM TOG 2024.
+- Keating, Lindblom, Lubker, Kreiman. Variability in jaw height for segments in English and Swedish VCVs. J. Phonetics 22(4), 1994. https://www.sciencedirect.com/science/article/pii/S0095447019302931
+- Mooshammer, Hoole, Geumann. Jaw and Order. Language and Speech 50(2), 2007. https://www.phonetik.uni-muenchen.de/~hoole/pdf/mooshammeretal_langspeech_50_2_2007.pdf
+- Ostry, Gribble, Gracco. Coarticulation of jaw movements in speech production: is context sensitivity in speech kinematics centrally planned? J. Neuroscience 16(4), 1996. https://www.jneurosci.org/content/jneuro/16/4/1570.full.pdf
+- Erickson, Svensson Lundmark, Huang. Jaw-Opening Patterns and Their Correspondence with Syllable Stress Patterns. In Rhythms of Speech and Language, ch. 2, Cambridge University Press. https://www.cambridge.org/core/books/rhythms-of-speech-and-language/jawopening-patterns-and-their-correspondence-with-syllable-stress-patterns/D513611A3F6BB5EF2B9035920FD36A60
+- Edwards, Landreth, Fiume, Singh. JALI: An Animator-Centric Viseme Model for Expressive Lip Synchronization. ACM TOG 35(4), 2016. https://dgp.toronto.edu/~elf/JALISIG16.pdf
+- The CMU Pronouncing Dictionary (npm cmu-pronouncing-dictionary 3.0.0).
