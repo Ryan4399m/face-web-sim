@@ -2687,6 +2687,86 @@ Raw: bench/results/speech-smoothness.txt.
 
 **Limits.** Short u spelled with other letters ("love", "come", "young") is not covered. "put" and "book" use the same U as "blue", although their vowel is a little more open.
 
+## 43. Speech measured on real speakers instead of set by eye (Dec 28)
+
+**Request (john, Dec 28).** "the mouth movements just dont match the words too good, can you do deep research and find a way to solve this for our method of simulation."
+
+**What other work does**
+
+| approach | source | result reported there | for us |
+|---|---|---|---|
+| Fixed mouth shape per phoneme, interpolated (what the app did) | | Taylor et al. 2012: the same phoneme looks different in different words, so fixed shapes fail; dynamic units preferred 62% of the time on new sentences | the cause to fix |
+| Coproduction: each sound pulls on each lip/jaw channel, the pose is the weighted mean | Cohen & Massaro 1993 | no quantitative test in the paper; Edwards et al. 2016 found it closes too little on F when weights are not tuned | **chosen**, with weights fitted to data |
+| Rules on separate jaw and lip controls | JALI, Edwards et al. 2016 | sounds start 120 ms early; lips and jaw separate | same separation used here |
+| Neural network over a window of phonemes | Taylor et al. 2017 | beats HMM, LSTM, dynamic visemes; one actor, 2,543 sentences | tested below |
+| Muscle activations per phoneme from motion capture, on a physical face | Sifakis et al. 2006 (abstract only) | new words synthesized from recorded muscle segments | same idea: our solver is driven by fitted muscle poses |
+| Judging lip sync | Chae-Yeon et al. 2025 | timing, readability and size matter; speech ahead of the lips by more than 50 ms is noticed (Vatakis, as cited) | size checked below |
+
+**Data.** Multiface (CC BY-NC 4.0): 13 people reading up to 50 phonetically balanced sentences, 612 in all, 3-D tracked face at 30 Hz plus audio. The known text was aligned to the audio with PocketSphinx, giving the start and end of every sound. Per frame, relative to each person's neutral face: upper lip height, lower lip height, mouth width, upper and lower lip forward, chin drop. Three speakers have no neutral recording; the closed-mouth frames before their sentences stand in.
+
+**Finding 1: the hand-set shapes were 2-3 times too large.** Middle of the sound, lip opening from rest (mm; the speakers' mouths are 56 mm wide, the app's 49 mm, so theirs should be 0.88 times these)
+
+| sound | hand-set, held on the simulated face | recorded (median) |
+|---|---|---|
+| AA "father" | 28.0 | 9.2 |
+| AH "jump" | 22.7 | 5.7 |
+| EH "bet" | 17.1 | 8.6 |
+| IY/IH | 13.3 | 7.5 / 6.9 |
+| L | 17.1 | 5.8 |
+| T | 12.0 | 5.4 |
+| M | 0.0 | 0.8 |
+
+With the correct sounds at the correct times the old motion was further from the speakers than a face that does not move (4.87 against 2.97 mm).
+
+**Finding 2: other mismatches.** Spelling rules give wrong sounds ("make", "love", "like"). M/B/P had the jaw shut (0 deg); real chins stay 2-3 mm down while the lips close. SH/CH raise the upper lip 2.5 mm, not modelled. Sounds are shorter than assumed: 160/90 ms was 1.45 times too long at the median, mean error 53 ms, against 34 ms with measured lengths.
+
+**Methods compared** (sound times from the recording, target motion only, before the physics; mean over 6 channels + lip opening; held-out = sentences not used in the fit)
+
+| method | new sentence + new speaker (30): error mm / correlation | new sentence, known speaker (92) |
+|---|---|---|
+| still face | 2.97 / 0 | 2.65 / 0 |
+| hand-set shapes, today's motion | 4.87 / 0.37 | 5.00 / 0.39 |
+| same, scaled by 0.45 | 3.02 / 0.37 | 2.71 / 0.39 |
+| measured shapes, today's motion | 2.68 / 0.50 | 2.28 / 0.56 |
+| neural network (window of 9 sounds, 2 x 64 units) | 2.71 / 0.53 | 2.27 / 0.58 |
+| coproduction, reach per channel | 2.60 / 0.56 | 2.19 / 0.61 |
+| **same, diphthongs split in two (chosen)** | **2.60 / 0.57** | **2.17 / 0.62** |
+| same, reach per sound and channel | 2.59 / 0.58 | 2.16 / 0.63 |
+| another real speaker saying the same sentence, warped to the same sound times | 3.14 / 0.48 (530 pairs, both groups) | |
+
+The chosen model has a target and a strength per sound and channel, and one reach (before, after) per channel. A separate reach per sound gains 0.01, not worth 12 more numbers per sound. The network is no better on this much data, cannot be edited by hand and could not take a sound it never saw; here a new phoneme (e.g. Squamish) is one more table row. The model is closer to a speaker than other speakers are to each other, partly because an average is always closer than an individual. The network is small and was not tuned.
+
+**In the app** (src/sim/speech.ts)
+1. Word -> sounds from the CMU dictionary (124,920 words, 0.76 MB compressed, loaded on first use). Spelling rules only for unknown words, which are listed.
+2. Measured lengths per sound and stress; last two sounds before the pause 1.5 (consonant) and 1.7 (vowel) times longer.
+3. 44 measured shapes turned into table rows (tools/speech-table.ts) and fitted to muscles as in section 20: mean skin error 0.75 mm, worst W 1.28 mm.
+4. Pose(t) = weighted mean of all fitted poses, with weights exp(strength - (time outside the core / reach)^1.5) per channel. Lips and jaw get different weights; the lower lip makes up the difference in jaw angle. The FEM solver then runs as before.
+
+The rest pose stays john's closed mouth. The jaw rule (section 40) and the smoothing (section 41) are not needed in this mode. Checkbox "Speak like the recorded speakers", on by default; off = the hand-set table. Lab poses are unchanged.
+
+**On the simulated face** (bench/speech-real.ts: 31 of the held-out sentences, 13 speakers, recordings scaled to the app's mouth width)
+
+| | before | now |
+|---|---|---|
+| from the text alone (stretched to the sentence's length): error / correlation | 5.29 mm / 0.14 | **2.64 mm / 0.32** |
+| with the recording's sound times: error / correlation | 5.05 mm / 0.38 | **2.35 mm / 0.53** |
+| lip opening only, same: error / correlation | 8.61 mm / 0.47 | 3.45 mm / 0.64 |
+| size of the opening against the speaker (median) | 2.35 x | 0.96 x |
+| P/B/M where the lips come within 1.5 mm of rest | 86% | 100% |
+| peak lip speed (median; speakers at 30 Hz 159 mm/s) | 409 mm/s | 202 mm/s |
+
+The shapes in the app were refitted on all 612 sentences, so these 31 were seen by the final fit. In the target-only test that is worth 0.03 (new speaker) and 0.01 (known speaker) in correlation, small next to the gain. The opening size 1.1 was also chosen on these 31 (at 1.0: 0.82 x the speakers' opening, 2.42 mm).
+
+**Limits**
+- From text alone the correlation is 0.32, with true timing 0.53: guessing when each sound happens is now the largest remaining error. Taking the times from a voice recording would close it.
+- The lips sometimes stay together ~40 ms too long after M and then part within one or two frames (peak 350 mm/s). Cause not found.
+- Chin skin stands in for the jaw. 30 Hz can miss the shortest closures.
+- An average of 13 people reading in a studio; individual style is lost. One pronunciation per word.
+- English only. Squamish sounds need their own recordings.
+- Numbers are averages from CC BY-NC data; check that licence before any commercial use.
+
+Raw: bench/results/speech-fit.json, bench/results/speech-real.txt.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -2759,3 +2839,9 @@ Raw: bench/results/speech-smoothness.txt.
 - The CMU Pronouncing Dictionary (npm cmu-pronouncing-dictionary 3.0.0).
 - Fritsch, Carlson. Monotone Piecewise Cubic Interpolation. SIAM J. Numerical Analysis 17(2), 1980.
 - Peterson, Barney. Control Methods Used in a Study of the Vowels. J. Acoust. Soc. Am. 24, 1952. Values from https://www.cs.princeton.edu/courses/archive/spr99/cs325/formants.html (Cook, 1999).
+- Cohen, Massaro. Modeling Coarticulation in Synthetic Visual Speech. In Models and Techniques in Computer Animation, Springer, 1993.
+- Taylor, Mahler, Theobald, Matthews. Dynamic Units of Visual Speech. SCA 2012. https://la.disneyresearch.com/wp-content/uploads/project_visemes_sca20121.pdf
+- Taylor, Kim, Yue, et al. A Deep Learning Approach for Generalized Speech Animation. ACM TOG 36(4), 2017. https://home.ttic.edu/~taehwan/taylor_etal_siggraph2017.pdf
+- Sifakis, Selle, Robinson-Mosher, Fedkiw. Simulating Speech with a Physics-Based Facial Muscle Model. SCA 2006. https://diglib.eg.org/items/b5242618-0176-4d40-bebc-eac80f9b681c/full
+- Chae-Yeon, et al. Perceptually Accurate 3D Talking Head Generation: New Definitions, Speech-Mesh Representation, and Evaluation Metrics. CVPR 2025. arXiv:2503.20308.
+- PocketSphinx 5.1.1 (PyPI), US English acoustic model.

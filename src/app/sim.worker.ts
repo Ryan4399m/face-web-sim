@@ -10,6 +10,7 @@ import { CONTROL_LANDMARKS, type NamedLandmark } from '../sim/landmarks';
 import { layerSurfaces, renderMeshes, type RenderMesh } from '../sim/layers';
 import { GENERIC_MUSCLES } from '../sim/anatomy';
 import { poseAt, smoothTimeline, type TimelineKey } from '../sim/visemes';
+import { coarticulate, type SpeechSegment } from '../sim/speech';
 
 export type ToWorker =
   | { type: 'init'; obj?: string; rig?: RigFile; opts: Partial<FaceSimOptions> }
@@ -19,6 +20,7 @@ export type ToWorker =
   | { type: 'params'; landmarkK?: number; landmarkSpread?: number; gravityOn?: boolean; collisions?: boolean; teeth?: boolean; rimK?: number; mode?: 'dynamic' | 'static'; maxIters?: number }
   | { type: 'reset' }
   /** play a timeline of key poses (times in s from now, simulation time) */
+  | { type: 'speak'; /** blended from every sound's pull (decision log 43) */ segments: SpeechSegment[]; /** 1 / speaking rate */ stretch: number }
   | { type: 'play'; keys: TimelineKey[]; /** speech: flow through the keys, smoothed by this standard deviation (s); absent = stop at each */ smooth?: number }
   | { type: 'stop' }
   | { type: 'pause'; paused: boolean };
@@ -60,6 +62,7 @@ let teethOn = false; // app default: no teeth (john, Dec 13; decision log 37)
 let rimK: number | undefined;
 let controls: NamedLandmark[] = CONTROL_LANDMARKS;
 let timeline: TimelineKey[] | undefined;
+let speech: { pose: (t: number) => Pose; end: number } | undefined;
 let timelinePose: ((t: number) => Pose) | undefined;
 let playStart = 0;
 
@@ -70,7 +73,15 @@ function tick() {
   elapsed += H;
   let u = duration > 0 ? (elapsed - t0) / duration : 1;
   let play = -1;
-  if (timeline) {
+  if (speech) {
+    play = elapsed - playStart;
+    current = speech.pose(play);
+    u = 1;
+    if (play > speech.end + 0.25) {
+      from = to = current;
+      speech = undefined;
+    }
+  } else if (timeline) {
     play = elapsed - playStart;
     current = timelinePose ? timelinePose(play) : poseAt(timeline, play, lerpPose);
     u = 1;
@@ -128,6 +139,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         sim.setTeeth(teethOn);
         if (rimK !== undefined) sim.setRimK(rimK);
         timeline = undefined;
+        speech = undefined;
         from = to = current = NEUTRAL;
         elapsed = 0;
         t0 = 0;
@@ -160,7 +172,14 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         if (timer === undefined) loop();
         break;
       }
+      case 'speak':
+        timeline = undefined;
+        speech = m.segments.length ? { pose: coarticulate(m.segments, m.stretch), end: m.segments[m.segments.length - 1].end } : undefined;
+        playStart = elapsed;
+        paused = false;
+        break;
       case 'play':
+        speech = undefined;
         timeline = m.keys.length ? m.keys : undefined;
         timelinePose = timeline && m.smooth !== undefined ? smoothTimeline(timeline, m.smooth) : undefined;
         playStart = elapsed;
@@ -168,10 +187,12 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         break;
       case 'stop':
         timeline = undefined;
+        speech = undefined;
         from = to = current;
         break;
       case 'goto':
         timeline = undefined;
+        speech = undefined;
         from = current;
         to = m.pose;
         duration = m.duration;
@@ -221,6 +242,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         break;
       case 'reset':
         timeline = undefined;
+        speech = undefined;
         sim?.reset();
         from = to = current = NEUTRAL;
         break;

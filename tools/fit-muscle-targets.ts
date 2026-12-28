@@ -33,6 +33,7 @@ import { decodeSkull } from '../src/sim/skull';
 import { GENERIC_MUSCLES } from '../src/sim/anatomy';
 import { LAB_POSES, labSkinPose } from '../src/sim/labPoses';
 import { DEFAULT_VISEMES, LIP_LANDMARKS, visemeSkinPose } from '../src/sim/visemes';
+import { MEASURED_VISEMES } from '../src/sim/speech';
 import { poseSignature } from '../src/sim/muscleTargets';
 import { LAB_LANDMARKS } from '../src/sim/labPoses';
 import { ARKIT_SHAPES_FULL } from '../src/sim/arkitShapesFull.data';
@@ -111,6 +112,7 @@ if (SHAPES) {
   });
 }
 if (!SHAPES) for (const v of DEFAULT_VISEMES) { const p = visemeSkinPose(v, sideOf); poses.set(poseSignature(p), { name: `viseme ${v.name}`, p }); }
+if (!SHAPES) for (const v of MEASURED_VISEMES) { const p = visemeSkinPose(v, sideOf); if (!poses.has(poseSignature(p))) poses.set(poseSignature(p), { name: `speech ${v.name}`, p }); }
 if (!SHAPES) for (const lp of LAB_POSES) { const p = labSkinPose(lp, DEFAULT_VISEMES, sideOf); if (!poses.has(poseSignature(p))) poses.set(poseSignature(p), { name: `lab ${lp.name}`, p }); }
 
 type Stats = ReturnType<typeof errStats>;
