@@ -10,3 +10,12 @@ CMU dictionary (`npm pack cmu-pronouncing-dictionary@3.0.0`, unpacked in `/tmp/c
 4. `ALL=1 MODE=split python3 fit.py glob`, `export.py`, then `npx tsx tools/speech-table.ts` and `ONLY=speech` with `tools/fit-muscle-targets.ts`
    (4 shards with CHECKPOINT files, ~15 min; the new rows were then added to `FITTED` in src/sim/muscleTargets.data.ts, the rest left as it was).
 5. `sentences.py write`, `bench/speech-real.ts`, `sentences.py score`: the simulated face against the recordings.
+
+## Better network (decision log 45)
+Needs steps 1-2 above, plus `pip install onnxruntime` and the two small models inside the `openwakeword==0.4.0` wheel, unpacked in `/tmp/oww/x`.
+Run in `/tmp/exp` with `net.py` and `audio_feats.py` copied there (`fit.py`, `data.py` stay in `/tmp/mf/sp`).
+
+1. `audio_feats.py <speaker>` for each speaker: log-mel and speech embedding at the video frame times.
+2. `TEXT=1 SEEDS=4 STEPS=800 DROP=.5 H=192 COR=15 python3 net.py blend,ph` and
+   `SEEDS=4 STEPS=800 DROP=.4 H=128 COR=15 AUG=1 python3 net.py ph+mel` (or `mel`): the held-out table.
+3. `VAL=1` = tuning split, `FOLD=0..3` = speaker folds, `FRAC=.25` = share of the sentences, `NSPK=5` = number of speakers.
