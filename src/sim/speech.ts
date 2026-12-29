@@ -77,6 +77,15 @@ export function textToSounds(text: string, table: Viseme[], phonemeMode: boolean
   return { sounds, guessed };
 }
 
+/**
+ * Lip closures side by side (M then P or B) are made once: lips shut 90 ms (median of 25 recorded M-P pairs), a single
+ * M, P or B 75-80 ms. Length of [the first, the last] against its length alone; tuned on the simulated face (decision log 46).
+ */
+const JOINED_CLOSURE = [0.6, 0.8];
+
+/** a T, D, S or Z between a P, B or M and the pause lasts this long (s; median of 14 recorded ones) */
+const AFTER_LIPS = 0.16;
+
 /** Durations measured on the same recordings: per sound and stress, the last two sounds of the phrase longer. even = every sound the mean length. */
 export function speechTimeline(sounds: Sound[], table: Viseme[], rate = 1, even = false): TimelineItem[] {
   const kind = new Map(table.map((v) => [v.name, v.kind]));
@@ -84,9 +93,21 @@ export function speechTimeline(sounds: Sound[], table: Viseme[], rate = 1, even 
   const items = sounds.flatMap(({ name, stress }, i) => {
     const ms = SOUND_MS[name] ?? (vowel(name) ? [70, 100] : [80]);
     let d = (even ? 85 : (stress ? ms[1] : undefined) ?? ms[0]) / 1e3 / rate;
-    if (!even && i >= sounds.length - 2) d *= FINAL_LENGTHENING[vowel(name) ? 1 : 0];
+    // "trampoline": M and P are one closure, not two in a row
+    const lip = (k: number) => /^[PBM]$/.test(sounds[k]?.name), first = lip(i) && lip(i + 1), joined = lip(i) && lip(i - 1);
+    if (!even && (first || (joined && i < sounds.length - 1))) d *= JOINED_CLOSURE[first ? 0 : 1];
+    else if (!even && i >= sounds.length - 2) d *= FINAL_LENGTHENING[vowel(name) ? 1 : 0];
+    // the vowel before the joined closure keeps the time that closure gives up, else it is pulled shut early
+    if (!even && vowel(name) && lip(i + 1) && lip(i + 2)) d += ((SOUND_MS[sounds[i + 1].name][0] / 1e3) * (1 - JOINED_CLOSURE[0])) / rate;
     // a P or B that ends the phrase lets go of the lips again (measured: they part by 2-3 mm); elsewhere the next sound opens them
     if (/^[PB]$/.test(name) && i === sounds.length - 1 && kind.has('PR')) return [{ name, duration: d / 2 }, { name: 'PR', duration: d / 2 }];
+    // the lips let go within the P, whatever comes next
+    if (!even && joined && !first && i < sounds.length - 1 && sounds.slice(i + 1).some((x) => vowel(x.name)) && kind.has('PR')) return [{ name, duration: d / 2 }, { name: 'PR', duration: d / 2 }];
+    // "jumped", "stops", "seemed": no vowel follows to open the lips, yet people part them by 3.3 mm during the T, D, S or Z (decision log 46)
+    if (/^[PBM]$/.test(sounds[i - 1]?.name) && /^(T|D|S|Z|TH)$/.test(name) && !sounds.slice(i + 1).some((x) => vowel(x.name)) && kind.has('PR')) {
+      if (!even) d = Math.max(d, AFTER_LIPS / rate);
+      return [{ name: 'PR', duration: d / 2 }, { name, duration: d / 2 }];
+    }
     return DIPHTHONGS.has(name) ? [{ name: `${name}a`, duration: d / 2 }, { name: `${name}b`, duration: d / 2 }] : [{ name, duration: d }];
   });
   return [{ name: 'rest', duration: 0.3 }, ...items, { name: 'rest', duration: 0.35 }];
@@ -101,22 +122,73 @@ export interface SpeechSegment { start: number; end: number; pose: Pose; strengt
  */
 export const SPEECH_SIZE = 1.1;
 
-/** size scales every pose's distance from rest, except where the lips must meet. */
-export function speechSegments(items: TimelineItem[], table: Viseme[], sideOf: (id: number) => number, size = SPEECH_SIZE): SpeechSegment[] {
+/** size scales every pose's distance from rest, except where the lips must meet; lips = lip strength (SPEECH_LIPS). */
+export function speechSegments(items: TimelineItem[], table: Viseme[], sideOf: (id: number) => number, size = SPEECH_SIZE, lips = SPEECH_LIPS): SpeechSegment[] {
   const byName = new Map(table.map((v) => [v.name, v]));
   const restPose = visemePose(byName.get('rest') ?? DEFAULT_VISEMES[0], sideOf);
   const cache = new Map<string, Pose>();
+  const middle = averagePose(SOUNDS.filter((x) => byName.has(x.name)).map((x) => visemePose(byName.get(x.name)!, sideOf)));
   let t = 0;
   return items.map((it) => {
     const v = byName.get(it.name);
     if (!cache.has(it.name)) {
       const p = v && v.name !== 'rest' ? visemePose(v, sideOf) : restPose;
-      cache.set(it.name, size === 1 || CLOSURES.has(it.name) ? p : scaleFrom(restPose, p, size));
+      let q = lips && v && v.name !== 'rest' ? standOut(middle, p, lips, CLOSURES.has(it.name) || it.name === 'PR') : p;
+      if (ROUNDING[it.name]) q = pucker(q, visemePose(PUCKER, sideOf), restPose, ROUNDING[it.name]);
+      cache.set(it.name, size === 1 || CLOSURES.has(it.name) ? q : scaleFrom(restPose, q, size));
     }
     const seg = { start: t, end: t + it.duration, pose: cache.get(it.name)!, strength: it.name === 'rest' ? REST_STRENGTH : STRENGTH.get(it.name) ?? [0, 0, 0, 0, 0, 0] };
     t += it.duration;
     return seg;
   });
+}
+
+/**
+ * Lip shapes are averages over 13 people, blended with their neighbours and followed a little short by the
+ * tissue; each step pulls every sound towards the same middling mouth. These factors on the distance from the
+ * average sound give the simulated lips the recorded speakers' range again (decision log 46):
+ * sideways, forward, upper lip up/down, lower lip up/down, muscle activation. The jaw is not touched.
+ */
+const LIP_GAIN = { width: 4, forward: 3, upper: 1.8, lower: 1.5, muscles: 2 };
+/** lip strength: 0 = the averaged shapes as they are, 1 = LIP_GAIN; optional, off by default */
+export const SPEECH_LIPS = 0;
+
+/**
+ * Lip rounding added to the averaged shapes: share of the hand-set U's way from rest, sideways and forward only.
+ * The recorded readers barely round (UW: corners 1 mm in at the median, 4 mm in one of ten), which reads as no
+ * rounding at all; ASSUMPTION: aim past the clearest tenth of them (decision log 46).
+ */
+const ROUNDING: Record<string, number> = { UW: 0.75, UH: 0.45, OWa: 0.3, OWb: 0.6, OYa: 0.35, AO: 0.3, AWb: 0.35, W: 0.5 };
+const PUCKER = DEFAULT_VISEMES.find((v) => v.name === 'U')!;
+
+function pucker(p: Pose, u: Pose, rest: Pose, k: number): Pose {
+  const landmarks = Object.fromEntries(LIP_LANDMARKS.map((id) => {
+    const a = p.landmarks[id], b = u.landmarks[id], r = rest.landmarks[id];
+    return [id, [a[0] + k * (b[0] - r[0]), a[1], a[2] + k * (b[2] - r[2])] as [number, number, number]];
+  }));
+  const muscles = Object.fromEntries(Object.keys({ ...p.muscles, ...u.muscles }).map((n) => [n, Math.min(1, Math.max(0, (p.muscles?.[n] ?? 0) + k * ((u.muscles?.[n] ?? 0) - (rest.muscles?.[n] ?? 0))))]));
+  return { jaw: p.jaw, landmarks, muscles };
+}
+
+function averagePose(ps: Pose[]): Pose {
+  const avg = (f: (p: Pose) => number) => ps.reduce((a, p) => a + f(p), 0) / ps.length;
+  const names = new Set(ps.flatMap((p) => Object.keys(p.muscles ?? {})));
+  return {
+    jaw: avg((p) => p.jaw),
+    landmarks: Object.fromEntries(LIP_LANDMARKS.map((id) => [id, [0, 1, 2].map((c) => avg((p) => p.landmarks[id][c])) as [number, number, number]])),
+    muscles: Object.fromEntries([...names].map((m) => [m, avg((p) => p.muscles?.[m] ?? 0)])),
+  };
+}
+
+/** move a sound's lips away from the average sound; closed: keep the height of lips that must meet (P, B, M, F, V) */
+function standOut(mid: Pose, p: Pose, e: number, closed: boolean): Pose {
+  const out = (a: number, b: number, k: number) => a + (1 + (k - 1) * e) * (b - a), G = LIP_GAIN;
+  const landmarks = Object.fromEntries(LIP_LANDMARKS.map((id) => {
+    const a = mid.landmarks[id], b = p.landmarks[id];
+    return [id, [out(a[0], b[0], G.width), !closed && LIP_UPPER.includes(id) ? out(a[1], b[1], G.upper) : !closed && LIP_LOWER.includes(id) ? out(a[1], b[1], G.lower) : b[1], out(a[2], b[2], G.forward)] as [number, number, number]];
+  }));
+  const muscles = Object.fromEntries(Object.keys({ ...mid.muscles, ...p.muscles }).map((n) => [n, Math.min(1, Math.max(0, out(mid.muscles?.[n] ?? 0, p.muscles?.[n] ?? 0, G.muscles)))]));
+  return { jaw: p.jaw, landmarks, muscles };
 }
 
 function scaleFrom(a: Pose, b: Pose, k: number): Pose {

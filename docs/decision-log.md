@@ -2870,6 +2870,38 @@ Sounds only against blending: correlation +0.045 [95% interval +0.025, +0.066] n
 
 Raw: bench/results/speech-net.txt. Scripts: tools/multiface/speech/audio_feats.py, net.py.
 
+## 46. "Jumped", "mushroom", "trampoline": opening after a P, rounding, and joined closures
+
+John: the lips "barely even visibly move", then: "I ate an apple and jumped" looks good until the last "ped", where the mouth barely opens; in "mushroom" the oo does not bring the lip corners closer; "trampoline" has a pause ("tramp...poline").
+
+**Recorded speakers** (Multiface, section 43) against the simulation before this change:
+
+| | recorded | simulated before | now |
+|---|---|---|---|
+| P, B or M, then T/D/S/Z, then a pause (n = 14, 12 of them after M): widest gap above rest | 3.5 mm, 65 ms into the T/D/S/Z | "jumped" 0.7 mm | 3.1 mm |
+| length of that T/D/S/Z | 160 ms | 89 ms | 160 ms |
+| lips shut (gap < 1.5 mm), M then P (n = 25) | 90 ms (middle half 75-115) | "trampoline" 200 ms | 100 ms |
+| lips shut, single M / B / P (n = 347 / 355 / 231) | 75 / 75 / 80 ms | - | - |
+| UW: corner-to-corner width against rest (n = 362) | median -1.0, narrowest tenth -4.0 mm | "mushroom" -1.5 mm | -9.3 mm |
+| 5-95% range over 31 sentences: width / upper lip forward / upper lip height / opening | 6.2 / 2.8 / 4.3 / 9.9 mm | 0.39x / 0.41x / 0.71x / 0.92x | 1.09x / 1.09x / 0.77x / 0.90x |
+
+**Why the lips were weak.** The blended targets already have only 0.5x the recorded width range and 0.6x the forward range (averages over 13 people, then blended with neighbours); the solved tissue follows to 0.4x.
+
+**Changes**
+1. *Release inside a final cluster.* With no vowel left in the phrase, a T, D, S, Z or TH after P, B or M starts with the release shape PR (section 44) for half its length, and lasts at least 160 ms.
+2. *Joined closures.* Neighbouring P/B/M are made once: the first at 0.6 of its length, the last at 0.8 with its second half as release (not at the end of a phrase). The time the first gives up goes to the vowel before, which otherwise closed early ("jump": vowel gap 5.0 -> 3.7 mm without this). Factors tried for [first, last]: 0.5/0.7, 0.6/0.8, 0.7/0.8 give 100, 100, 117 ms shut in "trampoline".
+3. *Rounding.* UW, UH, OW, OY, AO, AW and W get a share (0.3-0.75) of the hand-set U's sideways and forward offsets and its muscles. This is a **deliberate exaggeration**, not a measurement: these readers hardly round, and that looks like no rounding. Other sounds are unchanged, so "I ate an apple and" plays as before.
+4. *Optional slider "Extra lip movement"*, off by default: moves every sound's lips away from the average sound (at 1: width x4, forward x3, upper lip x1.8, lower lip x1.5, activations x2; jaw and closures untouched). Alone, before rounding was added, that setting gave 0.91-1.11x of the recorded range in all lip channels at 2.42 mm error.
+
+**Against the 31 recorded sentences:** text only 2.61 -> 2.83 mm, correlation 0.33 -> 0.32; true timing 2.31 -> 2.50 mm, 0.54 -> 0.51. The rounding causes the increase (width 2.14 -> 2.86 mm): the match is slightly worse in exchange for rounding people can see. P/B/M closed 100% (true timing), 63% (text).
+
+**Limits**
+- Only 2 of the 14 final clusters are P or B; the opening after "mped" is mostly learned from M + D/Z.
+- "Jumped" keeps the lips shut 167 ms (217 before).
+- Rounding shares were chosen by eye and by the simulated width.
+
+Raw: bench/results/speech-real.txt.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
