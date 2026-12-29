@@ -17,6 +17,19 @@ if FR<1:
 if E('NSPK'): k=sorted({d['S'] for d in tr})[:int(E('NSPK'))]; tr=[d for d in tr if d['S'] in k]
 spk=sorted({d['S'] for d in tr}); sid={s:i for i,s in enumerate(spk)}
 PH=sorted({p[0] for d in D for p in d['ph']}); pid={p:i for i,p in enumerate(PH)}
+SSL={}; LI={'3':0,'6':1,'9':2,'12':3}
+import re
+def ssl(d,k):
+    m,l=re.match(r'([a-z]+?)(\d+)$',k).groups(); key=(m,d['S'])
+    if (key,l) not in SSL:
+        z=pickle.load(open(f'/tmp/hf/{m}_{d["S"]}.pkl','rb')); SSL[(key,l)]={n:v[:,LI[l]].astype(np.float32) for n,v in z.items()}
+    return SSL[(key,l)][d['name']]
+PCA={}
+def pca(k):
+    if k not in PCA:
+        X=np.concatenate([ssl(d,k)[c][mask(d)] for d in tr for c in range(3)]); mu=X.mean(0); X=X-mu; w,V_=np.linalg.eigh(X.T@X/len(X)); PCA[k]=(mu,V_[:,::-1][:,:int(E('NPC',64))])
+    return PCA[k]
+COPY=[0]
 def phf(d):
     t=d['t']; o=np.zeros((len(t),len(PH)+2),np.float32); hw=1/60
     for p in d['ph']:
@@ -28,6 +41,8 @@ def x_of(d,kinds):
     for k in kinds.split('+'):
         
         if k=='ph': q.append(phf(d))
+        elif re.match('(hubert|wavlm)',k):
+            mu,B=pca(k); q.append((ssl(d,k)[COPY[0]]-mu)@B)
         elif k=='loud':
             z=A[d['S']][d['name']]['mel'].reshape(len(d['t']),3,80); q.append(np.stack([z[...,a:b].mean(-1) for a,b in((0,20),(20,45),(45,80))],-1).reshape(len(z),-1))
         else: q.append(A[d['S']][d['name']][k])
@@ -58,8 +73,12 @@ def aug(x,r,c0):
     if E('PDROP') and c0: x[...,c0:]*=(r.random((B,1,1))>float(E('PDROP')))
     return x
 def trainnet(kinds,seed):
-    x,y,m=batch(tr,kinds); w=m>0; mu=x[w].mean(0); sd=x[w].std(0)+.1 if 'ph'!=kinds else np.ones(x.shape[2],np.float32); mu=mu if 'ph'!=kinds else 0*mu
-    x=(x-mu)/sd*m[...,None]; r=np.random.default_rng(seed); p=init(r,x.shape[2]); S=np.array([sid[d['S']] for d in tr]); T0=96
+    x,y,m=batch(tr,kinds); w=m>0; XC=[x]
+    if re.search('hubert|wavlm',kinds) and not E('NOCOPY'):
+        for c in(1,2): COPY[0]=c; XC.append(batch(tr,kinds)[0])
+        COPY[0]=0
+    mu=x[w].mean(0); sd=x[w].std(0)+.1 if 'ph'!=kinds else np.ones(x.shape[2],np.float32); mu=mu if 'ph'!=kinds else 0*mu
+    XC=np.stack([(q-mu)/sd*m[...,None] for q in XC]); x=XC[0]; r=np.random.default_rng(seed); p=init(r,x.shape[2]); S=np.array([sid[d['S']] for d in tr]); T0=96
     opt=optax.chain(optax.clip_by_global_norm(5.),optax.adamw(optax.cosine_decay_schedule(LR,ST),weight_decay=WD*10)); st=opt.init(p)
     def lf(p,x,y,m,S,k):
         h=fwd(p,x,k); g=.6*jnp.tanh(p['g']); h=h*jnp.exp(g-g.mean(0))[S][:,None]+(p['o']-p['o'].mean(0))[S][:,None]
@@ -75,8 +94,8 @@ def trainnet(kinds,seed):
     key=jax.random.PRNGKey(seed); n=len(tr); L=np.array([m[i].nonzero()[0].max() for i in range(n)])
     for i in range(ST):
         b=r.integers(0,n,32); s=np.array([r.integers(0,max(1,L[j]-T0//2)) for j in b]); ix=np.minimum(s[:,None]+np.arange(T0),x.shape[1]-1)
-        xb=x[b[:,None],ix]
-        if AUG: xb=aug(xb,r,x.shape[2]-240)
+        xb=XC[(r.integers(0,len(XC),len(b))[:,None],b[:,None],ix)]
+        if AUG and 'mel' in kinds: xb=aug(xb,r,x.shape[2]-240)
         p,st,l=step(p,st,xb,y[b[:,None],ix],m[b[:,None],ix]*(s[:,None]+np.arange(T0)<x.shape[1]),S[b],jax.random.fold_in(key,i))
     return lambda Ds:(lambda q:np.asarray(fwd(p,(q[0]-mu)/sd*q[2][...,None])))(batch(Ds,kinds))
 def score(name,P,Ds,boot=None):

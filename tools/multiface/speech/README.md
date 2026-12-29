@@ -19,3 +19,9 @@ Run in `/tmp/exp` with `net.py` and `audio_feats.py` copied there (`fit.py`, `da
 2. `TEXT=1 SEEDS=4 STEPS=800 DROP=.5 H=192 COR=15 python3 net.py blend,ph` and
    `SEEDS=4 STEPS=800 DROP=.4 H=128 COR=15 AUG=1 python3 net.py ph+mel` (or `mel`): the held-out table.
 3. `VAL=1` = tuning split, `FOLD=0..3` = speaker folds, `FRAC=.25` = share of the sentences, `NSPK=5` = number of speakers.
+
+## Pretrained speech models (decision log 46)
+Also needs `pip install onnx` and `onnx/model.onnx` of Xenova/wavlm-base-plus (and/or Xenova/hubert-base-ls960) from Hugging Face as `/tmp/hf/wavlm.onnx` / `/tmp/hf/hubert.onnx`.
+
+1. `ssl_feats.py wavlm prep`, then `ssl_feats.py wavlm <speaker>` for each speaker.
+2. `SEEDS=4 STEPS=600 DROP=.5 H=128 COR=15 NPC=64 TAG=F python3 net.py wavlm6`; `avg.py ph+melF wavlm6F` averages two saved runs.

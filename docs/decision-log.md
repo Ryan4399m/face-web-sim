@@ -2870,6 +2870,38 @@ Sounds only against blending: correlation +0.045 [95% interval +0.025, +0.066] n
 
 Raw: bench/results/speech-net.txt. Scripts: tools/multiface/speech/audio_feats.py, net.py.
 
+## 46. A large pretrained speech model as input (Dec 29)
+
+Follows step 3 of section 45. HuBERT base and WavLM base+ (12 layers, trained on many hours of unlabelled speech) run frozen on the recording. One layer's output, reduced to 64 numbers per frame by PCA on the training sentences, replaces the text and the log-mel. Rest of the network, split and test as in section 45. In training a random one of three copies is used (normal, resampled to 0.88 and 1.14 speed with times mapped back), to imitate other voices.
+
+**Tuning split** (new / known speaker correlation, 1 seed): sounds + log-mel 0.750 / 0.715; HuBERT layer 3 0.684 / 0.794, layer 6 0.739 / 0.790, layer 9 0.746 / 0.784, layer 12 0.736 / 0.776; WavLM layer 6 0.756 / 0.788, layer 9 0.746 / 0.770, layer 12 0.753 / 0.753. Adding the sounds from the text did not help HuBERT or WavLM. The altered copies made no clear difference (0.756 with, 0.763 without). WavLM layer 6 with dropout 0.5 was then fixed.
+
+**Held-out sentences** (4 seeds)
+
+| method | needs | new speaker (30): error mm / corr. / weak P/B/M | known speaker (92) |
+|---|---|---|---|
+| blending (section 43) | sounds + times | 2.60 / 0.571 / 34% | 2.17 / 0.622 / 31% |
+| network, sounds + audio (section 45) | sounds + times + audio | 2.51 / 0.647 / 6% | 2.05 / 0.693 / 7% |
+| **network on WavLM layer 6** | **audio only** | **2.46 / 0.679 / 2%** | **1.87 / 0.747 / 6%** |
+| average of the last two | sounds + times + audio | 2.45 / 0.686 / 4% | 1.91 / 0.742 / 6% |
+
+WavLM against blending: +0.108 [+0.060, +0.163] new speaker, +0.125 [+0.106, +0.146] known. Against sounds + audio: +0.032 [0.000, +0.070] and +0.054 [+0.038, +0.069].
+
+**Speaker folds** (every speaker held out once, 2 seeds), new-speaker correlation: blending 0.643 / 0.652 / 0.602 / 0.468, sounds + audio 0.707 / 0.699 / 0.659 / 0.503, WavLM 0.731 / 0.741 / 0.700 / 0.549.
+
+**Why it matters.** The audio alone is now better than text with perfect sound times. No transcript, dictionary or alignment is needed, so the timing problem of sections 43 and 45 disappears whenever there is a recording. It also needs no list of sounds, which is attractive for Squamish, but that is untested.
+
+**Cost.** Only the first 7 of the 12 layers are needed: 236 MB, or 86 MB with 8-bit weights. 4 s of audio takes 0.35 s on one server core. Not run in a browser, and the accuracy with 8-bit weights is not measured.
+
+**Limits**
+- Target motion only, before the muscles and the solver, as in section 45.
+- Needs a recording. Typed text would need a synthetic voice first (untested), otherwise blending stays.
+- 30 new-speaker sentences from 3 people. The held-out set is the one used in sections 43 and 45.
+- PCA + small network on frozen features; fine-tuning and training a small student (arXiv 2507.18352) not tried.
+- WavLM's licence is in Microsoft's UniSpeech repository and was not read; HuBERT base is Apache-2.0 and was close on the tuning split. The motion data stays CC BY-NC.
+
+Raw: bench/results/speech-pretrained.txt. Scripts: tools/multiface/speech/ssl_feats.py, net.py, avg.py.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -2951,3 +2983,5 @@ Raw: bench/results/speech-net.txt. Scripts: tools/multiface/speech/audio_feats.p
 - Tiny is not small enough: High-quality, low-resource facial animation models through hybrid knowledge distillation. ACM TOG 2025. arXiv:2507.18352.
 - NVIDIA. Audio2Face-3D: Audio-driven Realistic Facial Animation For Digital Avatars. arXiv:2508.16401, 2025. Code: https://github.com/NVIDIA/Audio2Face-3D
 - Towards Language-Agnostic Speech Inversion. arXiv:2607.05060, 2026.
+- Hsu, Bolte, Tsai, Lakhotia, Salakhutdinov, Mohamed. HuBERT: Self-Supervised Speech Representation Learning by Masked Prediction of Hidden Units. IEEE/ACM TASLP 29, 2021. arXiv:2106.07447. Weights: https://huggingface.co/facebook/hubert-base-ls960
+- Chen, et al. WavLM: Large-Scale Self-Supervised Pre-Training for Full Stack Speech Processing. IEEE JSTSP 16(6), 2022. arXiv:2110.13900. Weights: https://huggingface.co/microsoft/wavlm-base-plus
