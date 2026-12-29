@@ -68,6 +68,8 @@ export interface FaceSimOptions {
    * nodes nearly still within the few iterations of a frame
    */
   contactH0Dir: 'normal' | 'iso';
+  /** dynamic frames: lips count as touching up to this far beyond the contact distance (m) for that stiffness; before decision log 44: 0.001 */
+  contactH0LipBand: number;
   /**
    * Landmark targets (decision log 25): 'blend' = one smooth displacement field over each
    * control region, the landmark offsets blended with weights that sum to 1 (linear-blend-
@@ -141,6 +143,7 @@ export const DEFAULT_SIM_OPTIONS: FaceSimOptions = {
   collision: DEFAULT_CONTACT,
   contactH0: 1,
   contactH0Dir: 'normal',
+  contactH0LipBand: 0,
   landmarkBlend: 'blend',
   skinBending: SKIN_BENDING,
   // lip-rim wire on every lip line and node layer (decision log 35)
@@ -625,7 +628,7 @@ export class FaceSim {
     // quasi-static solves: only active contacts (refreshed every 10 iterations), since a
     // stiff H0 entry on a free node slows its convergence (gravity sag: 55 -> 467 iterations)
     const band = Number.isFinite(h) ? 0.001 : 0;
-    const pre = c && this.opts.contactH0 ? contactPreconditioner(c, this.x, this.opts.contactH0, band, this.opts.contactH0Dir) : undefined;
+    const pre = c && this.opts.contactH0 ? contactPreconditioner(c, this.x, this.opts.contactH0, band, this.opts.contactH0Dir, Number.isFinite(h) ? this.opts.contactH0LipBand : band) : undefined;
     return {
       h, xt, gravity: this.opts.gravity, att: this.att, fixed: this.opts.boneMode === 'hard' ? this.fixed : undefined,
       contact: c, contactPre: pre, bend: this.bend,

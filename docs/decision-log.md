@@ -2759,13 +2759,61 @@ The shapes in the app were refitted on all 612 sentences, so these 31 were seen 
 
 **Limits**
 - From text alone the correlation is 0.32, with true timing 0.53: guessing when each sound happens is now the largest remaining error. Taking the times from a voice recording would close it.
-- The lips sometimes stay together ~40 ms too long after M and then part within one or two frames (peak 350 mm/s). Cause not found.
+- The lips sometimes stay together ~40 ms too long after M and then part within one or two frames (peak 350 mm/s). Cause found and fixed in section 44.
 - Chin skin stands in for the jaw. 30 Hz can miss the shortest closures.
 - An average of 13 people reading in a studio; individual style is lost. One pronunciation per word.
 - English only. Squamish sounds need their own recordings.
 - Numbers are averages from CC BY-NC data; check that licence before any commercial use.
 
 Raw: bench/results/speech-fit.json, bench/results/speech-real.txt.
+
+## 44. The M and P in "jump": lips that part on time, and a P that lets go
+
+John: "the m and p in jump look wierd still, the p doesnt open, and it just moves slightly downwad the lips."
+
+**What people do.** The same Multiface recordings (section 43), lip gap relative to rest:
+
+| | n | gap when closed | opens again by (median, quartiles) | share opening > 1.5 mm |
+|---|---|---|---|---|
+| P at the end of a phrase | 33 | 0.27 mm | 2.2 mm (0.5 / 2.2 / 3.0), peak 0.11-0.135 s after closing | 67% |
+| P before a vowel | 147 | - | 4.6 mm | 95% |
+| M at the end of a phrase | 18 | about shut (0.8 mm) | - | - |
+
+**Causes**
+1. *No release.* Nothing follows the P of "jump", so the timeline went from closed P to closed rest. Simulated gap from P on: 0.0 mm.
+2. *Lips stuck after closures.* L-BFGS starts each frame from an initial Hessian H0 that includes the contact stiffness (2·10⁴ N/m) for every lip node within 1 mm **beyond** the contact distance (sections 18, 30). Lips that are near but no longer touching then resist parting, and the app's 6 iterations a frame do not undo it. With 80 iterations, or with contact out of H0, the lips part on time. So it was unfinished solving, not the contact force. (A first guess, that lips cross and the penalty holds them crossed, was tested by detecting crossed nodes each frame: none at the middle of the lips. Dropped.)
+3. *Over-pressed closures.* The averaged P/B/M targets, refitted against active contact, asked for 3-5 mm of overlap (held pose with contact off).
+
+**Fixes**
+- `contactH0LipBand` = 0 (was 1 mm): lip-lip contact enters H0 only where the lips touch. Dynamic frames only.
+- P/B/M goals now ask for 0.5 mm of overlap and their muscle fits run without contact (2 mm remains with contact off). Closure strength +0.5 (log weight, upper and lower lip) so that lips still meet next to an open vowel.
+- New item PR, "P lets go", in the second half of a phrase-final P or B: the measured release shape of the 22 final Ps that open. Aimed 1.4 mm further because the short item never gets all the way. Elsewhere the next sound opens the lips.
+
+Solver, 6 iterations against an 80-iteration run of the same sounds (`bench/lip-release.ts`; approximate times, 3 runs in parallel):
+
+| sounds | band | lip error RMS / worst (mm) | worst gap error (mm) | opening late by (frames) | ms/frame |
+|---|---|---|---|---|---|
+| JH AH M P | 1 mm (before) | 0.29 / 2.5 | 3.4 | never reached 2 mm | 37 |
+| JH AH M P | **0** | **0.05 / 0.4** | **0.2** | **0** | 40 |
+| T UW M AH CH | 1 mm | 0.28 / 3.1 | 4.9 | 19 | 40 |
+| T UW M AH CH | **0** | **0.08 / 0.7** | **0.6** | **0** | 46 |
+| B AA B IY M AE P | 1 mm | 0.21 / 2.6 | 2.9 | 3 | 36 |
+| B AA B IY M AE P | **0** | **0.07 / 0.6** | **0.4** | **0** | 48 |
+
+Alternatives, "T UW M AH CH", before the closure strength was final: keep the band but scale the lip stiffness in H0 to 0.3 / 0.1 / 0.05 / 0: 19 / 1 / 0 / 0 frames late, RMS 0.19 / 0.09 / 0.07 / 0.09 mm, but 10-60% slower than the band of 0 at full stiffness on most words, because active contacts then converge slowly.
+
+"jump", gap at the middle of the lips above rest (mm): AH up to 5.3 before, 5.0 now; M closes to 0.4 / 0.1; P 0.0 / 0.2; **then opens to 0.0 before, 2.4 now**. "map" and "stop" also open to 2.4, but their P closes only to 0.5 mm.
+
+Closure strength / release strength tried (gap ranges of "jump"): +1.5 pulled the vowel shut (AH 3.0 mm); 0 left the P of "stop" at 0.8 mm; +0.5 was kept.
+
+Against the 31 recorded sentences (as in section 43): text only 2.64 -> 2.61 mm, correlation 0.32 -> 0.33, P/B/M closed 63% -> 61%; true timing 2.35 -> 2.31 mm, 0.53 -> 0.54, closed 100% both.
+
+**Limits**
+- 3 to 12 ms more per frame while speaking (this container).
+- Every final P and B lets go; a third of the recorded ones hardly do. For B this is assumed from P. The release strength, the extra 1.4 mm and the half-and-half split are chosen, not fitted.
+- 30 Hz recordings show 3-4 frames of a release.
+
+Raw: bench/results/lip-release.txt, bench/results/speech-real.txt.
 
 ## References
 

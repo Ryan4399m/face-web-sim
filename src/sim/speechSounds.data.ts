@@ -11,7 +11,7 @@ export const SOUNDS: (Viseme & { strength: number[] })[] = [
   { name: "AWb", jaw: 0.4, spread: -1.3, protrude: 0.3, close: -0.6, tuck: 0, lift: -3.3, kind: "v", strength: [0.3,-0.6,-0.2,0.7,-0.6,-0.7] },
   { name: "AYa", jaw: 3.3, spread: -0.8, protrude: 0, close: -6.2, tuck: 0, lift: -4.2, kind: "v", strength: [-0.2,-0.1,-1,-0.2,0.2,-0.1] },
   { name: "AYb", jaw: 2.7, spread: 2.4, protrude: 1.3, close: -1.5, tuck: 0, lift: -3.7, kind: "v", strength: [-2,-0.2,0.2,0.5,0.1,-0.1] },
-  { name: "B", jaw: 0, spread: -0.7, protrude: 0, close: 2.4, tuck: 0, lift: -3.7, kind: "c", strength: [1.1,0.8,0.5,0.2,0.6,0.5] },
+  { name: "B", jaw: 0, spread: -0.7, protrude: 0, close: 2.5, tuck: 0, lift: -3.8, kind: "c", strength: [1.6,1.3,0.5,0.2,0.6,0.5] },
   { name: "CH", jaw: 0, spread: 3.4, protrude: 4.2, close: -5.2, tuck: 0, lift: -4.1, kind: "c", strength: [0.2,0.3,0.2,-0.7,0.5,0.7] },
   { name: "D", jaw: 0.6, spread: 0.7, protrude: 0.4, close: 1.9, tuck: 0, lift: -1.2, kind: "c", strength: [-0.3,-0.1,0.1,-0.7,-0.1,0] },
   { name: "DH", jaw: 1.4, spread: 1.4, protrude: 1.6, close: 1.6, tuck: 0, lift: -1.6, kind: "c", strength: [0.3,1.2,0.1,0.3,0.5,1] },
@@ -27,14 +27,14 @@ export const SOUNDS: (Viseme & { strength: number[] })[] = [
   { name: "JH", jaw: 0, spread: 1.4, protrude: 1.8, close: -2.7, tuck: 0, lift: -3.1, kind: "c", strength: [1.2,0.5,0.5,0.1,1.6,0.9] },
   { name: "K", jaw: 1.6, spread: 1.4, protrude: 1.3, close: 1.2, tuck: 0, lift: -1.5, kind: "c", strength: [-0.5,-1,-0.4,-0.2,-1.7,-0.9] },
   { name: "L", jaw: 1.9, spread: 1, protrude: 1.2, close: 3.9, tuck: 0, lift: -0.5, kind: "c", strength: [-0.5,-0.8,-0.3,-0.5,-0.8,-0.7] },
-  { name: "M", jaw: 0, spread: -0.9, protrude: 0, close: 3.2, tuck: 0, lift: -2.8, kind: "c", strength: [1,0.6,-0.6,-0.6,0.5,0.4] },
+  { name: "M", jaw: 0, spread: -0.9, protrude: 0, close: 3.2, tuck: 0, lift: -3, kind: "c", strength: [1.5,1.1,-0.6,-0.6,0.5,0.4] },
   { name: "N", jaw: 0.7, spread: 0.6, protrude: 0, close: 2.1, tuck: 0, lift: -1.1, kind: "c", strength: [-1.4,-1,0,-0.8,-1.7,-1] },
   { name: "NG", jaw: 1.1, spread: 1.2, protrude: 1, close: 1.1, tuck: 0, lift: -1.7, kind: "c", strength: [-1.3,-1.2,-0.1,-0.6,-1.4,-1] },
   { name: "OWa", jaw: 2.3, spread: 1.3, protrude: 2.8, close: 0.9, tuck: 0, lift: -2, kind: "v", strength: [-0.8,0.6,0.3,1.3,0.8,0.3] },
   { name: "OWb", jaw: 0.7, spread: 0.4, protrude: 1.9, close: 4.4, tuck: 0, lift: -1.2, kind: "v", strength: [1.1,-0.3,0.6,-0.5,-0.8,-0.9] },
   { name: "OYa", jaw: 1.6, spread: -2.1, protrude: 1.8, close: 1, tuck: 0, lift: -3.1, kind: "v", strength: [0.1,0.3,0.7,0.8,0.6,0.3] },
   { name: "OYb", jaw: 2.1, spread: 1.5, protrude: 1, close: 1, tuck: 0, lift: -2.8, kind: "v", strength: [-0.4,0.4,0,-0.2,0.5,0.4] },
-  { name: "P", jaw: 0, spread: -0.6, protrude: 0, close: 1.8, tuck: 0, lift: -3.7, kind: "c", strength: [1.3,0.3,-0.2,0.3,0.5,0.1] },
+  { name: "P", jaw: 0, spread: -0.6, protrude: 0, close: 2.3, tuck: 0, lift: -3.9, kind: "c", strength: [1.8,0.8,-0.2,0.3,0.5,0.1] },
   { name: "R", jaw: 1.5, spread: 1.8, protrude: 3.1, close: 2.4, tuck: 0, lift: -2.1, kind: "c", strength: [-0.3,0.1,-0.6,-0.5,-0.3,0.1] },
   { name: "S", jaw: 0, spread: 1.2, protrude: 0.8, close: -0.6, tuck: 0, lift: -1.9, kind: "c", strength: [0.7,0.7,0.6,0.3,0.8,0.7] },
   { name: "SH", jaw: 0, spread: 1.8, protrude: 2.6, close: -3.8, tuck: 0, lift: -3.4, kind: "c", strength: [0.7,0.4,0.9,0.8,1.8,1] },
@@ -47,6 +47,7 @@ export const SOUNDS: (Viseme & { strength: number[] })[] = [
   { name: "Y", jaw: 2.1, spread: 1.7, protrude: 1.6, close: 3.1, tuck: 0, lift: -0.7, kind: "c", strength: [-0.7,-0.6,0.5,0.4,-0.7,-0.3] },
   { name: "Z", jaw: 0, spread: 1, protrude: 0.6, close: 0.9, tuck: 0, lift: -1.5, kind: "c", strength: [0.7,0.3,0.3,-1,0.7,0.5] },
   { name: "ZH", jaw: 0, spread: 3, protrude: 3.9, close: -4.4, tuck: 0, lift: -4.2, kind: "c", strength: [1.5,1.6,0.5,-0.3,1.1,1.5] },
+  { name: "PR", jaw: 1.2, spread: 0, protrude: 0, close: 2.1, tuck: 0, lift: -2.2, kind: "c", strength: [2,2,0,0,0,2] },
 ];
 /** mean duration (ms): [unstressed, stressed] for vowels, [any] for consonants */
 export const SOUND_MS: Record<string, number[]> = {"AA":[74,92],"AE":[75,106],"AH":[52,71],"AO":[85,108],"AW":[96,119],"AY":[105,147],"B":[63],"CH":[114],"D":[55],"DH":[59],"EH":[55,75],"ER":[86,137],"EY":[88,111],"F":[87],"G":[75],"HH":[72],"IH":[51,69],"IY":[80,105],"JH":[97],"K":[79],"L":[68],"M":[80],"N":[61],"NG":[80],"OW":[84,107],"OY":[147,174],"P":[80],"R":[66],"S":[101],"SH":[136],"T":[58],"TH":[91],"UH":[43,63],"UW":[69,104],"V":[64],"W":[79],"Y":[76],"Z":[91],"ZH":[111]};
