@@ -82,6 +82,7 @@ npm run bench     # solver benchmark, writes bench/results/latest.{json,md} (~10
 | `src/sim/faceSim.ts` | poses, jaw kinematics, min-jerk transitions, time stepping |
 | `src/app/` | three.js UI and Web Worker |
 | `test/` | acceptance tests (finite differences, E/ν recovery, hanging column vs ρgL²/2E) |
+| `src/app/voicePanel.ts`, `src/app/voice.worker.ts`, `src/sim/voiceNet.ts`, `src/sim/voicePose.ts` | "Speak from a voice": recording -> speech model -> lip and chin motion -> muscles, all in the browser; decision log 47 |
 | `bench/` | solver benchmark; `bench/photo-eval.ts` closed-loop photo accuracy test; `bench/skin-look.ts` skin-look quality, size and frame time; `bench/real-faces.ts` webcam/photo matching and head fit on real faces with measured 3-D motion (Multiface, fetched by `tools/multiface/`, not committed) |
 
 ## Known limitations
@@ -99,6 +100,14 @@ uploaded) and sets targets for the brows, eyelids, lips and jaw. Take a neutral
 photo first ("Set as neutral"), then the expression, from the same view.
 `npm run dev` / `npm run build` copy the runtime and download the model
 (sha256-checked) into `public/`; they are not stored in git.
+
+## Speak from a voice
+
+Load or record a clip (up to 30 s) and the face says it. `npm run build` makes the speech model it needs,
+`public/models/voice-model.onnx` (86 MB, not in git): it downloads WavLM base+ (378 MB, once) and shrinks it with
+`tools/voice-model.py`, which needs Python 3 with `venv`. If that fails, the build goes on and only this option is missing.
+Before `npm run dev`, run `node tools/voice-model.mjs` yourself. `VOICE_MODEL=skip` leaves it out.
+On your own server, `dist/` is all that is needed.
 
 ## Licence
 

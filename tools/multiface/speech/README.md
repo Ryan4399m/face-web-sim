@@ -25,3 +25,8 @@ Also needs `pip install onnx` and `onnx/model.onnx` of Xenova/wavlm-base-plus (a
 
 1. `ssl_feats.py wavlm prep`, then `ssl_feats.py wavlm <speaker>` for each speaker.
 2. `SEEDS=4 STEPS=600 DROP=.5 H=128 COR=15 NPC=64 TAG=F python3 net.py wavlm6`; `avg.py ph+melF wavlm6F` averages two saved runs.
+
+## The network in the app (decision log 47)
+1. `tools/voice-model.mjs`, copy `public/models/voice-model.onnx` to `/tmp/hf/wavlm_q.onnx`, then `ssl_feats_8bit.py wavlm <speaker>`.
+2. `ALLDATA=1 FULL=1 NOCOPY=1 SEEDS=3 STEPS=600 DROP=.5 H=128 COR=15 NPC=64 EXPORT=public/data/voice-net.bin python3 net.py wavlmq6`
+   (without `ALLDATA` for the network of the held-out test).

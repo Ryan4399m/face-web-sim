@@ -2902,6 +2902,47 @@ WavLM against blending: +0.108 [+0.060, +0.163] new speaker, +0.125 [+0.106, +0.
 
 Raw: bench/results/speech-pretrained.txt. Scripts: tools/multiface/speech/ssl_feats.py, net.py, avg.py.
 
+## 47. "Speak from a voice" in the app (Dec 29)
+
+The network of section 46 built into the app as an option: load or record up to 30 s, and the face says it in time with the sound. Typed words are unchanged. The audio never leaves the computer.
+
+**Chain.** audio -> 16 kHz mono -> WavLM base+ (first 7 layers, 8 bit) -> small network (3 seeds averaged, 1.6 MB) -> six lip and chin positions, 30 per second -> each frame written as a non-negative mix of the 44 fitted muscle poses of section 43 -> FEM solver. The mouth starts and ends at rest.
+
+**Making the speech model small enough** (tuning split, new / known speaker correlation)
+
+| version | size | WavLM | HuBERT |
+|---|---|---|---|
+| full, layer 6 | 236 MB | 0.773 / 0.795 | 0.721 / 0.805 |
+| ready-made 8-bit file, last layer | 95 MB | 0.688 / 0.678 | 0.717 / 0.727 |
+| **own 8-bit, layer 6: only the matrix products, sound front end kept in full** | **86 MB** | **0.764 / 0.795** | 0.722 / 0.805 |
+
+Held-out sentences with the 86 MB version: 0.679 / 0.747 (section 46, full size: 0.679 / 0.747). WavLM was chosen for its lead on new speakers. The network in the app is trained on all 612 sentences, silences included; the tests below use one that never saw the test speakers or sentences.
+
+**On the simulated face** (bench/voice-real.ts, the 31 held-out sentences of section 43)
+
+| | error mm | correlation | lip opening error / corr. | opening size |
+|---|---|---|---|---|
+| typed text, blending | 2.61 | 0.333 | 3.96 / 0.42 | 0.97 x |
+| blending given the true sound times | 2.31 | 0.543 | 3.30 / 0.67 | 0.96 x |
+| voice, no correction | 2.25 | 0.660 | 3.38 / 0.81 | 0.85 x |
+| **voice, corrected (in the app)** | **2.02** | **0.661** | **2.61 / 0.82** | 1.16 x |
+
+All three rows with real timing bring the lips within 1.5 mm of the rest gap on every P/B/M; typed text on 61%, partly because its closures fall at the wrong time. The blending was fitted on these sentences too, the network was not, so the comparison favours the blending.
+
+*Correction.* The tissue follows short in width and protrusion. Each channel is aimed further by 1.4 (upper lip), 1.05 (lower lip), 1.9 (width), 2.2 and 1.9 (upper, lower lip forward), 1.15 (chin). Four settings were compared on 20 training sentences and the one with the lowest error kept. On the held-out sentences the 5-95% range is then 0.94 / 1.00 / 0.51 / 0.71 / 0.67 / 0.89 of the speakers'. What is still missing in width is mostly missing in the prediction itself (0.46), not in the tissue.
+
+**In the browser** (headless Chromium on a server, one thread): 3.8 s of speech ready in 1.5 s, 6 s the first time from a local server. Python and browser versions of the whole chain differ by 0.025 mm on average. File loading, recording with a fake microphone, stopping, a bad file and typed words afterwards were checked. Nothing is downloaded until the option is used: 86 MB model (then kept in the browser's cache), 15 MB runtime (4 MB compressed), 1.6 MB network.
+
+**Limits**
+- Not tried with a real microphone, on a phone, or in Safari or Firefox.
+- English readers in a studio. Noise, singing, children and other languages, Squamish included, are untested.
+- No tongue. Expression and emotion are not predicted.
+- Lip width moves about half as far as the speakers'.
+- The model file is made during `npm run build` (Python 3 and a 378 MB download, one time); without them the site builds without this option.
+- Licences: the speech model is CC BY-SA 3.0, the small network is trained on CC BY-NC data, so not for commercial use.
+
+Raw: bench/results/voice-real.txt.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
