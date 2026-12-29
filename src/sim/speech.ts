@@ -79,7 +79,7 @@ export function textToSounds(text: string, table: Viseme[], phonemeMode: boolean
 
 /**
  * Lip closures side by side (M then P or B) are made once: lips shut 90 ms (median of 25 recorded M-P pairs), a single
- * M, P or B 75-80 ms. Length of [the first, the last] against its length alone; tuned on the simulated face (decision log 46).
+ * M, P or B 75-80 ms. Length of [the first, the last] against its length alone; tuned on the simulated face (decision log 48).
  */
 const JOINED_CLOSURE = [0.6, 0.8];
 
@@ -103,7 +103,7 @@ export function speechTimeline(sounds: Sound[], table: Viseme[], rate = 1, even 
     if (/^[PB]$/.test(name) && i === sounds.length - 1 && kind.has('PR')) return [{ name, duration: d / 2 }, { name: 'PR', duration: d / 2 }];
     // the lips let go within the P, whatever comes next
     if (!even && joined && !first && i < sounds.length - 1 && sounds.slice(i + 1).some((x) => vowel(x.name)) && kind.has('PR')) return [{ name, duration: d / 2 }, { name: 'PR', duration: d / 2 }];
-    // "jumped", "stops", "seemed": no vowel follows to open the lips, yet people part them by 3.3 mm during the T, D, S or Z (decision log 46)
+    // "jumped", "stops", "seemed": no vowel follows to open the lips, yet people part them by 3.3 mm during the T, D, S or Z (decision log 48)
     if (/^[PBM]$/.test(sounds[i - 1]?.name) && /^(T|D|S|Z|TH)$/.test(name) && !sounds.slice(i + 1).some((x) => vowel(x.name)) && kind.has('PR')) {
       if (!even) d = Math.max(d, AFTER_LIPS / rate);
       return [{ name: 'PR', duration: d / 2 }, { name, duration: d / 2 }];
@@ -146,7 +146,7 @@ export function speechSegments(items: TimelineItem[], table: Viseme[], sideOf: (
 /**
  * Lip shapes are averages over 13 people, blended with their neighbours and followed a little short by the
  * tissue; each step pulls every sound towards the same middling mouth. These factors on the distance from the
- * average sound give the simulated lips the recorded speakers' range again (decision log 46):
+ * average sound give the simulated lips the recorded speakers' range again (decision log 48):
  * sideways, forward, upper lip up/down, lower lip up/down, muscle activation. The jaw is not touched.
  */
 const LIP_GAIN = { width: 4, forward: 3, upper: 1.8, lower: 1.5, muscles: 2 };
@@ -156,7 +156,7 @@ export const SPEECH_LIPS = 0;
 /**
  * Lip rounding added to the averaged shapes: share of the hand-set U's way from rest, sideways and forward only.
  * The recorded readers barely round (UW: corners 1 mm in at the median, 4 mm in one of ten), which reads as no
- * rounding at all; ASSUMPTION: aim past the clearest tenth of them (decision log 46).
+ * rounding at all; ASSUMPTION: aim past the clearest tenth of them (decision log 48).
  */
 const ROUNDING: Record<string, number> = { UW: 0.75, UH: 0.45, OWa: 0.3, OWb: 0.6, OYa: 0.35, AO: 0.3, AWb: 0.35, W: 0.5 };
 const PUCKER = DEFAULT_VISEMES.find((v) => v.name === 'U')!;

@@ -2870,7 +2870,7 @@ Sounds only against blending: correlation +0.045 [95% interval +0.025, +0.066] n
 
 Raw: bench/results/speech-net.txt. Scripts: tools/multiface/speech/audio_feats.py, net.py.
 
-## 46. "Jumped", "mushroom", "trampoline": opening after a P, rounding, and joined closures
+## 48. "Jumped", "mushroom", "trampoline": opening after a P, rounding, and joined closures
 
 John: the lips "barely even visibly move", then: "I ate an apple and jumped" looks good until the last "ped", where the mouth barely opens; in "mushroom" the oo does not bring the lip corners closer; "trampoline" has a pause ("tramp...poline").
 

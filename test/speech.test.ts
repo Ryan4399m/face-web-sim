@@ -94,7 +94,7 @@ describe('speech from recorded speakers (decision log 43)', () => {
     expect(full).toBeGreaterThan(3);
     expect(Math.abs(at(6) - full)).toBeLessThan(1);
   });
-  it('"jumped": the P lets go during the T, and only there (decision log 46)', () => {
+  it('"jumped": the P lets go during the T, and only there (decision log 48)', () => {
     const names = (w: string) => play(w).items.map((it) => it.name).join(' ');
     expect(names('jumped')).toBe('rest JH AH M P PR T rest');
     expect(names('stops')).toBe('rest S T AA P PR S rest');
@@ -106,14 +106,14 @@ describe('speech from recorded speakers (decision log 43)', () => {
     expect(Math.min(...by.P)).toBeLessThan(0.5);
     expect(Math.max(...by.PR, ...by.T)).toBeGreaterThan(2.5);
   });
-  it('lip strength widens the difference between sounds, leaves the jaw and the lip closures (decision log 46)', () => {
+  it('lip strength widens the difference between sounds, leaves the jaw and the lip closures (decision log 48)', () => {
     const seg = (name: string, lips: number) => speechSegments([{ name, duration: 0.1 }], MEASURED_VISEMES, sideOf, 1, lips)[0].pose;
     const width = (n: string, lips: number) => { const l = seg(n, lips).landmarks; return (l[291][0] - l[61][0]) * 1e3; };
     expect(width('IY', 1) - width('AH', 1)).toBeCloseTo(4 * (width('IY', 0) - width('AH', 0)), 6);
     expect(seg('W', 1).jaw).toBe(seg('W', 0).jaw);
     expect(seg('M', 1).landmarks[13][1]).toBe(seg('M', 0).landmarks[13][1]);
   });
-  it('"mushroom": the lip corners come together for the oo (decision log 46)', () => {
+  it('"mushroom": the lip corners come together for the oo (decision log 48)', () => {
     const { items, segs, pose } = play('mushroom', 1.1), { sim } = makeSim();
     const i = items.findIndex((it) => it.name === 'UW'), end = (segs[i].start + segs[i].end) / 2;
     const width = () => (sim.x[291 * 3] - sim.x[61 * 3]) * 1e3;
@@ -123,7 +123,7 @@ describe('speech from recorded speakers (decision log 43)', () => {
     expect(width() - w0).toBeLessThan(-5);
     expect(sim.x[13 * 3 + 1] - sim.x[14 * 3 + 1]).toBeGreaterThan(0);
   });
-  it('"trampoline": M and P are one short closure, not a pause (decision log 46)', () => {
+  it('"trampoline": M and P are one short closure, not a pause (decision log 48)', () => {
     const { items, segs, pose, at } = play('trampoline', 1.1), { sim } = makeSim();
     for (let i = 0; i < 30; i++) { sim.setPose(pose(0)); sim.step(); }
     const gap = () => (sim.x[13 * 3 + 1] - sim.x[14 * 3 + 1]) * 1e3, g0 = gap();
