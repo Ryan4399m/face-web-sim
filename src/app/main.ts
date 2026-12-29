@@ -1103,7 +1103,7 @@ function updatePlayhead(t: number) {
 $('tlPlay').onclick = () => {
   if (!tl.length || !rest) return;
   if (measured()) {
-    const segments = speechSegments(tl, spoken, sideOf, +$<HTMLInputElement>('speechSize').value);
+    const segments = speechSegments(tl, spoken, sideOf, +$<HTMLInputElement>('speechSize').value, +$<HTMLInputElement>('speechLips').value);
     send({ type: 'speak', segments, stretch: 1 / tlRate });
     lastSent = structuredClone(segments[segments.length - 1].pose);
     labGroup = undefined;
@@ -1125,6 +1125,8 @@ const rate = $<HTMLInputElement>('rate');
 rate.oninput = () => ($('rateVal').textContent = `${(+rate.value).toFixed(2)}×`);
 const speechSize = $<HTMLInputElement>('speechSize');
 speechSize.oninput = () => ($('speechSizeVal').textContent = `${(+speechSize.value).toFixed(2)}×`);
+const speechLips = $<HTMLInputElement>('speechLips');
+speechLips.oninput = () => ($('speechLipsVal').textContent = `${(+speechLips.value).toFixed(2)}`);
 /** the two speech modes have different phoneme names, so the timeline starts over */
 $('measuredSpeech').onchange = () => {
   $('measuredOnly').hidden = !measured();

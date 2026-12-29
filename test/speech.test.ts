@@ -73,7 +73,7 @@ describe('speech from recorded speakers (decision log 43)', () => {
   it('"jump": the lips part for the vowel, meet for M, and the final P lets go again (decision log 44)', () => {
     const { items, segs, pose, end } = play('jump', 1.1), { sim } = makeSim();
     expect(items.map((it) => it.name).slice(-3)).toEqual(['P', 'PR', 'rest']);
-    expect(play('jumping').items.some((it) => it.name === 'PR')).toBe(false);
+    expect(play('happy').items.some((it) => it.name === 'PR')).toBe(false);
     for (let i = 0; i < 30; i++) { sim.setPose(pose(0)); sim.step(); }
     const gap = () => (sim.x[13 * 3 + 1] - sim.x[14 * 3 + 1]) * 1e3, g0 = gap(), by: Record<string, number[]> = {};
     for (let t = 0; t < end; t += 1 / 60) { sim.setPose(pose(t)); sim.step(); (by[items[segs.findIndex((s) => t < s.end)].name] ??= []).push(gap() - g0); }
@@ -93,5 +93,43 @@ describe('speech from recorded speakers (decision log 43)', () => {
     const full = at(80);
     expect(full).toBeGreaterThan(3);
     expect(Math.abs(at(6) - full)).toBeLessThan(1);
+  });
+  it('"jumped": the P lets go during the T, and only there (decision log 48)', () => {
+    const names = (w: string) => play(w).items.map((it) => it.name).join(' ');
+    expect(names('jumped')).toBe('rest JH AH M P PR T rest');
+    expect(names('stops')).toBe('rest S T AA P PR S rest');
+    for (const w of ['captain', 'someday', 'happy', 'seat']) expect(names(w)).not.toContain('PR');
+    const { items, segs, pose, end } = play('jumped', 1.1), { sim } = makeSim();
+    for (let i = 0; i < 30; i++) { sim.setPose(pose(0)); sim.step(); }
+    const gap = () => (sim.x[13 * 3 + 1] - sim.x[14 * 3 + 1]) * 1e3, g0 = gap(), by: Record<string, number[]> = {};
+    for (let t = 0; t < end; t += 1 / 60) { sim.setPose(pose(t)); sim.step(); (by[items[segs.findIndex((s) => t < s.end)].name] ??= []).push(gap() - g0); }
+    expect(Math.min(...by.P)).toBeLessThan(0.5);
+    expect(Math.max(...by.PR, ...by.T)).toBeGreaterThan(2.5);
+  });
+  it('lip strength widens the difference between sounds, leaves the jaw and the lip closures (decision log 48)', () => {
+    const seg = (name: string, lips: number) => speechSegments([{ name, duration: 0.1 }], MEASURED_VISEMES, sideOf, 1, lips)[0].pose;
+    const width = (n: string, lips: number) => { const l = seg(n, lips).landmarks; return (l[291][0] - l[61][0]) * 1e3; };
+    expect(width('IY', 1) - width('AH', 1)).toBeCloseTo(4 * (width('IY', 0) - width('AH', 0)), 6);
+    expect(seg('W', 1).jaw).toBe(seg('W', 0).jaw);
+    expect(seg('M', 1).landmarks[13][1]).toBe(seg('M', 0).landmarks[13][1]);
+  });
+  it('"mushroom": the lip corners come together for the oo (decision log 48)', () => {
+    const { items, segs, pose } = play('mushroom', 1.1), { sim } = makeSim();
+    const i = items.findIndex((it) => it.name === 'UW'), end = (segs[i].start + segs[i].end) / 2;
+    const width = () => (sim.x[291 * 3] - sim.x[61 * 3]) * 1e3;
+    for (let k = 0; k < 30; k++) { sim.setPose(pose(0)); sim.step(); }
+    const w0 = width();
+    for (let t = 0; t < end; t += 1 / 60) { sim.setPose(pose(t)); sim.step(); }
+    expect(width() - w0).toBeLessThan(-5);
+    expect(sim.x[13 * 3 + 1] - sim.x[14 * 3 + 1]).toBeGreaterThan(0);
+  });
+  it('"trampoline": M and P are one short closure, not a pause (decision log 48)', () => {
+    const { items, segs, pose, at } = play('trampoline', 1.1), { sim } = makeSim();
+    for (let i = 0; i < 30; i++) { sim.setPose(pose(0)); sim.step(); }
+    const gap = () => (sim.x[13 * 3 + 1] - sim.x[14 * 3 + 1]) * 1e3, g0 = gap();
+    let shut = 0, closed = false;
+    for (let t = 0; t < at('IY'); t += 1 / 60) { sim.setPose(pose(t)); sim.step(); if (t < segs[items.findIndex((it) => it.name === 'AE')].start) continue; const g = gap() - g0; if (g < 1.5) shut += 1000 / 60; if (g < 0.5) closed = true; }
+    expect(closed).toBe(true);
+    expect(shut).toBeLessThan(135); // was 200; recorded speakers 90 (middle half 75-115)
   });
 });
