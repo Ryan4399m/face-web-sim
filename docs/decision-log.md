@@ -344,8 +344,8 @@ orbicularis oris**. The other generic muscles (zygomaticus, levator labii,
 risorius, depressors, corrugator) stay passive tissue unless the user ticks
 "Also include cheek, chin and brow muscles". Lip shapes beyond the orbicularis
 oris (e.g. smile) are driven by lip-corner landmarks, as in the lab rig.
-Requirement source: john, Dec 9 ("the lab only allows movement on the eye
-muscles, forehead and just around the lips"). Inference to confirm: corrugator
+Requirement source: john, Dec 9 (the lab only allows movement of the eye
+muscles, the forehead and the area around the lips). Inference to confirm: corrugator
 is counted as a brow muscle outside the lab set.
 
 **Correction (Dec 9, john):** the statement above misread the requirement. The
@@ -645,7 +645,7 @@ Findings:
 - Only the lab-drivable regions are targeted; cheek motion in the photo is ignored
   by design, so a smile is reproduced only through the lip corners.
 
-### 14.4b Webcam fix (Dec 9, after John: "nothing happens when I check the box")
+### 14.4b Webcam fix (Dec 9, after John reported that ticking the box does nothing)
 
 Cause: the "Live follow" checkbox only changed a flag; the camera started only
 from the separate Webcam button, so checking the box alone did nothing. Fix:
@@ -670,7 +670,7 @@ sim landmark error 1.7 mm), 57 to 98 ms per detection on CPU.
 
 ## 15. Lab pose set, transition matrix, and closing O and W (Dec 9)
 
-Feedback (john): "for O and W the mouth needs to be a lot more closed"; he also
+Feedback (john): the mouth needs to be much more closed for O and W. He also
 shared the lab paper's pose list (Table 1, 25 poses: neutral, AUs 6, 12, 12L,
 22, 7, 25, 4, 1, 2, 2L, 2R, five combinations, phonemes N, AA, T, IY, V, Y, UW,
 EH) and transition matrix (Table 2).
@@ -1222,9 +1222,9 @@ confirmed with Face Cap.
 
 ## 22. Open-mouth repairs: teeth, tongue, lip corners, back of the head (Dec 9)
 
-John reported, with screenshots of a wide-open mouth (phoneme AA): "the mesh is
-all broken and the teeth are weird", and later "the back of the skull is
-indented". Reproduced locally (lab pose AA, jaw 12 degrees) with headless
+John reported, with screenshots of a wide-open mouth (phoneme AA), that the
+mesh is broken and the teeth look wrong, and later that the back of the skull is
+indented. Reproduced locally (lab pose AA, jaw 12 degrees) with headless
 Chromium screenshots, then traced to four separate causes. Code:
 `src/sim/teeth.ts` (new), `src/sim/facecapFit.ts` (`innerLip`, `mouthBag`,
 `nearLipLine`), `src/app/facecap.ts`, `src/app/main.ts`; tests
@@ -1292,8 +1292,8 @@ Simulation results are unchanged (display-only changes). Screenshots:
 
 ### 22.4 Default back to the simulated skin (Dec 9)
 
-John compared the Face Cap view with the earlier one and found it worse: "make
-the default that original working one". The Face Cap head is now **off by
+John compared the Face Cap view with the earlier one and found it worse. He asked
+for the original working view to be the default. The Face Cap head is now **off by
 default** (an opt-in checkbox, downloaded only when ticked). The default view is
 the simulation's own smooth skin, with the muscle landmarks (section 19), the
 per-pose re-tune (20), collisions (18), and the crown-only teeth and tongue of
@@ -1414,9 +1414,9 @@ grows, which makes every constraint rigid.
 
 ## 24. Smoother skin and muscles, lips kept off the teeth (Dec 10)
 
-John: "the muscle and skin movement is still really weird. they clip through the
-teeth and have sharp points at each landmark ... it looks like tinfoil crinkling
-instead of human skin moving". His screenshot was the X-ray view: jagged muscle
+John: the muscles and skin still move unnaturally. They clip through the teeth and
+form sharp points at each landmark, so the skin looks like crinkling tinfoil
+instead of human skin. His screenshot was the X-ray view: jagged muscle
 patches, and the teeth showing through the lip muscle.
 
 ### 24.1 Measurement (bench/crinkle.ts)
@@ -1554,8 +1554,8 @@ Further measured variants of "after":
 
 ## 25. Skin bending stiffness and a blended landmark field (Dec 10)
 
-John's verdict on section 24 was: "i barely see a difference? its still like tin foil, maybe try
-another approach? can you do some research on this before another attempt".
+John's verdict on section 24: barely any difference, and the skin still looks like tinfoil. He
+asked for research into another approach before the next attempt.
 
 The research and diagnosis are in the project doc "Why the face skin crinkles, and how to fix
 it". Its diagnosis (**measured**) switched one cause off at a time and watched the lumps on the
@@ -1664,12 +1664,12 @@ lip-blend-bend1e-4 / 3e-4 / 1e-3.
 - **Visible change.** Side-by-side screenshots (EH, AU 12+25, AA) show smoother cheeks and
   nose-to-cheek folds and slightly rounder lip corners.
   - The lip edge in open-mouth poses still has corners at the coarse mesh vertices.
-  - Since John's first impression of section 24 was "barely a difference", this needs his eye
+  - Since John's first impression of section 24 was that it barely made a difference, this needs his eye
     before more tuning.
 
 ## 26. Lip volume, presets from artist-made shapes, lip wireframe (Dec 10)
 
-**Request (john).** "The crinkling seems to be fixed but the preset landmarks move unrealistically, and the lips have no volume. Can you add volume preservation and maybe a wireframe for the lips?" His screenshot: mouth open, lower lip a thin flat band, lower-lip markers well below the lip.
+**Request (john).** The crinkling seems fixed, but the preset landmarks move unrealistically and the lips have no volume. Add volume preservation, and maybe a wireframe for the lips. His screenshot: mouth open, lower lip a thin flat band, lower-lip markers well below the lip.
 
 ### 26.1 Diagnosis
 
@@ -1739,7 +1739,7 @@ Screenshots: `/mnt/project-files/face-web-sim/screens/lip-volume-before-after.pn
 
 ## 27. Closed mouth at rest, and V closing during speech (Dec 10)
 
-**Feedback (john, after PR 22).** "When running HAVAVOT, the lips are very wide apart when speaking, so it looks more like HAHAHOT. Also the rest pose should have the mouth completely closed." He added that a single V held on its own closes the right amount; only inside the sequence does it fail to close.
+**Feedback (john, after PR 22).** In HAVAVOT the lips stay too far apart, so it looks like HAHAHOT. The mouth should also be fully closed in the rest pose. He added that a single V held on its own closes the right amount; only inside the sequence does it fail to close.
 
 ### 27.1 Diagnosis
 
@@ -1801,7 +1801,7 @@ Screenshots: `/mnt/project-files/face-web-sim/screens/closed-rest-before-after.p
 
 ## 28. Symmetric head without the dent at the back; smoother drawn skin (Dec 10)
 
-**Request (john).** "Can you fix the shape of the head first, because it's still sort of wonky. Maybe make sure it's symmetric. The crimp at the back of the head is still there. Could there be another way of fixing it other than placing another mesh over it?" He then also wants the default skin as smooth as the three.js head (a denser render skin carried by the coarse simulation).
+**Request (john).** Fix the head shape first: it still looks off, and it should probably be symmetric. The crimp at the back of the head is still there. Is there a way to fix it without placing another mesh over it? He then also wants the default skin as smooth as the three.js head (a denser render skin carried by the coarse simulation).
 
 ### 28.1 Diagnosis
 
@@ -1854,7 +1854,7 @@ All 76 tests pass. Screenshots: `/mnt/project-files/face-web-sim/screens/head-sh
 
 ## 29. A cheap "splatting-style" skin look (Dec 10)
 
-**Request (john).** "Find a very cheap way of doing Gaussian splatting, maybe find some shortcuts to still give a desirable outcome, maybe less Gaussians but larger individual ones for cheeks and forehead? Or maybe instead of ellipsoids they're rectangles tangent to the face to form some cheap mesh. If Gaussian splatting isn't the best for this maybe try that other way. Try to come up with something that is novel from SOTA research."
+**Request (john).** Find a very cheap way to do Gaussian splatting that still looks good. Idea 1: fewer, larger Gaussians on the cheeks and forehead. Idea 2: rectangles tangent to the face instead of ellipsoids, forming a cheap mesh, if Gaussian splatting is not the best fit. Aim for something new compared with state-of-the-art research.
 
 Splatting here is for **appearance only** (skin colour); the physics, and the surface the splats sit on, stay the FEM skin. The current shaded face stays the default; every new look is an option in Layers → Skin look.
 
@@ -1953,9 +1953,9 @@ So both of john's ideas exist in the literature, as trained methods for capture.
 ## 30. Speech: silent H, words run together, lips no longer caught on the teeth, a tight O inside words (Dec 11)
 
 **Feedback (john, after PR 24).**
-- "H isn't actually a phoneme, it's just a sound while you make the next phoneme, so 'have a vote' should be AVAVOT, and no spaces since you don't add spaces when saying the whole thing at once."
-- "After saying a word the landmarks seem to be in the correct positions, but the mouth isn't closed and is sagging on the left and right bottom lip. What method causes that?" (screenshot). Later: "I have a feeling the two sagging parts are from the teeth pushing into the lip?" and "the middle lower lip landmarks move a lot more freely than the ones beside it, maybe that's the cause".
-- "A single O looks good, but when playing the word the lips don't form a tight O like during a single O."
+- H is not a separate phoneme, only a sound made while forming the next one. So "have a vote" should be AVAVOT, with no pauses, because the words run together in speech.
+- After a word, the landmarks look correct, but the mouth is not closed and the lower lip sags on the left and right. What causes that? (screenshot). Later, two guesses: the teeth push into the lip at the two sagging parts, or the middle lower-lip landmarks move much more freely than the ones beside them.
+- A single O looks good, but within a word the lips do not form the same tight O.
 
 ### 30.1 Spelling
 
@@ -2083,7 +2083,7 @@ App: "Show landmark handles" checkbox next to "Show target markers" (john): hide
 
 ## 31. Webcam matching on real faces, head fitted to the user, skin colour, ears, teeth hidden (Dec 11)
 
-**Request (john, Dec 11).** "The camera thing is still really bad, what is the method you're using to match face to the landmarks on the muscles? Also the Gaussian splatting is really poor, it just overlays an image on top of the face? Is there any way to dynamically change jaw and nose size etc. to match? And the skin colour guess is off, there's also no ears. Since teeth aren't attached to anything they look awkward so I think default should have no teeth."
+**Request (john, Dec 11).** The camera matching is still poor. What method matches the face to the muscle landmarks? The Gaussian splatting also looks poor, like an image laid over the face. Can the jaw, nose and other sizes change to match the person? The skin colour guess is off and there are no ears. The teeth look awkward because they are not attached to anything, so the default should probably have no teeth.
 
 (Section 30 is the speech / lip-teeth fix, PR 26.)
 
@@ -2174,7 +2174,7 @@ Yes, it is effectively an image laid on the face: section 29's splats carry colo
 
 ## 32. V reaches the upper incisors again; how the lower lip landmarks move (Dec 11)
 
-**Feedback (john, after PR 26).** "There's a lot less teeth clipping, but two edge landmarks on the lower lip still move like they're weighted, and in 'have a vote', for the V the lips aren't close enough again: the bottom lip should be touching the top two teeth during V. Is it the simulation movement method? Maybe the weights are too heavy? How do landmarks move right now?"
+**Feedback (john, after PR 26).** The teeth clip much less, but the two edge landmarks on the lower lip still move as if weighted. In "have a vote" the lips are again not close enough for V: the bottom lip should touch the top two teeth. Is the cause the simulation's movement method, or weights that are too heavy? How do landmarks move now?
 
 ### 32.1 How landmarks move (answer, unchanged by this section)
 
@@ -2249,7 +2249,7 @@ Tests (87 pass):
 
 ## 33. Methods report: drawn vs simulated skin, frame time, and the lower-lip "tinfoil" (Dec 12)
 
-**Request (john, Dec 12).** "The tinfoil movement is only restricted to the lower lip now, can you give an in-depth report on your methods and how they remain faithful to the idea of only moving muscles underneath to their target pose, and overlaying skin while also being quick?" The report itself is a shared doc; this section records the new measurements it uses. No app code was changed.
+**Request (john, Dec 12).** The tinfoil movement is now limited to the lower lip. Write an in-depth report on the methods: how they stay faithful to the idea of moving only the underlying muscles to their target pose with skin laid over them, while staying fast. The report itself is a shared doc; this section records the new measurements it uses. No app code was changed.
 
 ### 33.1 Drawn skin vs simulated skin (`npx tsx bench/drawn-vs-sim.ts`, raw: `bench/results/drawn-vs-sim.txt`)
 
@@ -2350,7 +2350,7 @@ Return to rest (`bench/speech-rest.ts`, raw `bench/results/speech-rest-log34.txt
 
 ## 35. Lower-lip "tinfoil" round 2: the wavy rim, eight approaches, lip-rim wire adopted (Dec 13)
 
-**Request (john, Dec 13):** after section 34 the open-mouth lower lip still has a wavy, jagged inner edge (screenshots: AA-like open mouth; also with landmark spread set to full). "Do deep research and explore many different methods." Also: an option to remove the teeth completely and one to hide the landmarks.
+**Request (john, Dec 13):** after section 34 the open-mouth lower lip still has a wavy, jagged inner edge (screenshots: AA-like open mouth; also with landmark spread set to full). Do deep research and explore many different methods. Also: an option to remove the teeth completely and one to hide the landmarks.
 
 **What the screenshots show.** A *static* shape defect, not only flicker: the inner edge of the lower lip (the mouth-opening rim) has bumps a few mm high with the spacing of the MediaPipe lip nodes (~4 mm), and in AU 6+12+25ii and EH a V-shaped peak in the middle. Section 34 was about frame-to-frame flicker; this section measures the rim shape directly.
 
@@ -2441,7 +2441,7 @@ A refactorisation (new landmark set) costs the same with or without the wire (90
 
 ## 37. No teeth by default, teeth set back when on, and whether the wire is still needed (Dec 13)
 
-**Request (john, Dec 13):** "getting rid of teeth completely fixed the problem": make that the faster default (keep the ears and the high-res head), put the teeth far enough back when turned on that they do not conflict with the lips, and check whether the wire is still needed.
+**Request (john, Dec 13):** removing the teeth completely fixed the problem. Make that the faster default (keep the ears and the high-res head), put the teeth far enough back when turned on that they do not conflict with the lips, and check whether the wire is still needed.
 
 **Changes.** App default: teeth removed from view and simulation ("Remove teeth completely" checked). When the teeth are turned on they sit TEETH_SETBACK = 6 mm further back (z) for contact and display (`setBackTeeth`, FaceSim option `teethSetback`; the tet mesh is still built with the registered teeth, so the fitted muscle tables stay valid; the library default stays 0 so tests and benches keep log 32's V contact). New checkbox "Lip-rim wire" (FaceSim.setRimK at run time). Head, ears, drawn-skin resolution unchanged.
 
@@ -2478,7 +2478,7 @@ Removing the teeth more than halves the frame time (lip-lip contact alone costs 
 
 ## 38. More realistic muscles: an anatomical muscle set drawn as real muscle shapes (Dec 18)
 
-**Request (john, Dec 18):** "find a way to make the muscles a lot more realistic while maintaining performance". Reading chosen: both how the muscles look (X-ray / muscle layer) and how they act, with the frame time kept near the ~22 ms of section 37.
+**Request (john, Dec 18):** make the muscles much more realistic while maintaining performance. Reading chosen: both how the muscles look (X-ray / muscle layer) and how they act, with the frame time kept near the ~22 ms of section 37.
 
 **What was unrealistic (measured on main, 97411f2).** 17 muscle instances drawn as 2D regions in the frontal plane: each tet belonged to at most one muscle, fibres were straight, and the drawn muscles were the outlines of their tets (blobs, picture before/after: /mnt/project-files/face-web-sim/screens/muscles-before-after.png). Missing: zygomaticus minor, levator labii alaeque nasi, levator anguli oris, buccinator, mentalis, platysma, procerus. As actuators they were weak: at activation 0.6 zygomaticus major moved the skin 2.7 mm, and muscles alone reproduced the Face Cap ARKit expressions poorly (below).
 
@@ -2521,7 +2521,7 @@ Removing the teeth more than halves the frame time (lip-lip contact alone costs 
 
 ## 39. Anatomy audit of the muscles: every muscle checked against Gray's Anatomy and FACS (Dec 22)
 
-**Request (john, Dec 22):** "the most important is the muscles should be anatomically correct, even if simplified" (the fibre texture does not matter).
+**Request (john, Dec 22):** the top priority is that the muscles are anatomically correct, even if simplified (the fibre texture does not matter).
 
 **Method.** Each muscle of section 38's set was compared with Gray's Anatomy (Standring, "Face and scalp") for origin, insertion, fibre direction and depth. Its action was compared with the Facial Action Coding System (Ekman, Friesen, Hager 2002) action unit it produces. The action check is automatic: bench/muscle-actions.ts and test/muscleActions.test.ts activate each muscle instance alone (0.6, 20-frame ramp + 40-frame hold, app simulator, no teeth). They then measure the frontal-plane motion of the skin node nearest a point the muscle should move (src/sim/muscleActions.ts). A muscle counts as correct if the cosine with the expected direction is >= 0.5 and it moves the point >= 0.3 mm. Limits: the expected directions are the textbook/FACS descriptions written down as 2D vectors, and the check covers direction, not magnitude. The anatomy comes from those standard texts as I know them. I did not look the pages up again for this audit, so a reader should check the table against the book.
 
@@ -2565,7 +2565,7 @@ Removing the teeth more than halves the frame time (lip-lip contact alone costs 
 
 ## 40. One jaw opening per syllable (Dec 28)
 
-**Request (john, Dec 28).** "in the word health e and a should have the same static jaw open, a shouldn't become more open. Maybe the rule is if you have two consecutive jaw open phonemes the proceeding one is bound by the previous. But there's also exceptions like in frog o opens more than the previous r."
+**Request (john, Dec 28).** In "health", E and A should share the same steady jaw opening; A should not open further. Maybe the rule is that when two jaw-open phonemes are consecutive, the second is bounded by the first. There are exceptions: in "frog", O opens more than the R before it.
 
 **What the app did before.** Every phoneme took its jaw angle straight from the table, whatever was next to it.
 - "health" typed as a word was already E L TH (`ea` is one sound), 6 / 6 / 4 deg. Entered as separate phonemes, E A L TH, the A opened to 12 deg.
@@ -2620,7 +2620,7 @@ Files: bench/results/jaw-rule.txt, bench/results/jaw-rule-cmudict.txt.
 
 ## 41. Smooth motion through the phonemes, and a more closed G/K (Dec 28)
 
-**Request (john, Dec 28, after section 40 went live).** "the transition between each phoneme is too snappy it should flow smoothly, and for frog the g should be more noticeable (mouth closed more) after AA for the o."
+**Request (john, Dec 28, after section 40 went live).** The transitions between phonemes are too abrupt and should flow smoothly. In "frog", the G should be more noticeable (mouth more closed) after the AA of the O.
 
 **Cause.** Each pair of neighbouring phonemes was joined by its own minimum-jerk curve (section 13). That curve starts and ends at zero speed, so the face stopped at every phoneme and rushed in between (peak speed 1.875 x the average). In "frog" the jaw stopped at F and at R on its way to one single opening.
 
@@ -2667,7 +2667,7 @@ Raw: bench/results/speech-smoothness.txt.
 
 ## 42. Short u, as in "jump" (Dec 28)
 
-**Request (john, Dec 28).** "for jump it sounds like joump, i think the u should have its jaw open more?"
+**Request (john, Dec 28).** "Jump" sounds like "joump". The U probably needs a wider jaw opening.
 
 **Cause.** The spelling rules gave every `u` the rounded U of "blue": jaw 2 deg, lips pursed 7 mm in and 6 mm forward. "jump" has a different vowel (AH in the CMU dictionary), open and not rounded. So both the jaw and the lips were wrong.
 
@@ -2689,7 +2689,7 @@ Raw: bench/results/speech-smoothness.txt.
 
 ## 43. Speech measured on real speakers instead of set by eye (Dec 28)
 
-**Request (john, Dec 28).** "the mouth movements just dont match the words too good, can you do deep research and find a way to solve this for our method of simulation."
+**Request (john, Dec 28).** The mouth movements do not match the words well. Do deep research and find a solution that works with our simulation method.
 
 **What other work does**
 
@@ -2769,7 +2769,7 @@ Raw: bench/results/speech-fit.json, bench/results/speech-real.txt.
 
 ## 44. The M and P in "jump": lips that part on time, and a P that lets go
 
-John: "the m and p in jump look wierd still, the p doesnt open, and it just moves slightly downwad the lips."
+John: the M and P in "jump" still look wrong. The P does not open; the lips only move slightly downward.
 
 **What people do.** The same Multiface recordings (section 43), lip gap relative to rest:
 
@@ -2817,7 +2817,7 @@ Raw: bench/results/lip-release.txt, bench/results/speech-real.txt.
 
 ## 45. Can the learned mouth motion be made better? (Dec 29)
 
-**Request (john, Dec 29).** "isnt there a way to make the ML better ? can you research"
+**Request (john, Dec 29).** Research whether the ML can be improved.
 
 **Answer.** Yes. The network in section 43 was small, untuned and saw only text. A better one beats the blending, most clearly on P/B/M. Tested on the target motion only, not on the simulated face; nothing in the app changed.
 
@@ -2945,7 +2945,7 @@ Raw: bench/results/voice-real.txt.
 
 ## 48. "Jumped", "mushroom", "trampoline": opening after a P, rounding, and joined closures
 
-John: the lips "barely even visibly move", then: "I ate an apple and jumped" looks good until the last "ped", where the mouth barely opens; in "mushroom" the oo does not bring the lip corners closer; "trampoline" has a pause ("tramp...poline").
+John: the lips barely move visibly. Then: "I ate an apple and jumped" looks good until the last "ped", where the mouth barely opens; in "mushroom" the oo does not bring the lip corners closer; "trampoline" has a pause ("tramp...poline").
 
 **Recorded speakers** (Multiface, section 43) against the simulation before this change:
 
