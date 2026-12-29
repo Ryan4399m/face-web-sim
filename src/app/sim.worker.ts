@@ -11,6 +11,7 @@ import { layerSurfaces, renderMeshes, type RenderMesh } from '../sim/layers';
 import { GENERIC_MUSCLES } from '../sim/anatomy';
 import { poseAt, smoothTimeline, type TimelineKey } from '../sim/visemes';
 import { coarticulate, type SpeechSegment } from '../sim/speech';
+import { poseInTrack } from '../sim/voicePose';
 
 export type ToWorker =
   | { type: 'init'; obj?: string; rig?: RigFile; opts: Partial<FaceSimOptions> }
@@ -22,6 +23,8 @@ export type ToWorker =
   /** play a timeline of key poses (times in s from now, simulation time) */
   | { type: 'speak'; /** blended from every sound's pull (decision log 43) */ segments: SpeechSegment[]; /** 1 / speaking rate */ stretch: number }
   | { type: 'play'; keys: TimelineKey[]; /** speech: flow through the keys, smoothed by this standard deviation (s); absent = stop at each */ smooth?: number }
+  /** mouth motion from a voice; follows the clock, so it stays with the sound when frames are slow */
+  | { type: 'track'; poses: Pose[]; fps: number }
   | { type: 'stop' }
   | { type: 'pause'; paused: boolean };
 
@@ -62,7 +65,7 @@ let teethOn = false; // app default: no teeth (john, Dec 13; decision log 37)
 let rimK: number | undefined;
 let controls: NamedLandmark[] = CONTROL_LANDMARKS;
 let timeline: TimelineKey[] | undefined;
-let speech: { pose: (t: number) => Pose; end: number } | undefined;
+let speech: { pose: (t: number) => Pose; end: number; /** performance.now() at the start: play in real time */ clock?: number } | undefined;
 let timelinePose: ((t: number) => Pose) | undefined;
 let playStart = 0;
 
@@ -73,8 +76,9 @@ function tick() {
   elapsed += H;
   let u = duration > 0 ? (elapsed - t0) / duration : 1;
   let play = -1;
+  const byClock = speech?.clock !== undefined;
   if (speech) {
-    play = elapsed - playStart;
+    play = speech.clock === undefined ? elapsed - playStart : (performance.now() - speech.clock) / 1e3;
     current = speech.pose(play);
     u = 1;
     if (play > speech.end + 0.25) {
@@ -108,7 +112,7 @@ function tick() {
       type: 'frame',
       x,
       act,
-      stats: { t: elapsed, ms: r.computeMs, iters: r.iters, gradInf: r.gradInf, converged: r.converged, progress: Math.min(1, Math.max(0, u)), lmMean: cnt ? sum / cnt : 0, lmMax: mx, play, jaw: current.jaw },
+      stats: { t: elapsed, ms: r.computeMs, iters: r.iters, gradInf: r.gradInf, converged: r.converged, progress: Math.min(1, Math.max(0, u)), lmMean: cnt ? sum / cnt : 0, lmMax: mx, play: byClock ? -1 : play, jaw: current.jaw },
     },
     [x.buffer, act.buffer],
   );
@@ -175,6 +179,12 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       case 'speak':
         timeline = undefined;
         speech = m.segments.length ? { pose: coarticulate(m.segments, m.stretch), end: m.segments[m.segments.length - 1].end } : undefined;
+        playStart = elapsed;
+        paused = false;
+        break;
+      case 'track':
+        timeline = undefined;
+        speech = m.poses.length ? { pose: (t) => poseInTrack(m.poses, m.fps, t, lerpPose), end: m.poses.length / m.fps, clock: performance.now() } : undefined;
         playStart = elapsed;
         paused = false;
         break;

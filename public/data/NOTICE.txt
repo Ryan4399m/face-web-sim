@@ -2,3 +2,7 @@ canonical_face_model.obj is copied unmodified from Google MediaPipe
 (mediapipe/modules/face_geometry/data/canonical_face_model.obj),
 licensed under the Apache License, Version 2.0:
 https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE
+
+voice-net.bin holds the weights of a small network trained for this project on the
+Multiface recordings (Wuu et al. 2022, CC BY-NC 4.0: non-commercial use only).
+No recording is included. Scripts: tools/multiface/speech/.

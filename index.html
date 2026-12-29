@@ -96,6 +96,23 @@
         </section>
 
         <section>
+          <h2>Speak from a voice</h2>
+          <p class="hint">Record or load a short clip (up to 30 s) and the face says it with you. It listens to the sound itself, so no text is needed. The first use downloads a speech model (about 100 MB). Your recording stays on this computer.</p>
+          <div class="row">
+            <button id="voiceRecord">● Record</button>
+            <label class="button">Load audio<input id="voiceFile" type="file" accept="audio/*,video/*" hidden /></label>
+          </div>
+          <label>Size of the mouth movements <span id="voiceSizeVal">1.00×</span>
+            <input id="voiceSize" type="range" min="0.5" max="2" step="0.05" value="1" />
+          </label>
+          <div class="row">
+            <button id="voicePlay" class="primary" disabled>▶ Play</button>
+            <button id="voiceStop">■ Stop</button>
+          </div>
+          <p class="hint" id="voiceInfo" role="status"></p>
+        </section>
+
+        <section>
           <h2>Layers</h2>
           <label>Skin opacity <span id="opVal">1.00</span>
             <input id="opacity" type="range" min="0" max="1" step="0.05" value="1" />

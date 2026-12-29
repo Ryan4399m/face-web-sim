@@ -8,7 +8,7 @@
   "scripts": {
     "predev": "node tools/copy-mediapipe.mjs && node tools/pack-cmudict.mjs",
     "dev": "vite",
-    "prebuild": "node tools/copy-mediapipe.mjs && node tools/pack-cmudict.mjs",
+    "prebuild": "node tools/copy-mediapipe.mjs && node tools/pack-cmudict.mjs && node tools/voice-model.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
@@ -26,6 +26,7 @@
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.3.0",
+    "onnxruntime-web": "^1.31.1",
     "three": "^0.187.0"
   }
 }

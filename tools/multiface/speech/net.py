@@ -12,11 +12,25 @@ if E('VAL'):
 if E('FOLD'):
     n=sorted({d['name'] for d in D}); vs=set(n[2::5]); sp=sorted({d['S'] for d in D}); vp=set(sp[int(E('FOLD'))::4])
     te=[d for d in D if d['name'] in vs and d['S'] in vp]; tk=[d for d in D if d['name'] in vs and d['S'] not in vp]; tr=[d for d in D if d['name'] not in vs and d['S'] not in vp]
+if E('ALLDATA'): tr=D
 if FR<1:
     r=np.random.default_rng(int(E('FSEED',0))); tr=[tr[i] for i in r.permutation(len(tr))[:int(len(tr)*FR)]]
 if E('NSPK'): k=sorted({d['S'] for d in tr})[:int(E('NSPK'))]; tr=[d for d in tr if d['S'] in k]
 spk=sorted({d['S'] for d in tr}); sid={s:i for i,s in enumerate(spk)}
 PH=sorted({p[0] for d in D for p in d['ph']}); pid={p:i for i,p in enumerate(PH)}
+SSL={}; LI={'3':0,'6':1,'9':2,'12':3}
+import re
+def ssl(d,k):
+    m,l=re.match(r'([a-z]+?)(\d+)$',k).groups(); key=(m,d['S'])
+    if (key,l) not in SSL:
+        z=pickle.load(open(f'/tmp/hf/{m}_{d["S"]}.pkl','rb')); SSL[(key,l)]={n:v[:,LI[l]].astype(np.float32) for n,v in z.items()}
+    return SSL[(key,l)][d['name']]
+PCA={}
+def pca(k):
+    if k not in PCA:
+        X=np.concatenate([ssl(d,k)[c][mask(d)] for d in tr for c in range(1 if E("NOCOPY") else 3)]); mu=X.mean(0); X=X-mu; w,V_=np.linalg.eigh(X.T@X/len(X)); PCA[k]=(mu,V_[:,::-1][:,:int(E('NPC',64))])
+    return PCA[k]
+COPY=[0]
 def phf(d):
     t=d['t']; o=np.zeros((len(t),len(PH)+2),np.float32); hw=1/60
     for p in d['ph']:
@@ -28,6 +42,8 @@ def x_of(d,kinds):
     for k in kinds.split('+'):
         
         if k=='ph': q.append(phf(d))
+        elif re.match('(hubertq|wavlmq|hubert|wavlm)',k):
+            mu,B=pca(k); q.append((ssl(d,k)[COPY[0]]-mu)@B)
         elif k=='loud':
             z=A[d['S']][d['name']]['mel'].reshape(len(d['t']),3,80); q.append(np.stack([z[...,a:b].mean(-1) for a,b in((0,20),(20,45),(45,80))],-1).reshape(len(z),-1))
         else: q.append(A[d['S']][d['name']][k])
@@ -37,7 +53,7 @@ def mask(d):
 def batch(Ds,kinds,T=None):
     X=[x_of(d,kinds) for d in Ds]; T=T or max(map(len,X)); B=len(Ds)
     x=np.zeros((B,T,X[0].shape[1]),np.float32); y=np.zeros((B,T,6),np.float32); m=np.zeros((B,T),np.float32)
-    for i,d in enumerate(Ds): n=min(T,len(X[i])); x[i,:n]=X[i][:n]; y[i,:n]=d['ch'][:n]; m[i,:n]=mask(d)[:n]
+    for i,d in enumerate(Ds): n=min(T,len(X[i])); x[i,:n]=X[i][:n]; y[i,:n]=d['ch'][:n]; m[i,:n]=1 if E('FULL') else mask(d)[:n]
     return x,y,m
 def conv(x,w,b,dil=1): return jax.lax.conv_general_dilated(x,w,(1,),'SAME',rhs_dilation=(dil,),dimension_numbers=('NWC','WIO','NWC'))+b
 def init(r,di):
@@ -57,9 +73,14 @@ def aug(x,r,c0):
     x=x.copy(); x[...,c0:c0+240]=z.reshape(B,-1,240)
     if E('PDROP') and c0: x[...,c0:]*=(r.random((B,1,1))>float(E('PDROP')))
     return x
+NETS=[]
 def trainnet(kinds,seed):
-    x,y,m=batch(tr,kinds); w=m>0; mu=x[w].mean(0); sd=x[w].std(0)+.1 if 'ph'!=kinds else np.ones(x.shape[2],np.float32); mu=mu if 'ph'!=kinds else 0*mu
-    x=(x-mu)/sd*m[...,None]; r=np.random.default_rng(seed); p=init(r,x.shape[2]); S=np.array([sid[d['S']] for d in tr]); T0=96
+    x,y,m=batch(tr,kinds); w=m>0; XC=[x]
+    if re.search('hubert|wavlm',kinds) and not E('NOCOPY'):
+        for c in(1,2): COPY[0]=c; XC.append(batch(tr,kinds)[0])
+        COPY[0]=0
+    mu=x[w].mean(0); sd=x[w].std(0)+.1 if 'ph'!=kinds else np.ones(x.shape[2],np.float32); mu=mu if 'ph'!=kinds else 0*mu
+    XC=np.stack([(q-mu)/sd*m[...,None] for q in XC]); x=XC[0]; r=np.random.default_rng(seed); p=init(r,x.shape[2]); S=np.array([sid[d['S']] for d in tr]); T0=96
     opt=optax.chain(optax.clip_by_global_norm(5.),optax.adamw(optax.cosine_decay_schedule(LR,ST),weight_decay=WD*10)); st=opt.init(p)
     def lf(p,x,y,m,S,k):
         h=fwd(p,x,k); g=.6*jnp.tanh(p['g']); h=h*jnp.exp(g-g.mean(0))[S][:,None]+(p['o']-p['o'].mean(0))[S][:,None]
@@ -75,9 +96,10 @@ def trainnet(kinds,seed):
     key=jax.random.PRNGKey(seed); n=len(tr); L=np.array([m[i].nonzero()[0].max() for i in range(n)])
     for i in range(ST):
         b=r.integers(0,n,32); s=np.array([r.integers(0,max(1,L[j]-T0//2)) for j in b]); ix=np.minimum(s[:,None]+np.arange(T0),x.shape[1]-1)
-        xb=x[b[:,None],ix]
-        if AUG: xb=aug(xb,r,x.shape[2]-240)
+        xb=XC[(r.integers(0,len(XC),len(b))[:,None],b[:,None],ix)]
+        if AUG and 'mel' in kinds: xb=aug(xb,r,x.shape[2]-240)
         p,st,l=step(p,st,xb,y[b[:,None],ix],m[b[:,None],ix]*(s[:,None]+np.arange(T0)<x.shape[1]),S[b],jax.random.fold_in(key,i))
+    NETS.append((jax.tree.map(np.asarray,p),np.asarray(mu,np.float32)*np.ones(x.shape[2],np.float32),np.asarray(sd,np.float32)*np.ones(x.shape[2],np.float32)))
     return lambda Ds:(lambda q:np.asarray(fwd(p,(q[0]-mu)/sd*q[2][...,None])))(batch(Ds,kinds))
 def score(name,P,Ds,boot=None):
     rm=[];co=[];dip=[];amp=[]
@@ -133,3 +155,13 @@ if __name__=='__main__':
             for i,n in enumerate(('new','known')):
                 d=R[k][i]-R[b][i]; q=[d[r.integers(0,len(d),len(d))].mean() for _ in range(4000)]; print(f'{k} minus {b}, {n} speaker: corr {d.mean():+.3f} [{np.quantile(q,.025):+.3f},{np.quantile(q,.975):+.3f}]')
     print('%.0fs'%(time.time()-t0))
+
+    if E('EXPORT'):
+        # float16 file: uint32 header length, JSON header, then all arrays in header order
+        import json,struct
+        mu0,B=PCA[sys.argv[1]]; arr=[('pcaMean',mu0),('pca',B)]
+        for i,(p,mu,sd) in enumerate(NETS):
+            g=.6*np.tanh(p['g'])
+            arr+=[(f'{i}.mu',mu),(f'{i}.sd',sd),(f'{i}.w0',p['W0'][0]),(f'{i}.b0',p['b0'])]+[q for j,(w,b) in enumerate(p['C']) for q in((f'{i}.w{j+1}',w),(f'{i}.b{j+1}',b))]+[(f'{i}.wo',p['Wo'][0]),(f'{i}.bo',p['bo'])]
+        h=json.dumps(dict(seeds=len(NETS),width=float(np.mean([d['W'] for d in {d['S']:d for d in D}.values()])),fps=30,dilations=[1,2,2],arrays=[[n,list(a.shape)] for n,a in arr])).encode(); h+=b' '*(-len(h)%4)
+        open(E('EXPORT'),'wb').write(struct.pack('<I',len(h))+h+b''.join(np.asarray(a,'<f2').tobytes() for _,a in arr)); print('exported',os.path.getsize(E('EXPORT')),'max',max(abs(a).max() for _,a in arr))

@@ -17,6 +17,7 @@ import { initPhotoPanel } from './photoPanel';
 import { fitShapeWarp, landmarkNeighbours, mirrorMap, shapeOffsets, warpSkull, type ShapeWarp } from '../sim/headShape';
 import { canalPoint, earMesh, placeEar } from '../sim/ear';
 import { applyGains } from '../sim/muscleTargets';
+import { initVoicePanel } from './voicePanel';
 import { MEASURED_VISEMES, parseDictionary, speechSegments, speechTimeline, textToSounds, type Dictionary } from '../sim/speech';
 import { crownsOnly, tongueMesh, tongueShape, type TriMesh } from '../sim/teeth';
 import { buildFacecap, hideMouthBag, loadFacecap, weldedNormals, type FacecapScene } from './facecap';
@@ -54,7 +55,10 @@ addEventListener('resize', resize);
 
 // ---------------------------------------------------------------- state
 const worker = new Worker(new URL('./sim.worker.ts', import.meta.url), { type: 'module' });
-const send = (m: ToWorker) => worker.postMessage(m);
+/** anything that moves the face another way ends the voice that is playing */
+const ENDS_VOICE = new Set<ToWorker['type']>(['init', 'goto', 'reset', 'speak', 'play', 'stop', 'pause']);
+let voice: { silence: () => void } | undefined;
+const send = (m: ToWorker) => { if (ENDS_VOICE.has(m.type)) voice?.silence(); worker.postMessage(m); };
 
 let rest: Float32Array | undefined;
 let skin: THREE.Mesh | undefined;
@@ -1227,3 +1231,8 @@ $('labGo').onclick = () => {
   showLab(msg);
 };
 showLab();
+
+voice = initVoicePanel({
+  sideOf, ready: () => !!rest, stop: () => send({ type: 'stop' }),
+  play: (poses, fps) => { send({ type: 'track', poses, fps }); lastSent = structuredClone(poses[poses.length - 1]); labGroup = undefined; showLab(); },
+});

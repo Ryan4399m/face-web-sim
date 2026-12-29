@@ -2870,6 +2870,79 @@ Sounds only against blending: correlation +0.045 [95% interval +0.025, +0.066] n
 
 Raw: bench/results/speech-net.txt. Scripts: tools/multiface/speech/audio_feats.py, net.py.
 
+## 46. A large pretrained speech model as input (Dec 29)
+
+Follows step 3 of section 45. HuBERT base and WavLM base+ (12 layers, trained on many hours of unlabelled speech) run frozen on the recording. One layer's output, reduced to 64 numbers per frame by PCA on the training sentences, replaces the text and the log-mel. Rest of the network, split and test as in section 45. In training a random one of three copies is used (normal, resampled to 0.88 and 1.14 speed with times mapped back), to imitate other voices.
+
+**Tuning split** (new / known speaker correlation, 1 seed): sounds + log-mel 0.750 / 0.715; HuBERT layer 3 0.684 / 0.794, layer 6 0.739 / 0.790, layer 9 0.746 / 0.784, layer 12 0.736 / 0.776; WavLM layer 6 0.756 / 0.788, layer 9 0.746 / 0.770, layer 12 0.753 / 0.753. Adding the sounds from the text did not help HuBERT or WavLM. The altered copies made no clear difference (0.756 with, 0.763 without). WavLM layer 6 with dropout 0.5 was then fixed.
+
+**Held-out sentences** (4 seeds)
+
+| method | needs | new speaker (30): error mm / corr. / weak P/B/M | known speaker (92) |
+|---|---|---|---|
+| blending (section 43) | sounds + times | 2.60 / 0.571 / 34% | 2.17 / 0.622 / 31% |
+| network, sounds + audio (section 45) | sounds + times + audio | 2.51 / 0.647 / 6% | 2.05 / 0.693 / 7% |
+| **network on WavLM layer 6** | **audio only** | **2.46 / 0.679 / 2%** | **1.87 / 0.747 / 6%** |
+| average of the last two | sounds + times + audio | 2.45 / 0.686 / 4% | 1.91 / 0.742 / 6% |
+
+WavLM against blending: +0.108 [+0.060, +0.163] new speaker, +0.125 [+0.106, +0.146] known. Against sounds + audio: +0.032 [0.000, +0.070] and +0.054 [+0.038, +0.069].
+
+**Speaker folds** (every speaker held out once, 2 seeds), new-speaker correlation: blending 0.643 / 0.652 / 0.602 / 0.468, sounds + audio 0.707 / 0.699 / 0.659 / 0.503, WavLM 0.731 / 0.741 / 0.700 / 0.549.
+
+**Why it matters.** The audio alone is now better than text with perfect sound times. No transcript, dictionary or alignment is needed, so the timing problem of sections 43 and 45 disappears whenever there is a recording. It also needs no list of sounds, which is attractive for Squamish, but that is untested.
+
+**Cost.** Only the first 7 of the 12 layers are needed: 236 MB, or 86 MB with 8-bit weights. 4 s of audio takes 0.35 s on one server core. Not run in a browser, and the accuracy with 8-bit weights is not measured.
+
+**Limits**
+- Target motion only, before the muscles and the solver, as in section 45.
+- Needs a recording. Typed text would need a synthetic voice first (untested), otherwise blending stays.
+- 30 new-speaker sentences from 3 people. The held-out set is the one used in sections 43 and 45.
+- PCA + small network on frozen features; fine-tuning and training a small student (arXiv 2507.18352) not tried.
+- WavLM's licence is in Microsoft's UniSpeech repository and was not read; HuBERT base is Apache-2.0 and was close on the tuning split. The motion data stays CC BY-NC.
+
+Raw: bench/results/speech-pretrained.txt. Scripts: tools/multiface/speech/ssl_feats.py, net.py, avg.py.
+
+## 47. "Speak from a voice" in the app (Dec 29)
+
+The network of section 46 built into the app as an option: load or record up to 30 s, and the face says it in time with the sound. Typed words are unchanged. The audio never leaves the computer.
+
+**Chain.** audio -> 16 kHz mono -> WavLM base+ (first 7 layers, 8 bit) -> small network (3 seeds averaged, 1.6 MB) -> six lip and chin positions, 30 per second -> each frame written as a non-negative mix of the 44 fitted muscle poses of section 43 -> FEM solver. The mouth starts and ends at rest.
+
+**Making the speech model small enough** (tuning split, new / known speaker correlation)
+
+| version | size | WavLM | HuBERT |
+|---|---|---|---|
+| full, layer 6 | 236 MB | 0.773 / 0.795 | 0.721 / 0.805 |
+| ready-made 8-bit file, last layer | 95 MB | 0.688 / 0.678 | 0.717 / 0.727 |
+| **own 8-bit, layer 6: only the matrix products, sound front end kept in full** | **86 MB** | **0.764 / 0.795** | 0.722 / 0.805 |
+
+Held-out sentences with the 86 MB version: 0.679 / 0.747 (section 46, full size: 0.679 / 0.747). WavLM was chosen for its lead on new speakers. The network in the app is trained on all 612 sentences, silences included; the tests below use one that never saw the test speakers or sentences.
+
+**On the simulated face** (bench/voice-real.ts, the 31 held-out sentences of section 43)
+
+| | error mm | correlation | lip opening error / corr. | opening size |
+|---|---|---|---|---|
+| typed text, blending | 2.61 | 0.333 | 3.96 / 0.42 | 0.97 x |
+| blending given the true sound times | 2.31 | 0.543 | 3.30 / 0.67 | 0.96 x |
+| voice, no correction | 2.25 | 0.660 | 3.38 / 0.81 | 0.85 x |
+| **voice, corrected (in the app)** | **2.02** | **0.661** | **2.61 / 0.82** | 1.16 x |
+
+All three rows with real timing bring the lips within 1.5 mm of the rest gap on every P/B/M; typed text on 61%, partly because its closures fall at the wrong time. The blending was fitted on these sentences too, the network was not, so the comparison favours the blending.
+
+*Correction.* The tissue follows short in width and protrusion. Each channel is aimed further by 1.4 (upper lip), 1.05 (lower lip), 1.9 (width), 2.2 and 1.9 (upper, lower lip forward), 1.15 (chin). Four settings were compared on 20 training sentences and the one with the lowest error kept. On the held-out sentences the 5-95% range is then 0.94 / 1.00 / 0.51 / 0.71 / 0.67 / 0.89 of the speakers'. What is still missing in width is mostly missing in the prediction itself (0.46), not in the tissue.
+
+**In the browser** (headless Chromium on a server, one thread): 3.8 s of speech ready in 1.5 s, 6 s the first time from a local server. Python and browser versions of the whole chain differ by 0.025 mm on average. File loading, recording with a fake microphone, stopping, a bad file and typed words afterwards were checked. Nothing is downloaded until the option is used: 86 MB model (then kept in the browser's cache), 15 MB runtime (4 MB compressed), 1.6 MB network.
+
+**Limits**
+- Not tried with a real microphone, on a phone, or in Safari or Firefox.
+- English readers in a studio. Noise, singing, children and other languages, Squamish included, are untested.
+- No tongue. Expression and emotion are not predicted.
+- Lip width moves about half as far as the speakers'.
+- The model file is made during `npm run build` (Python 3 and a 378 MB download, one time); without them the site builds without this option.
+- Licences: the speech model is CC BY-SA 3.0, the small network is trained on CC BY-NC data, so not for commercial use.
+
+Raw: bench/results/voice-real.txt.
+
 ## 48. "Jumped", "mushroom", "trampoline": opening after a P, rounding, and joined closures
 
 John: the lips "barely even visibly move", then: "I ate an apple and jumped" looks good until the last "ped", where the mouth barely opens; in "mushroom" the oo does not bring the lip corners closer; "trampoline" has a pause ("tramp...poline").
@@ -2983,3 +3056,5 @@ Raw: bench/results/speech-real.txt.
 - Tiny is not small enough: High-quality, low-resource facial animation models through hybrid knowledge distillation. ACM TOG 2025. arXiv:2507.18352.
 - NVIDIA. Audio2Face-3D: Audio-driven Realistic Facial Animation For Digital Avatars. arXiv:2508.16401, 2025. Code: https://github.com/NVIDIA/Audio2Face-3D
 - Towards Language-Agnostic Speech Inversion. arXiv:2607.05060, 2026.
+- Hsu, Bolte, Tsai, Lakhotia, Salakhutdinov, Mohamed. HuBERT: Self-Supervised Speech Representation Learning by Masked Prediction of Hidden Units. IEEE/ACM TASLP 29, 2021. arXiv:2106.07447. Weights: https://huggingface.co/facebook/hubert-base-ls960
+- Chen, et al. WavLM: Large-Scale Self-Supervised Pre-Training for Full Stack Speech Processing. IEEE JSTSP 16(6), 2022. arXiv:2110.13900. Weights: https://huggingface.co/microsoft/wavlm-base-plus
