@@ -1,0 +1,7 @@
+# bench/lip-release.ts, 6 iterations vs an 80-iteration run; lip band 1 mm = before decision log 44, 0 mm = now. 'late': frames until the middle gap passes 2 mm, counted to the end of the clip if it never does. 3 runs in parallel, so ms/frame is approximate.
+B AA B IY M AE P | iters 6 lip band 0 mm H0 1 | rms 0.07 mm worst 0.6 mm late 0 frames gap err max 0.4 mm 48 ms/frame
+B AA B IY M AE P | iters 6 lip band 1 mm H0 1 | rms 0.21 mm worst 2.6 mm late 3 frames gap err max 2.9 mm 36 ms/frame
+JH AH M P | iters 6 lip band 0 mm H0 1 | rms 0.05 mm worst 0.4 mm late 0 frames gap err max 0.2 mm 40 ms/frame
+JH AH M P | iters 6 lip band 1 mm H0 1 | rms 0.29 mm worst 2.5 mm late 30 frames gap err max 3.4 mm 37 ms/frame
+T UW M AH CH | iters 6 lip band 0 mm H0 1 | rms 0.08 mm worst 0.7 mm late 0 frames gap err max 0.6 mm 46 ms/frame
+T UW M AH CH | iters 6 lip band 1 mm H0 1 | rms 0.28 mm worst 3.1 mm late 19 frames gap err max 4.9 mm 40 ms/frame

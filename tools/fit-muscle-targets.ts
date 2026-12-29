@@ -129,9 +129,11 @@ for (const f of ckFiles) if (existsSync(f)) Object.assign(done, JSON.parse(readF
 let poseIndex = -1;
 for (const [sig, { name, p }] of poses) {
   poseIndex++;
-  if (only && !name.includes(only)) continue;
+  if (only && !only.split('|').some((o) => (o.endsWith('$') ? name === o.slice(0, -1) : name.includes(o)))) continue;
   if (shard && poseIndex % shard[1] !== shard[0]) continue;
   if (done[sig]) { fitted[sig] = done[sig].fitted; report.push(done[sig].row); pairs.push(...done[sig].pairs); console.log(`${name}: from checkpoint`); continue; }
+  // lips that only meet: fitted without contact, else the fit winds up and presses them together by 3-5 mm (decision log 44)
+  sim.collisionsEnabled = !/^speech [PBM]$/.test(name);
   const ids = Object.keys(p.landmarks).map(Number);
   const moving = ids.filter((id) => p.landmarks[id].some((c) => c !== 0));
   if (!moving.length) continue; // neutral lips/brows: nothing to fit

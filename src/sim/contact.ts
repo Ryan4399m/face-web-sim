@@ -359,18 +359,22 @@ export function contactReport(c: Contact, x: ArrayLike<number>): { lipMin: numbe
  * (stiffness k * scale on each: along the contact normal only ('normal', default) or
  * in all directions ('iso', before decision log 30)); key names the set. The solver adds it
  * to the Laplacian H0 as a low-rank (Woodbury) update, so no refactorisation.
+ * lipBand replaces band for lip against lip: a stiff entry on lips that are near but not
+ * touching resists their parting, and six iterations a frame do not undo that (the lips
+ * stayed shut for up to 23 frames after an M; decision log 44).
  */
-export function contactPreconditioner(c: Contact, x: ArrayLike<number>, scale: number, band = PRE_BAND, dir: 'normal' | 'iso' = 'normal'): ContactPre {
+export function contactPreconditioner(c: Contact, x: ArrayLike<number>, scale: number, band = PRE_BAND, dir: 'normal' | 'iso' = 'normal', lipBand = band): ContactPre {
   const need = new Set<number>();
   // 'normal': one column per contact, k J J^T with J = the gradient of the distance
   // (u on the node, -b_i u on a lip triangle's vertices; rigid bones have none)
   const start = [0], cn: number[] = [], cw: number[] = [], cd: number[] = [];
   prepare(c, x, band);
   c.pairings.forEach((pr, p) => {
+    const within = pr.surf.rigid ? band : lipBand;
     for (let a = 0; a < pr.nodes.length; a++) {
       if (!mayTouch(c, p, a)) continue;
-      const hit = narrow(c, p, a, x, pr.t[a] + band);
-      if (!hit || hit.d >= pr.t[a] + band) continue;
+      const hit = narrow(c, p, a, x, pr.t[a] + within);
+      if (!hit || hit.d >= pr.t[a] + within) continue;
       need.add(pr.nodes[a]);
       if (!pr.surf.rigid) for (const v of hit.t) need.add(v);
       if (dir !== 'normal') continue;
