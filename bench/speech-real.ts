@@ -2,12 +2,12 @@
 // SENTENCES=<json from tools/multiface/speech/sentences.py>: [{ text, speaker, scale, phones: [[name, start, end, stress]], t: [..], ch: [[upper, lower, width, upper z, lower z, chin] ..] }]
 // METHOD=before (hand-set table, today's motion) | measured; TIMING=real (the recording's own sound times) | app (what the
 // app would play from the text alone, stretched to the sentence's length). SHARD=i/n. Prints one JSON line per sentence.
-// SIZE = articulation size (default SPEECH_SIZE).
+// SIZE = articulation size (default SPEECH_SIZE), LIPS = lip strength (default SPEECH_LIPS).
 // Run: SENTENCES=/tmp/mf/sentences.json METHOD=measured npx tsx bench/speech-real.ts
 import { readFileSync } from 'node:fs';
 import { makeSim } from './lib/speechSim';
 import { DEFAULT_VISEMES, makeTimeline, smoothTimeline, textToVisemes, timelineKeys, visemePose, type TimelineItem } from '../src/sim/visemes';
-import { coarticulate, MEASURED_VISEMES, parseDictionary, speechSegments, speechTimeline, SPEECH_SIZE, textToSounds } from '../src/sim/speech';
+import { coarticulate, MEASURED_VISEMES, parseDictionary, speechSegments, speechTimeline, SPEECH_LIPS, SPEECH_SIZE, textToSounds } from '../src/sim/speech';
 import { pack } from '../tools/pack-cmudict.mjs';
 import type { Pose } from '../src/sim/faceSim';
 interface Sentence { text: string; speaker: string; scale: number; phones: [string, number, number, number][]; t: number[]; ch: number[][] }
@@ -39,7 +39,7 @@ all.forEach((s, k) => {
     const speech = items.slice(1, -1), f = (end - start) / speech.reduce((a, b) => a + b.duration, 0);
     items = [{ name: 'rest', duration: PRE }, ...speech.map((it) => ({ ...it, duration: it.duration * f })), { name: 'rest', duration: POST }];
   }
-  const pose: (t: number) => Pose = measured ? coarticulate(speechSegments(items, MEASURED_VISEMES, sideOf, +(process.env.SIZE ?? SPEECH_SIZE))) : smoothTimeline(timelineKeys(items, DEFAULT_VISEMES, sideOf));
+  const pose: (t: number) => Pose = measured ? coarticulate(speechSegments(items, MEASURED_VISEMES, sideOf, +(process.env.SIZE ?? SPEECH_SIZE), +(process.env.LIPS ?? SPEECH_LIPS))) : smoothTimeline(timelineKeys(items, DEFAULT_VISEMES, sideOf));
   sim.reset();
   for (let i = 0; i < 40; i++) { sim.setPose(restPose); sim.step(); }
   const r = ch(), T = end - start + PRE + POST, out: number[][] = [];
