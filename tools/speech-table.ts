@@ -16,9 +16,15 @@ const abs = (v: Viseme) => {
   const carry = (id: number, c: number) => (JAW_CARRY[id]?.[c - 1] ?? 0) * p.jaw * 1e3 + L[id][c] * 1e3;
   return [carry(13, 1), -carry(14, 1), (L[291][0] - L[61][0]) * 1e3, carry(0, 2), carry(17, 2)];
 };
+const CLOSURE = /^[PBM]$/, CLOSURE_STRENGTH = 0.5; // log weight; ASSUMPTION, checked with bench/speech-real.ts
 const r0 = abs(REST), VOWEL = /^[AEIOU]/;
 const rows = Object.entries<{ mm: number[]; k: number[] }>(fit.sounds).filter(([n]) => n !== 'SIL').map(([name, s]) => {
-  const goal = s.mm.map((x) => x * k), W = [1, 1, 0.7, 0.7, 0.35];
+  const goal = s.mm.map((x) => x * k);
+  // P, B, M: the average over speakers never quite closes, but every single closure does. Lips just meet, 0.5 mm of overlap wanted.
+  if (CLOSURE.test(name)) { const open = (goal[0] + goal[1] + 0.5) / 2; goal[0] -= open; goal[1] -= open; s.k[0] += CLOSURE_STRENGTH; s.k[1] += CLOSURE_STRENGTH; }
+  // PR (lips letting go of a final P): short, so the simulated lips never get all the way; aim 1.4 mm further
+  if (name === 'PR') { goal[0] += 0.4; goal[1] += 1; }
+  const W = [1, 1, 0.7, 0.7, 0.35];
   // unknowns: spread, protrude, lower lip up, tuck, upper lip up (close and lift follow: independent, so the search does not stall)
   const make = ([sp, pr, lo, tu, up]: number[]): Viseme => ({ name, jaw: Math.min(20, Math.max(0, (goal[5] - CHIN_PER_CLOSE * (REST.close - 2 * lo)) / CHIN_PER_DEG)), spread: sp, protrude: Math.max(0, pr), close: 2 * lo, tuck: /^[FV]$/.test(name) ? Math.max(0, tu) : 0, lift: up + lo, kind: VOWEL.test(name) ? 'v' : 'c' });
   const cost = (x: number[]) => { const a = abs(make(x)); return a.reduce((e, q, i) => e + (W[i] * (q - r0[i] - goal[i])) ** 2, 0) + 0.002 * (x[0] ** 2 + x[1] ** 2); };

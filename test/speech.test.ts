@@ -70,4 +70,28 @@ describe('speech from recorded speakers (decision log 43)', () => {
       expect((b[2] - a[2]) / j).toBeCloseTo(JAW_CARRY[id][1], 3);
     }
   });
+  it('"jump": the lips part for the vowel, meet for M, and the final P lets go again (decision log 44)', () => {
+    const { items, segs, pose, end } = play('jump', 1.1), { sim } = makeSim();
+    expect(items.map((it) => it.name).slice(-3)).toEqual(['P', 'PR', 'rest']);
+    expect(play('jumping').items.some((it) => it.name === 'PR')).toBe(false);
+    for (let i = 0; i < 30; i++) { sim.setPose(pose(0)); sim.step(); }
+    const gap = () => (sim.x[13 * 3 + 1] - sim.x[14 * 3 + 1]) * 1e3, g0 = gap(), by: Record<string, number[]> = {};
+    for (let t = 0; t < end; t += 1 / 60) { sim.setPose(pose(t)); sim.step(); (by[items[segs.findIndex((s) => t < s.end)].name] ??= []).push(gap() - g0); }
+    expect(Math.max(...by.AH)).toBeGreaterThan(4);
+    expect(Math.min(...by.M)).toBeLessThan(0.5);
+    expect(Math.min(...by.P)).toBeLessThan(0.5);
+    expect(Math.max(...by.PR)).toBeGreaterThan(1.5);
+    expect(Math.abs(by.rest.at(-1)!)).toBeLessThan(0.5);
+  });
+  it('after an M the lips part as soon as in a converged solve (decision log 44)', () => {
+    const at = (iters: number) => {
+      const { sim } = makeSim(), items = speechTimeline(['T', 'UW', 'M', 'AH', 'CH'].map((name) => ({ name, stress: true })), MEASURED_VISEMES), f = coarticulate(speechSegments(items, MEASURED_VISEMES, sideOf));
+      sim.opts.maxIters = iters;
+      for (let i = 0; i < 38; i++) { sim.setPose(f(i / 60)); sim.step(); }
+      return (sim.x[13 * 3 + 1] - sim.x[14 * 3 + 1]) * 1e3;
+    };
+    const full = at(80);
+    expect(full).toBeGreaterThan(3);
+    expect(Math.abs(at(6) - full)).toBeLessThan(1);
+  });
 });

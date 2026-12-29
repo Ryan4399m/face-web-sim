@@ -85,6 +85,8 @@ export function speechTimeline(sounds: Sound[], table: Viseme[], rate = 1, even 
     const ms = SOUND_MS[name] ?? (vowel(name) ? [70, 100] : [80]);
     let d = (even ? 85 : (stress ? ms[1] : undefined) ?? ms[0]) / 1e3 / rate;
     if (!even && i >= sounds.length - 2) d *= FINAL_LENGTHENING[vowel(name) ? 1 : 0];
+    // a P or B that ends the phrase lets go of the lips again (measured: they part by 2-3 mm); elsewhere the next sound opens them
+    if (/^[PB]$/.test(name) && i === sounds.length - 1 && kind.has('PR')) return [{ name, duration: d / 2 }, { name: 'PR', duration: d / 2 }];
     return DIPHTHONGS.has(name) ? [{ name: `${name}a`, duration: d / 2 }, { name: `${name}b`, duration: d / 2 }] : [{ name, duration: d }];
   });
   return [{ name: 'rest', duration: 0.3 }, ...items, { name: 'rest', duration: 0.35 }];
