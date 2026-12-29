@@ -1,0 +1,233 @@
+# raw output of tools/multiface/speech/net.py (decision log 45)
+
+## tuning split: inputs
+A: inputs
+train 231 speakers 8 new-spk 16 known-spk 59
+ph / new speaker                   n=16 err 2.30 open 3.22 | corr 0.734 open 0.760 width 0.662 | size 0.63 | PBM dip 0.77 of real, weak(<half) 12%
+ph / known speaker                 n=59 err 2.06 open 2.72 | corr 0.684 open 0.731 width 0.636 | size 0.80 | PBM dip 0.87 of real, weak(<half) 9%
+mel / new speaker                  n=16 err 2.56 open 3.49 | corr 0.507 open 0.582 width 0.508 | size 0.59 | PBM dip 0.37 of real, weak(<half) 67%
+mel / known speaker                n=59 err 1.88 open 2.66 | corr 0.675 open 0.737 width 0.678 | size 0.75 | PBM dip 0.61 of real, weak(<half) 30%
+emb / new speaker                  n=16 err 2.56 open 3.52 | corr 0.603 open 0.687 width 0.501 | size 0.65 | PBM dip 0.62 of real, weak(<half) 29%
+emb / known speaker                n=59 err 2.21 open 3.15 | corr 0.613 open 0.684 width 0.554 | size 0.75 | PBM dip 0.66 of real, weak(<half) 20%
+ph+mel / new speaker               n=16 err 2.39 open 3.07 | corr 0.632 open 0.711 width 0.533 | size 0.65 | PBM dip 0.55 of real, weak(<half) 33%
+ph+mel / known speaker             n=59 err 1.73 open 2.35 | corr 0.746 open 0.796 width 0.716 | size 0.87 | PBM dip 0.85 of real, weak(<half) 7%
+ph+emb / new speaker               n=16 err 2.43 open 3.29 | corr 0.668 open 0.735 width 0.528 | size 0.64 | PBM dip 0.66 of real, weak(<half) 17%
+ph+emb / known speaker             n=59 err 2.05 open 2.82 | corr 0.668 open 0.738 width 0.614 | size 0.78 | PBM dip 0.77 of real, weak(<half) 11%
+ph+mel+emb / new speaker           n=16 err 2.48 open 3.32 | corr 0.633 open 0.667 width 0.565 | size 0.65 | PBM dip 0.64 of real, weak(<half) 33%
+ph+mel+emb / known speaker         n=59 err 1.84 open 2.54 | corr 0.724 open 0.785 width 0.687 | size 0.83 | PBM dip 0.78 of real, weak(<half) 7%
+mel minus ph, new speaker: corr -0.227 [-0.333,-0.129]
+mel minus ph, known speaker: corr -0.009 [-0.035,+0.018]
+emb minus ph, new speaker: corr -0.131 [-0.167,-0.095]
+emb minus ph, known speaker: corr -0.071 [-0.103,-0.039]
+ph+mel minus ph, new speaker: corr -0.103 [-0.179,-0.034]
+ph+mel minus ph, known speaker: corr +0.062 [+0.042,+0.084]
+ph+emb minus ph, new speaker: corr -0.067 [-0.094,-0.038]
+ph+emb minus ph, known speaker: corr -0.016 [-0.043,+0.011]
+ph+mel+emb minus ph, new speaker: corr -0.101 [-0.174,-0.036]
+ph+mel+emb minus ph, known speaker: corr +0.040 [+0.017,+0.065]
+90s
+
+## tuning split: loss and steps, ph+mel
+== STEPS=800
+train 231 speakers 8 new-spk 16 known-spk 59
+ph+mel / new speaker               n=16 err 2.39 open 3.13 | corr 0.621 open 0.693 width 0.527 | size 0.65 | PBM dip 0.60 of real, weak(<half) 29%
+ph+mel / known speaker             n=59 err 1.69 open 2.26 | corr 0.773 open 0.818 width 0.747 | size 0.92 | PBM dip 0.89 of real, weak(<half) 6%
+30s
+== STEPS=400 VEL=0
+train 231 speakers 8 new-spk 16 known-spk 59
+ph+mel / new speaker               n=16 err 2.37 open 3.03 | corr 0.630 open 0.710 width 0.533 | size 0.64 | PBM dip 0.61 of real, weak(<half) 33%
+ph+mel / known speaker             n=59 err 1.74 open 2.38 | corr 0.736 open 0.784 width 0.715 | size 0.87 | PBM dip 0.87 of real, weak(<half) 6%
+18s
+== STEPS=400 VEL=4
+train 231 speakers 8 new-spk 16 known-spk 59
+ph+mel / new speaker               n=16 err 2.41 open 3.18 | corr 0.623 open 0.688 width 0.538 | size 0.64 | PBM dip 0.51 of real, weak(<half) 50%
+ph+mel / known speaker             n=59 err 1.74 open 2.33 | corr 0.748 open 0.802 width 0.724 | size 0.87 | PBM dip 0.86 of real, weak(<half) 8%
+18s
+== STEPS=400 COR=5
+train 231 speakers 8 new-spk 16 known-spk 59
+ph+mel / new speaker               n=16 err 2.40 open 3.09 | corr 0.626 open 0.700 width 0.532 | size 0.66 | PBM dip 0.58 of real, weak(<half) 38%
+ph+mel / known speaker             n=59 err 1.73 open 2.35 | corr 0.750 open 0.796 width 0.719 | size 0.88 | PBM dip 0.85 of real, weak(<half) 7%
+15s
+
+## tuning split: size and dropout, ph+mel
+== DROP=.5
+train 231 speakers 8 new-spk 16 known-spk 59
+ph+mel / new speaker               n=16 err 2.36 open 3.13 | corr 0.669 open 0.745 width 0.572 | size 0.60 | PBM dip 0.60 of real, weak(<half) 38%
+ph+mel / known speaker             n=59 err 1.86 open 2.46 | corr 0.711 open 0.767 width 0.694 | size 0.81 | PBM dip 0.81 of real, weak(<half) 7%
+17s
+== DROP=.5 H=192
+train 231 speakers 8 new-spk 16 known-spk 59
+ph+mel / new speaker               n=16 err 2.44 open 3.23 | corr 0.620 open 0.681 width 0.551 | size 0.61 | PBM dip 0.57 of real, weak(<half) 42%
+ph+mel / known speaker             n=59 err 1.76 open 2.38 | corr 0.739 open 0.780 width 0.726 | size 0.86 | PBM dip 0.85 of real, weak(<half) 5%
+43s
+== WD=.03 DROP=.4
+train 231 speakers 8 new-spk 16 known-spk 59
+ph+mel / new speaker               n=16 err 2.39 open 3.12 | corr 0.639 open 0.714 width 0.561 | size 0.65 | PBM dip 0.55 of real, weak(<half) 38%
+ph+mel / known speaker             n=59 err 1.76 open 2.37 | corr 0.735 open 0.785 width 0.719 | size 0.87 | PBM dip 0.86 of real, weak(<half) 7%
+16s
+== COR=15 DROP=.4
+train 231 speakers 8 new-spk 16 known-spk 59
+ph+mel / new speaker               n=16 err 2.39 open 3.13 | corr 0.656 open 0.721 width 0.564 | size 0.64 | PBM dip 0.60 of real, weak(<half) 33%
+ph+mel / known speaker             n=59 err 1.79 open 2.39 | corr 0.747 open 0.789 width 0.728 | size 0.86 | PBM dip 0.86 of real, weak(<half) 5%
+11s
+
+## tuning split: ph
+== ph STEPS=400 DROP=.5
+train 231 speakers 8 new-spk 16 known-spk 59
+ph / new speaker                   n=16 err 2.33 open 3.26 | corr 0.723 open 0.751 width 0.661 | size 0.59 | PBM dip 0.76 of real, weak(<half) 12%
+ph / known speaker                 n=59 err 2.08 open 2.74 | corr 0.670 open 0.717 width 0.631 | size 0.74 | PBM dip 0.81 of real, weak(<half) 11%
+16s
+== ph STEPS=800 DROP=.3
+train 231 speakers 8 new-spk 16 known-spk 59
+ph / new speaker                   n=16 err 2.29 open 3.21 | corr 0.731 open 0.756 width 0.649 | size 0.67 | PBM dip 0.80 of real, weak(<half) 8%
+ph / known speaker                 n=59 err 2.06 open 2.71 | corr 0.689 open 0.737 width 0.638 | size 0.83 | PBM dip 0.89 of real, weak(<half) 6%
+28s
+== ph STEPS=800 DROP=.5 H=192
+train 231 speakers 8 new-spk 16 known-spk 59
+ph / new speaker                   n=16 err 2.28 open 3.16 | corr 0.734 open 0.768 width 0.639 | size 0.69 | PBM dip 0.82 of real, weak(<half) 4%
+ph / known speaker                 n=59 err 2.06 open 2.70 | corr 0.683 open 0.731 width 0.632 | size 0.85 | PBM dip 0.91 of real, weak(<half) 5%
+31s
+== ph STEPS=400 COR=15 DROP=.4
+train 231 speakers 8 new-spk 16 known-spk 59
+ph / new speaker                   n=16 err 2.30 open 3.20 | corr 0.738 open 0.765 width 0.666 | size 0.62 | PBM dip 0.75 of real, weak(<half) 8%
+ph / known speaker                 n=59 err 2.06 open 2.70 | corr 0.691 open 0.732 width 0.641 | size 0.79 | PBM dip 0.83 of real, weak(<half) 10%
+6s
+== ph STEPS=250 WD=.03 DROP=.4
+train 231 speakers 8 new-spk 16 known-spk 59
+ph / new speaker                   n=16 err 2.32 open 3.24 | corr 0.722 open 0.759 width 0.657 | size 0.58 | PBM dip 0.75 of real, weak(<half) 12%
+ph / known speaker                 n=59 err 2.09 open 2.75 | corr 0.663 open 0.712 width 0.630 | size 0.71 | PBM dip 0.81 of real, weak(<half) 10%
+4s
+
+## tuning split: voice augmentation
+== ph+mel AUG=1
+train 231 speakers 8 new-spk 16 known-spk 59
+ph+mel / new speaker               n=16 err 2.23 open 3.05 | corr 0.752 open 0.787 width 0.658 | size 0.65 | PBM dip 0.73 of real, weak(<half) 17%
+ph+mel / known speaker             n=59 err 2.00 open 2.57 | corr 0.705 open 0.754 width 0.658 | size 0.83 | PBM dip 0.81 of real, weak(<half) 8%
+22s
+== ph+mel AUG=1 PDROP=.3
+train 231 speakers 8 new-spk 16 known-spk 59
+ph+mel / new speaker               n=16 err 2.26 open 3.11 | corr 0.745 open 0.772 width 0.680 | size 0.66 | PBM dip 0.76 of real, weak(<half) 12%
+ph+mel / known speaker             n=59 err 2.02 open 2.61 | corr 0.697 open 0.746 width 0.652 | size 0.85 | PBM dip 0.84 of real, weak(<half) 6%
+21s
+
+## tuning split: stronger augmentation, loudness only
+== ph+mel AUG=2
+train 231 speakers 8 new-spk 16 known-spk 59
+ph+mel / new speaker               n=16 err 2.26 open 3.08 | corr 0.747 open 0.780 width 0.662 | size 0.68 | PBM dip 0.79 of real, weak(<half) 12%
+ph+mel / known speaker             n=59 err 2.04 open 2.64 | corr 0.693 open 0.736 width 0.644 | size 0.80 | PBM dip 0.86 of real, weak(<half) 7%
+22s
+== loud
+train 231 speakers 8 new-spk 16 known-spk 59
+ph+loud / new speaker              n=16 err 2.28 open 3.15 | corr 0.728 open 0.765 width 0.637 | size 0.67 | PBM dip 0.72 of real, weak(<half) 8%
+ph+loud / known speaker            n=59 err 2.00 open 2.59 | corr 0.701 open 0.757 width 0.652 | size 0.77 | PBM dip 0.82 of real, weak(<half) 8%
+18s
+
+## HELD-OUT, 4 seeds: blend, ph, guessed timing
+train 370 speakers 10 new-spk 30 known-spk 92
+blend, guessed timing / new        n=30 err 2.93 open 4.23 | corr 0.326 open 0.375 width 0.286 | size 0.66 | PBM dip 0.53 of real, weak(<half) 47%
+blend, guessed timing / known      n=92 err 2.48 open 3.55 | corr 0.427 open 0.477 width 0.352 | size 0.73 | PBM dip 0.61 of real, weak(<half) 38%
+blend / new speaker                n=30 err 2.60 open 3.46 | corr 0.571 open 0.696 width 0.403 | size 0.66 | PBM dip 0.63 of real, weak(<half) 34%
+blend / known speaker              n=92 err 2.17 open 2.88 | corr 0.622 open 0.725 width 0.478 | size 0.73 | PBM dip 0.68 of real, weak(<half) 31%
+ph, guessed timing / new           n=30 err 2.96 open 4.34 | corr 0.352 open 0.378 width 0.393 | size 0.77 | PBM dip 0.63 of real, weak(<half) 38%
+ph, guessed timing / known         n=92 err 2.48 open 3.59 | corr 0.455 open 0.485 width 0.437 | size 0.81 | PBM dip 0.80 of real, weak(<half) 19%
+ph / new speaker                   n=30 err 2.59 open 3.45 | corr 0.616 open 0.719 width 0.530 | size 0.72 | PBM dip 0.90 of real, weak(<half) 13%
+ph / known speaker                 n=92 err 2.12 open 2.79 | corr 0.668 open 0.750 width 0.580 | size 0.78 | PBM dip 0.82 of real, weak(<half) 7%
+ph minus blend, new speaker: corr +0.045 [+0.025,+0.066]
+ph minus blend, known speaker: corr +0.047 [+0.036,+0.059]
+234s
+
+## HELD-OUT, 4 seeds: ph+mel
+train 370 speakers 10 new-spk 30 known-spk 92
+ph+mel / new speaker               n=30 err 2.51 open 3.24 | corr 0.647 open 0.762 width 0.552 | size 0.71 | PBM dip 0.89 of real, weak(<half) 6%
+ph+mel / known speaker             n=92 err 2.05 open 2.63 | corr 0.693 open 0.778 width 0.608 | size 0.78 | PBM dip 0.85 of real, weak(<half) 7%
+187s
+
+## HELD-OUT, 4 seeds: mel
+train 370 speakers 10 new-spk 30 known-spk 92
+mel / new speaker                  n=30 err 2.65 open 3.69 | corr 0.524 open 0.606 width 0.498 | size 0.62 | PBM dip 0.61 of real, weak(<half) 36%
+mel / known speaker                n=92 err 2.24 open 3.08 | corr 0.566 open 0.646 width 0.549 | size 0.65 | PBM dip 0.58 of real, weak(<half) 38%
+186s
+
+## speaker folds 0-1
+fold0 train 360 speakers 9 new-spk 32 known-spk 90
+fold0 blend / new speaker                n=32 err 2.38 open 3.23 | corr 0.643 open 0.727 width 0.521 | size 0.66 | PBM dip 0.60 of real, weak(<half) 31%
+fold0 blend / known speaker              n=90 err 2.27 open 3.02 | corr 0.597 open 0.706 width 0.455 | size 0.71 | PBM dip 0.66 of real, weak(<half) 30%
+fold0 ph+mel / new speaker               n=32 err 2.27 open 2.94 | corr 0.707 open 0.817 width 0.565 | size 0.68 | PBM dip 0.80 of real, weak(<half) 6%
+fold0 ph+mel / known speaker             n=90 err 2.15 open 2.78 | corr 0.664 open 0.757 width 0.595 | size 0.75 | PBM dip 0.85 of real, weak(<half) 8%
+fold0 ph+mel minus blend, new speaker: corr +0.064 [+0.047,+0.081]
+fold0 ph+mel minus blend, known speaker: corr +0.067 [+0.053,+0.082]
+fold0 88s
+fold1 train 370 speakers 10 new-spk 30 known-spk 92
+fold1 blend / new speaker                n=30 err 2.25 open 3.28 | corr 0.652 open 0.738 width 0.463 | size 0.67 | PBM dip 0.55 of real, weak(<half) 43%
+fold1 blend / known speaker              n=92 err 2.29 open 2.94 | corr 0.593 open 0.712 width 0.438 | size 0.71 | PBM dip 0.67 of real, weak(<half) 25%
+fold1 ph+mel / new speaker               n=30 err 2.21 open 3.22 | corr 0.699 open 0.757 width 0.621 | size 0.73 | PBM dip 0.74 of real, weak(<half) 11%
+fold1 ph+mel / known speaker             n=92 err 2.19 open 2.73 | corr 0.655 open 0.761 width 0.558 | size 0.76 | PBM dip 0.84 of real, weak(<half) 10%
+fold1 ph+mel minus blend, new speaker: corr +0.047 [+0.021,+0.073]
+fold1 ph+mel minus blend, known speaker: corr +0.062 [+0.049,+0.076]
+fold1 88s
+
+## speaker folds 2-3
+fold2 train 370 speakers 10 new-spk 30 known-spk 92
+fold2 blend / new speaker                n=30 err 2.27 open 2.59 | corr 0.602 open 0.766 width 0.436 | size 0.75 | PBM dip 0.63 of real, weak(<half) 25%
+fold2 blend / known speaker              n=92 err 2.27 open 3.17 | corr 0.604 open 0.700 width 0.458 | size 0.72 | PBM dip 0.64 of real, weak(<half) 30%
+fold2 ph+mel / new speaker               n=30 err 2.17 open 2.35 | corr 0.659 open 0.819 width 0.557 | size 0.75 | PBM dip 0.83 of real, weak(<half) 12%
+fold2 ph+mel / known speaker             n=92 err 2.18 open 2.97 | corr 0.669 open 0.750 width 0.581 | size 0.77 | PBM dip 0.83 of real, weak(<half) 7%
+fold2 ph+mel minus blend, new speaker: corr +0.057 [+0.033,+0.081]
+fold2 ph+mel minus blend, known speaker: corr +0.065 [+0.054,+0.079]
+fold2 89s
+fold3 train 370 speakers 10 new-spk 30 known-spk 92
+fold3 blend / new speaker                n=30 err 2.40 open 3.36 | corr 0.468 open 0.594 width 0.303 | size 0.98 | PBM dip 0.91 of real, weak(<half) 11%
+fold3 blend / known speaker              n=92 err 2.25 open 2.93 | corr 0.657 open 0.756 width 0.515 | size 0.79 | PBM dip 0.70 of real, weak(<half) 22%
+fold3 ph+mel / new speaker               n=30 err 2.36 open 3.24 | corr 0.503 open 0.593 width 0.414 | size 0.98 | PBM dip 1.08 of real, weak(<half) 11%
+fold3 ph+mel / known speaker             n=92 err 2.12 open 2.68 | corr 0.726 open 0.817 width 0.642 | size 0.80 | PBM dip 0.89 of real, weak(<half) 4%
+fold3 ph+mel minus blend, new speaker: corr +0.035 [+0.009,+0.064]
+fold3 ph+mel minus blend, known speaker: corr +0.070 [+0.058,+0.082]
+fold3 89s
+
+## share of training sentences
+share .125 train 46 speakers 10 new-spk 30 known-spk 92
+share .125 ph+mel / new speaker               n=30 err 2.62 open 3.49 | corr 0.557 open 0.672 width 0.480 | size 0.73 | PBM dip 0.75 of real, weak(<half) 13%
+share .125 ph+mel / known speaker             n=92 err 2.18 open 2.88 | corr 0.614 open 0.700 width 0.553 | size 0.76 | PBM dip 0.78 of real, weak(<half) 19%
+share .125 50s
+share .25 train 92 speakers 10 new-spk 30 known-spk 92
+share .25 ph+mel / new speaker               n=30 err 2.56 open 3.36 | corr 0.605 open 0.722 width 0.500 | size 0.73 | PBM dip 0.92 of real, weak(<half) 9%
+share .25 ph+mel / known speaker             n=92 err 2.10 open 2.72 | corr 0.656 open 0.749 width 0.566 | size 0.78 | PBM dip 0.85 of real, weak(<half) 7%
+share .25 52s
+share .5 train 185 speakers 10 new-spk 30 known-spk 92
+share .5 ph+mel / new speaker               n=30 err 2.52 open 3.28 | corr 0.629 open 0.746 width 0.529 | size 0.74 | PBM dip 0.92 of real, weak(<half) 6%
+share .5 ph+mel / known speaker             n=92 err 2.06 open 2.66 | corr 0.677 open 0.763 width 0.600 | size 0.80 | PBM dip 0.86 of real, weak(<half) 8%
+share .5 52s
+share 1 train 370 speakers 10 new-spk 30 known-spk 92
+share 1 ph+mel / new speaker               n=30 err 2.52 open 3.26 | corr 0.639 open 0.752 width 0.545 | size 0.70 | PBM dip 0.85 of real, weak(<half) 6%
+share 1 ph+mel / known speaker             n=92 err 2.05 open 2.64 | corr 0.688 open 0.775 width 0.605 | size 0.78 | PBM dip 0.84 of real, weak(<half) 9%
+share 1 34s
+
+## number of training speakers
+speakers 2 train 80 speakers 2 new-spk 30 known-spk 92
+speakers 2 ph+mel / new speaker               n=30 err 2.65 open 3.56 | corr 0.599 open 0.707 width 0.508 | size 0.90 | PBM dip 1.04 of real, weak(<half) 4%
+speakers 2 ph+mel / known speaker             n=92 err 2.23 open 2.89 | corr 0.650 open 0.736 width 0.553 | size 0.93 | PBM dip 1.00 of real, weak(<half) 5%
+speakers 2 52s
+speakers 5 train 170 speakers 5 new-spk 30 known-spk 92
+speakers 5 ph+mel / new speaker               n=30 err 2.68 open 3.43 | corr 0.573 open 0.685 width 0.491 | size 0.68 | PBM dip 0.70 of real, weak(<half) 17%
+speakers 5 ph+mel / known speaker             n=92 err 2.13 open 2.71 | corr 0.665 open 0.758 width 0.595 | size 0.74 | PBM dip 0.72 of real, weak(<half) 17%
+speakers 5 47s
+
+## share, second draw
+share(b) .25 train 92 speakers 10 new-spk 30 known-spk 92
+share(b) .25 ph+mel / new speaker               n=30 err 2.56 open 3.36 | corr 0.598 open 0.703 width 0.508 | size 0.73 | PBM dip 0.86 of real, weak(<half) 9%
+share(b) .25 ph+mel / known speaker             n=92 err 2.11 open 2.75 | corr 0.654 open 0.739 width 0.571 | size 0.78 | PBM dip 0.88 of real, weak(<half) 11%
+share(b) .25 52s
+share(b) .5 train 185 speakers 10 new-spk 30 known-spk 92
+share(b) .5 ph+mel / new speaker               n=30 err 2.53 open 3.28 | corr 0.623 open 0.735 width 0.525 | size 0.74 | PBM dip 0.80 of real, weak(<half) 6%
+share(b) .5 ph+mel / known speaker             n=92 err 2.06 open 2.64 | corr 0.678 open 0.764 width 0.596 | size 0.77 | PBM dip 0.85 of real, weak(<half) 12%
+share(b) .5 47s
+
+## blend at a quarter of the sentences, two draws
+train 92 speakers 10 new-spk 30 known-spk 92
+blend / new speaker                n=30 err 2.63 open 3.53 | corr 0.548 open 0.670 width 0.388 | size 0.69 | PBM dip 0.60 of real, weak(<half) 26%
+blend / known speaker              n=92 err 2.20 open 2.90 | corr 0.605 open 0.720 width 0.462 | size 0.77 | PBM dip 0.64 of real, weak(<half) 26%
+36s
+train 92 speakers 10 new-spk 30 known-spk 92
+blend / new speaker                n=30 err 2.63 open 3.49 | corr 0.554 open 0.673 width 0.384 | size 0.68 | PBM dip 0.57 of real, weak(<half) 36%
+blend / known speaker              n=92 err 2.22 open 2.92 | corr 0.603 open 0.705 width 0.470 | size 0.76 | PBM dip 0.64 of real, weak(<half) 35%
+35s

@@ -2767,6 +2767,61 @@ The shapes in the app were refitted on all 612 sentences, so these 31 were seen 
 
 Raw: bench/results/speech-fit.json, bench/results/speech-real.txt.
 
+## 45. Can the learned mouth motion be made better? (Dec 29)
+
+**Request (john, Dec 29).** "isnt there a way to make the ML better ? can you research"
+
+**Answer.** Yes. The network in section 43 was small, untuned and saw only text. A better one beats the blending, most clearly on P/B/M. Tested on the target motion only, not on the simulated face; nothing in the app changed.
+
+**What others found**
+
+| finding | source | for us |
+|---|---|---|
+| Large pretrained speech model as teacher (HuBERT), its output on 950 h of speech used to train a 0.8M-parameter student. Correct P/B/M closure: about 23% -> 90% for the student with a HuBERT encoder, 24% -> 72% with plain audio features | "Tiny is not small enough", arXiv 2507.18352 | the best evidence that little motion data (50 min there) is not the end; the student is small enough for a browser |
+| Frozen wav2vec 2.0 / HuBERT, a loss on the lip distance weighted towards small openings, and voice conversion to vary the voice | Audio2Face-3D, arXiv 2508.16401 | augmentation tested below |
+| Audio2Face-3D code MIT / Apache, weights under the NVIDIA Open Model licence, sample training data for evaluation only | its README | could supply targets; untested here |
+| Error in mm agrees poorly with people (rank correlation 0.17, against 0.44 for a learned lip-readability score) | Chae-Yeon et al., CVPR 2025 | P/B/M closure reported next to mm |
+| Text-window network, 3 x 3000 units, 2,543 sentences of one actor | Taylor et al. 2017 | ours has 612 sentences of 13 people |
+| Lip opening from audio, trained on English only: correlation 0.88 French, 0.76 Russian | "Towards Language-Agnostic Speech Inversion", arXiv 2607.05060 | encouraging for Squamish, which nobody has tested |
+
+Papers were read through a summarising tool, not in full; check a number at its source before quoting it.
+
+**Method.** Data, split and true sound times as in section 43 (its blending numbers were reproduced exactly). Network: 1-D convolutions over time (residual, 25 frames wide, 128-192 channels, dropout 0.4-0.5), loss = squared error + error of the frame-to-frame change + (1 - correlation), 4 seeds averaged. Inputs: sounds with their times, and/or 80 log-mel bands of the audio. Settings were chosen on an inner split of the training sentences, then the held-out set was run once with them. "Weak P/B/M" = the lip opening dips by less than half of what the speaker does (dips over 2 mm).
+
+**Held-out sentences** (mean over 6 channels + lip opening)
+
+| method | new speaker (30): error mm / corr. / weak P/B/M | known speaker (92) |
+|---|---|---|
+| blending (section 43) | 2.60 / 0.571 / 34% | 2.17 / 0.622 / 31% |
+| network of section 43 | 2.71 / 0.53 / - | 2.27 / 0.58 / - |
+| new network, sounds only | 2.59 / 0.616 / 13% | 2.12 / 0.668 / 7% |
+| **new network, sounds + audio** | **2.51 / 0.647 / 6%** | **2.05 / 0.693 / 7%** |
+| new network, audio only | 2.65 / 0.524 / 36% | 2.24 / 0.566 / 38% |
+
+Sounds only against blending: correlation +0.045 [95% interval +0.025, +0.066] new speaker, +0.047 [+0.036, +0.059] known.
+
+**Four speaker folds, every speaker held out once** (2 seeds, 500 steps): sounds + audio beats blending in all four, by 0.035-0.064 for new speakers. Weak P/B/M for new speakers 31/43/25/11% -> 6/11/12/11%.
+
+**What mattered**
+- *Voice augmentation* (random shift/stretch of the frequency axis, tilt, gain, band dropout). Tuning split, new speakers: sounds only 0.73; adding audio without augmentation 0.63 (it learned the voices); with it 0.75.
+- *Sound times.* With times guessed from text: blending 0.326 / 0.427 (new / known), new network 0.352 / 0.455. True times are worth about 0.25, five times more than the better network.
+- *More of the same sentences: little.* Share of the training set 1/8, 1/4, 1/2, 1 -> new speaker 0.557, 0.605, 0.629, 0.639.
+- *Google's small speech embedding* (1.3 MB, trained for keywords) did not help: 0.67 against 0.73. HuBERT / wav2vec 2.0 were not tested, their host was blocked.
+
+**Proposal**
+1. Voice recording in, sound times out, for either method. Largest gain.
+2. New network with sounds + audio as an option in the app (about 0.28M parameters, about 1.1 MB per seed), its output going to the muscles as targets. Keep blending for typed text without audio and for sounds with no data.
+3. Test a pretrained speech model as teacher.
+
+**Limits**
+- Target motion only: muscles, contact and solver come after it and may eat part of the gain.
+- The blending here is that of PR 38, without the later fix for the P in "jump".
+- Both methods still move less than the speakers (0.7-0.8 x), as averages do.
+- 30 new-speaker sentences from 3 people in the main test. The held-out sentences were already used in section 43 to compare methods, and the folds overlap with sentences used for tuning.
+- English, studio, CC BY-NC data. The network cannot be edited by hand, and sounds it never saw need recordings.
+
+Raw: bench/results/speech-net.txt. Scripts: tools/multiface/speech/audio_feats.py, net.py.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -2845,3 +2900,6 @@ Raw: bench/results/speech-fit.json, bench/results/speech-real.txt.
 - Sifakis, Selle, Robinson-Mosher, Fedkiw. Simulating Speech with a Physics-Based Facial Muscle Model. SCA 2006. https://diglib.eg.org/items/b5242618-0176-4d40-bebc-eac80f9b681c/full
 - Chae-Yeon, et al. Perceptually Accurate 3D Talking Head Generation: New Definitions, Speech-Mesh Representation, and Evaluation Metrics. CVPR 2025. arXiv:2503.20308.
 - PocketSphinx 5.1.1 (PyPI), US English acoustic model.
+- Tiny is not small enough: High-quality, low-resource facial animation models through hybrid knowledge distillation. ACM TOG 2025. arXiv:2507.18352.
+- NVIDIA. Audio2Face-3D: Audio-driven Realistic Facial Animation For Digital Avatars. arXiv:2508.16401, 2025. Code: https://github.com/NVIDIA/Audio2Face-3D
+- Towards Language-Agnostic Speech Inversion. arXiv:2607.05060, 2026.
