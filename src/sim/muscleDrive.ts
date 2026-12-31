@@ -1,4 +1,4 @@
-// Muscles-only face (decision log 50): wanted skin positions -> muscle activations.
+// Muscles-only face (decision log 51): wanted skin positions -> muscle activations.
 //
 // Nothing pulls on the tissue except the muscles and the jaw. A pose says where the skin should go; every frame the
 // activations that bring the simulated skin closest to it are found with a table of what each muscle does

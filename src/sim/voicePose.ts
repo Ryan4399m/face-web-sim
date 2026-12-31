@@ -18,7 +18,7 @@ import { DEFAULT_VISEMES, LIP_LANDMARKS, visemePose } from './visemes';
 export const VOICE_GAIN = [1.4, 1.05, 1.9, 2.2, 1.9, 1.15];
 /**
  * Same for the muscles-only face, whose poses already say where the skin should go: one over the measured slope
- * simulated / wanted in typed speech (bench/muscle-speech.ts, decision log 50). Not yet fitted to recordings.
+ * simulated / wanted in typed speech (bench/muscle-speech.ts, decision log 51). Not yet fitted to recordings.
  */
 export const VOICE_GAIN_MUSCLES = [1.1, 1.1, 1.4, 1, 1.2, 1];
 /** importance of each channel in the mix (mm errors): the lips meeting matters most */

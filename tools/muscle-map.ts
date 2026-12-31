@@ -1,4 +1,4 @@
-// What every muscle does to the skin landmarks, for muscleDrive.ts (decision log 50). Two steps:
+// What every muscle does to the skin landmarks, for muscleDrive.ts (decision log 51). Two steps:
 //   STEP=relaxed: stress-free shape with the lips together = the spring-driven face at rest without gravity, tets that
 //                 came out nearly flat blended back towards the mesh as built.
 //   STEP=map SHARD=k (0..3): for one jaw angle, passive skin displacement and displacement per unit activation (secant at 0.4,

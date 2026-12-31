@@ -147,7 +147,7 @@ export function speechSegments(items: TimelineItem[], table: Viseme[], sideOf: (
 
 /**
  * Muscles-only face: P, B and M aim this much (m, each lip) past lips that touch. Blended with their neighbours the measured
- * shapes leave 1-1.5 mm open; the spring-driven poses had the same margin in their fitted targets (decision log 50).
+ * shapes leave 1-1.5 mm open; the spring-driven poses had the same margin in their fitted targets (decision log 51).
  */
 const PRESS = 1.5e-3;
 function press(p: Pose): Pose {

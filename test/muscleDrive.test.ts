@@ -6,7 +6,7 @@ import { setDrive } from '../src/sim/muscleTargets';
 import { DEFAULT_VISEMES, visemeSkinPose } from '../src/sim/visemes';
 import { MEASURED_VISEMES } from '../src/sim/speech';
 
-describe('face moved by muscles and jaw only (decision log 50)', () => {
+describe('face moved by muscles and jaw only (decision log 51)', () => {
   let s: ReturnType<typeof driveSim>;
   beforeAll(() => { s = driveSim('muscles'); });
   afterAll(() => setDrive('springs'));

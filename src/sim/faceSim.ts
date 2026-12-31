@@ -114,7 +114,7 @@ export interface FaceSimOptions {
   slidingLayer?: number;
   /**
    * Stress-free shape of the tissue where it differs from the mesh as built (node, then x, y, z offset in um, repeated):
-   * the mesh has its lips 5.5 mm apart, a relaxed face has them together (decision log 50). Contact, bones, landmark
+   * the mesh has its lips 5.5 mm apart, a relaxed face has them together (decision log 51). Contact, bones, landmark
    * carriers and drawing still refer to the mesh as built. Ignored if it does not fit the mesh.
    */
   relaxed?: { nNodes: number; d: ArrayLike<number> };

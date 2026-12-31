@@ -506,7 +506,7 @@ function genericOpts(): Partial<FaceSimOptions> {
   const base = { ...DEFAULT_FACE_OPTIONS, skull: skullGeo };
   return { shape: headShape, teethSetback: TEETH_SETBACK, mesh: mode === 'face' ? base : { ...base, head: { ...DEFAULT_HEAD, scalp: mode === 'simulate' ? 'simulate' : 'rigid' } } };
 }
-/** Muscles and the jaw alone move the face (decision log 50); off = landmark springs help, as before. */
+/** Muscles and the jaw alone move the face (decision log 51); off = landmark springs help, as before. */
 const musclesOnly = () => $<HTMLInputElement>('musclesOnly').checked;
 /** Build the generic face with the chosen drive. */
 function initGeneric() {

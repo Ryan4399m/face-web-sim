@@ -3004,7 +3004,7 @@ Raw: bench/results/speech-real.txt.
 
 Raw: bench/results/who-moves.json, bench/results/muscles-only.json.
 
-## 50. A face moved only by its muscles and jaw (Dec 31)
+## 51. A face moved only by its muscles and jaw (Dec 31)
 
 john asked for the face to be fully muscle-driven. Section 49 had shown that the landmark springs did most of the work. Reading chosen: speech, voice, presets, dragged landmarks and the webcam may still say where the skin should go, but only muscle activations and the jaw may take it there. This is now the app's default ("Move the face with its muscles and jaw only", under Physics). Unticking it brings back the springs with their old tissue, muscles and fitted tables, unchanged. Loaded rigs still use springs, because there is no table of what their muscles do.
 

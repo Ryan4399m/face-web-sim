@@ -22,7 +22,7 @@ export function poseSignature(p: Pose): string {
 }
 
 /**
- * What the face is moved by (decision log 50). 'springs': landmarks pull the muscle layer, so skin poses are turned into
+ * What the face is moved by (decision log 51). 'springs': landmarks pull the muscle layer, so skin poses are turned into
  * the overshooting targets and activations below. 'muscles': nothing pulls; poses stay what the SKIN should do and
  * muscleDrive.ts finds the activations. Set once per thread (page, worker) before poses are made.
  */

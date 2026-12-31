@@ -1,5 +1,5 @@
 // How close the skin gets to every tabled pose when only muscles and the jaw move it, against the landmark springs
-// (decision log 50). Ramp 0.33 s from rest, hold 0.67 s; error = mean distance of the skin landmarks from where the pose wants them.
+// (decision log 51). Ramp 0.33 s from rest, hold 0.67 s; error = mean distance of the skin landmarks from where the pose wants them.
 // MODE=springs|muscles|jaw, SHARD=i/n; prints one JSON line per pose. LEARN=0: table only, no correction. EFFORT=cost of activation.
 // Run: MODE=muscles npx tsx bench/muscle-drive.ts
 import { lerpPose, minJerk } from '../src/sim/faceSim';

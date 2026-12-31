@@ -130,7 +130,7 @@ export const GENERIC_MUSCLES: MuscleDef[] = [
 ];
 
 /**
- * Muscle set for the face that is moved by its muscles alone (decision log 50): orbicularis oris in its four
+ * Muscle set for the face that is moved by its muscles alone (decision log 51): orbicularis oris in its four
  * functional parts, upper / lower lip and marginal (in the red lip) / peripheral (around it, out to the nose base and
  * the mentolabial fold), which contract separately (Stavness et al. 2013; Standring, "Face and scalp"). One ring for
  * all of them can only squeeze. Extents tuned on lip poses within the anatomical area.

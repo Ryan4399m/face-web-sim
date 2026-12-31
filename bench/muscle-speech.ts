@@ -1,4 +1,4 @@
-// Running speech with muscles and jaw only against landmark springs (decision log 50). The wanted skin motion of typed
+// Running speech with muscles and jaw only against landmark springs (decision log 51). The wanted skin motion of typed
 // sentences (coarticulated measured sounds) is compared with the simulated skin at 60 Hz: per channel the mean error (mm),
 // correlation and slope simulated / wanted, the opening left between the lips at every P, B and M (lips that touch leave about 0.5), and the solve time.
 // MODE=springs|muscles, one JSON line. Run: MODE=muscles npx tsx bench/muscle-speech.ts

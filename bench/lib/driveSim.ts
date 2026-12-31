@@ -1,4 +1,4 @@
-// The simulated face with either drive (decision log 50): 'springs' = landmark springs + activations, the app before;
+// The simulated face with either drive (decision log 51): 'springs' = landmark springs + activations, the app before;
 // 'muscles' = activations and jaw only; 'jaw' = the muscles-only face with every muscle quiet.
 import { readFileSync } from 'node:fs';
 import { FaceSim, type FaceSimOptions, type Pose } from '../../src/sim/faceSim';

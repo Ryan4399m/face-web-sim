@@ -13,7 +13,7 @@ import { getDrive } from './muscleTargets';
 import { ARKIT_MUSCLE_BASIS } from './arkitMuscleBasis.data';
 
 export function arkitMusclePose(w: Weights, jaw: number, ids: readonly number[]): Pose {
-  // muscles-only face: where the skin should go; muscleDrive.ts finds the activations (decision log 50)
+  // muscles-only face: where the skin should go; muscleDrive.ts finds the activations (decision log 51)
   if (getDrive() === 'muscles') return { ...fittedPose(w, ids), jaw };
   const lm: Pose['landmarks'] = {};
   for (const id of ids) lm[id] = [0, 0, 0];

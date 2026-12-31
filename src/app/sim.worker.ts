@@ -16,7 +16,7 @@ import { MUSCLE_ONLY, MuscleDrive } from '../sim/muscleDrive';
 import { setDrive, type Drive } from '../sim/muscleTargets';
 
 export type ToWorker =
-  | { type: 'init'; obj?: string; rig?: RigFile; opts: Partial<FaceSimOptions>; /** what moves the face (decision log 50); rigs always use springs */ drive: Drive }
+  | { type: 'init'; obj?: string; rig?: RigFile; opts: Partial<FaceSimOptions>; /** what moves the face (decision log 51); rigs always use springs */ drive: Drive }
   | { type: 'exportRig' }
   | { type: 'goto'; pose: Pose; duration: number }
   | { type: 'material'; material: Material; skin: Material }
