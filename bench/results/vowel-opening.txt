@@ -1,0 +1,39 @@
+With the change of decision log 52, which was not kept (commit 1285e4c):
+muscles pup: P 80ms want -3.5 got 0.0 | AH 121ms want 7.7 got 5.2 jaw 1.5 | P 61ms want -2.5 got 0.3 | PR 61ms want 4.2 got 3.8
+muscles bub: B 63ms want -3.5 got 0.0 | AH 121ms want 7.3 got 4.7 jaw 1.3 | B 48ms want -2.3 got 0.3 | PR 48ms want 4.2 got 3.7
+muscles mum: M 80ms want -3.5 got 0.0 | AH 121ms want 8.4 got 5.8 jaw 1.5 | M 122ms want -3.7 got 0.2
+muscles tut: T 58ms want 7.2 got 5.7 | AH 121ms want 8.1 got 6.8 jaw 1.7 | T 89ms want 7.0 got 6.4
+muscles fuf: F 87ms want 3.1 got 1.2 | AH 121ms want 5.0 got 4.5 jaw 1.3 | F 133ms want 2.2 got 1.1
+muscles lul: L 68ms want 8.1 got 6.6 | AH 121ms want 8.5 got 7.2 jaw 2.0 | L 104ms want 7.6 got 7.0
+muscles cup: K 79ms want 7.1 got 6.0 | AH 121ms want 7.0 got 5.9 jaw 1.8 | P 61ms want 0.2 got 0.3 | PR 61ms want 3.8 got 3.4
+muscles pop: P 80ms want -3.5 got -0.1 | AA 156ms want 11.1 got 8.5 jaw 2.8 | P 61ms want -2.5 got 0.8 | PR 61ms want 4.2 got 4.0
+muscles pip: P 80ms want -3.5 got 0.1 | IH 117ms want 7.4 got 5.8 jaw 2.0 | P 61ms want -2.5 got 0.4 | PR 61ms want 4.3 got 3.7
+muscles papa: P 80ms want -3.4 got -0.1 | AA 92ms want 9.7 got 6.6 jaw 2.5 | P 122ms want -3.3 got 0.2 | AH 88ms want 7.1 got 5.8 jaw 1.9
+muscles peep: P 80ms want -3.6 got 0.0 | IY 179ms want 8.1 got 7.3 jaw 2.0 | P 61ms want -2.8 got 0.3 | PR 61ms want 4.2 got 3.6
+
+springs pup: P 80ms want 1.3 got 0.1 | AH 121ms want 11.9 got 7.5 jaw 1.5 | P 61ms want 1.6 got 0.2 | PR 61ms want 7.9 got 2.8
+springs bub: B 63ms want 1.3 got 0.0 | AH 121ms want 11.7 got 7.1 jaw 1.3 | B 48ms want 1.8 got 0.2 | PR 48ms want 7.9 got 2.8
+springs mum: M 80ms want 1.4 got 0.0 | AH 121ms want 12.4 got 8.2 jaw 1.5 | M 122ms want 1.2 got 0.0
+springs tut: T 58ms want 9.8 got 6.5 | AH 121ms want 11.1 got 7.5 jaw 1.7 | T 89ms want 9.7 got 6.4
+springs fuf: F 87ms want 3.1 got 1.0 | AH 121ms want 5.7 got 3.1 jaw 1.3 | F 133ms want 1.8 got 0.3
+springs lul: L 68ms want 11.5 got 7.4 | AH 121ms want 11.8 got 7.8 jaw 2.0 | L 104ms want 11.3 got 6.8
+springs cup: K 79ms want 10.1 got 6.4 | AH 121ms want 10.1 got 6.3 jaw 1.8 | P 61ms want 4.6 got 0.3 | PR 61ms want 7.4 got 2.4
+springs pop: P 80ms want 0.7 got 0.1 | AA 156ms want 16.2 got 10.9 jaw 2.8 | P 61ms want 1.4 got 0.1 | PR 61ms want 7.9 got 2.8
+springs pip: P 80ms want 1.1 got 0.1 | IH 117ms want 12.7 got 7.3 jaw 2.0 | P 61ms want 1.5 got 0.3 | PR 61ms want 7.9 got 2.8
+springs papa: P 80ms want 0.6 got 0.1 | AA 92ms want 15.2 got 9.9 jaw 2.5 | P 122ms want 1.1 got 0.1 | AH 88ms want 9.2 got 5.4 jaw 1.9
+springs peep: P 80ms want 1.1 got 0.1 | IY 179ms want 11.3 got 7.4 jaw 2.0 | P 61ms want 1.2 got 0.2 | PR 61ms want 7.9 got 2.8
+
+Before (the first runs, same words):
+muscles pup: P got -0.0 | AH got 0.8 | P got 0.2 | PR got 3.2
+muscles bub: B got 0.0 | AH got 0.3 | B got 0.2 | PR got 2.8
+muscles mum: M got 0.0 | AH got 1.1 | M got 0.0
+muscles pop: P got 0.0 | AA got 4.4 | P got 0.4 | PR got 3.3
+muscles pip: P got 0.0 | IH got 1.0 | P got 0.2 | PR got 3.3
+springs pup: P got 0.1 | AH got 1.9 | P got 0.3 | PR got 2.4
+
+Reach sweep against 60 recorded vowels (bench/between-closures.ts; bc1 = before, bc0.5 = tried):
+bc1 60 median real peak/shutB/shutA/speed [  6.1   0.5   0.3 104.8] sim [ 3.6  0.3  0.1 61.4] peak err 3.38 corr 0.59 closed<1.5 B/A 1.0 1.0 real 0.93 0.92
+bc0.7 60 median real peak/shutB/shutA/speed [  6.1   0.5   0.3 104.8] sim [ 5.2  0.3  0.2 98.6] peak err 2.36 corr 0.62 closed<1.5 B/A 1.0 1.0 real 0.93 0.92
+bc0.6 60 median real peak/shutB/shutA/speed [  6.1   0.5   0.3 104.8] sim [  5.8   0.3   0.2 116.7] peak err 2.08 corr 0.61 closed<1.5 B/A 1.0 1.0 real 0.93 0.92
+bc0.5 60 median real peak/shutB/shutA/speed [  6.1   0.5   0.3 104.8] sim [  6.5   0.3   0.2 137.7] peak err 2.02 corr 0.59 closed<1.5 B/A 1.0 1.0 real 0.93 0.92
+bc0.4 60 median real peak/shutB/shutA/speed [  6.1   0.5   0.3 104.8] sim [  7.    0.3   0.2 163.8] peak err 2.25 corr 0.53 closed<1.5 B/A 1.0 1.0 real 0.93 0.92

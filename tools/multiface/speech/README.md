@@ -11,6 +11,9 @@ CMU dictionary (`npm pack cmu-pronouncing-dictionary@3.0.0`, unpacked in `/tmp/c
    (4 shards with CHECKPOINT files, ~15 min; the new rows were then added to `FITTED` in src/sim/muscleTargets.data.ts, the rest left as it was).
 5. `sentences.py write`, `bench/speech-real.ts`, `sentences.py score`: the simulated face against the recordings.
 
+## Vowels between two lip closures (decision log 52)
+After steps 1-2: `closures.py` prints the recorded openings; `between.py > /tmp/mf/between.json`, then `IN=/tmp/mf/between.json npx tsx bench/between-closures.ts`.
+
 ## Better network (decision log 45)
 Needs steps 1-2 above, plus `pip install onnxruntime` and the two small models inside the `openwakeword==0.4.0` wheel, unpacked in `/tmp/oww/x`.
 Run in `/tmp/exp` with `net.py` and `audio_feats.py` copied there (`fit.py`, `data.py` stay in `/tmp/mf/sp`).
