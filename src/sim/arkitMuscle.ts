@@ -2,7 +2,7 @@
 //
 // Each shape was fitted once offline (tools/fit-muscle-targets.ts, SHAPES=1) like the
 // tabled presets: landmark targets on the muscle layer plus Hill activations so the
-// simulated skin reaches the shape. A webcam frame's weights combine these linearly
+// simulated skin reaches the shape. A photo's weights combine these linearly
 // (superposition, an approximation of a nonlinear simulator; measured in
 // bench/real-faces.ts), activations clamped to [0, 1].
 

@@ -1,4 +1,4 @@
-// Photo / webcam -> target pose.
+// Photo -> target pose.
 //
 // Input: the 478 landmarks of the MediaPipe Face Landmarker (468 face-mesh points
 // + 10 iris points) in its normalised image coordinates. Because the simulation

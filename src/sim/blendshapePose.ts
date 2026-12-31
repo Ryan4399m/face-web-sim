@@ -1,4 +1,4 @@
-// Photo / webcam -> pose from MediaPipe's 52 expression scores (decision log 31).
+// Photo -> pose from MediaPipe's 52 expression scores (decision log 31).
 //
 // The Face Landmarker's blendshape head outputs ARKit-style expression scores in
 // [0, 1] (browInnerUp, jawOpen, mouthSmileLeft, ...), trained on real faces. Unlike

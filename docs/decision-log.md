@@ -3004,6 +3004,20 @@ Raw: bench/results/speech-real.txt.
 
 Raw: bench/results/who-moves.json, bench/results/muscles-only.json.
 
+## 50. Webcam matching and the splatting skin look removed (Dec 30)
+
+John asked for both to be deleted because the results were poor.
+
+**Removed**
+- *Webcam* (sections 14, 31, 36): the camera button, live follow, the automatic neutral capture and the One-Euro smoothing, which only the live stream used.
+- *Skin look* (section 29): all of its modes (baked and live splats, 3DGS-style splats, rectangles, full-resolution texture), the demo skin, "Photo as skin texture", and its benchmark scripts. The plain shaded skin was already the default and is now the only one, apart from the optional Face Cap head.
+
+**Kept**
+- *Target from a photo*, with its neutral, head fit and skin colour. It shares the face detector and the 40 fitted expression shapes with the webcam, so its accuracy limits (section 31) are the same.
+- Sections 14, 29, 31 and 36 and their raw results (bench/results/skin-look*, real-faces.md, webcam-speed*.txt), as a record of what was tried. To rerun the skin-look benchmark, check out commit 53a5a8b, which still has that code.
+
+The muscles, the solver, the preset poses and speech are unchanged.
+
 ## 51. A face moved only by its muscles and jaw (Dec 31)
 
 john asked for the face to be fully muscle-driven. Section 49 had shown that the landmark springs did most of the work. Reading chosen: speech, voice, presets, dragged landmarks and the webcam may still say where the skin should go, but only muscle activations and the jaw may take it there. This is now the app's default ("Move the face with its muscles and jaw only", under Physics). Unticking it brings back the springs with their old tissue, muscles and fitted tables, unchanged. Loaded rigs still use springs, because there is no table of what their muscles do.
