@@ -44,3 +44,4 @@ input:not([type]), input[type=text] { flex: 1; min-width: 0; width: 100%; backgr
 .tlblock .grip { position: absolute; right: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
 #tlHead { position: absolute; top: 0; bottom: 0; width: 2px; background: #f0a35e; left: 0; z-index: 2; pointer-events: none; }
 .tlhint { color: #6f7785; font-size: 11px; margin: 4px 0 0; }
+.muscle .now { font-style: normal; color: #ef8a76; margin-left: 4px; }

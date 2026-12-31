@@ -3,8 +3,9 @@
 Browser-based, physically based facial soft-tissue simulator: a lightweight web
 counterpart to the lab's Maya + Ziva FEM pipeline. You set a target pose by
 dragging landmarks (and the jaw), and the solver moves the tissue from the
-neutral or previous pose to that target along a minimum-jerk transition. As in
-the lab paper, the landmarks sit on the muscles (orbicularis oris, orbicularis
+neutral or previous pose to that target along a minimum-jerk transition. By default
+only the muscles and the jaw move the face; the target just says where the skin should
+go (decision log 51). With that switched off, as in the lab paper, the landmarks sit on the muscles (orbicularis oris, orbicularis
 oculi, frontalis), not on the skin: the muscles move and drag the skin with them
 (decision log 19). Pose tables are fitted so the skin reaches each pose with
 muscle targets plus muscle activations (decision log 20). The visible skin is

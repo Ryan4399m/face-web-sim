@@ -9,6 +9,7 @@
 // close while the jaw stays part-way open. The blended pose then goes to the FEM solver as before.
 
 import type { Pose } from './faceSim';
+import { getDrive } from './muscleTargets';
 import { GAINS } from './muscleTargets.data';
 import { DEFAULT_VISEMES, LIP_CORNERS, LIP_LANDMARKS, LIP_LOWER, LIP_UPPER, textToVisemes, visemePose, type TimelineItem, type Viseme } from './visemes';
 import { SOUNDS, SOUND_MS, FINAL_LENGTHENING, REACH } from './speechSounds.data';
@@ -135,12 +136,23 @@ export function speechSegments(items: TimelineItem[], table: Viseme[], sideOf: (
       const p = v && v.name !== 'rest' ? visemePose(v, sideOf) : restPose;
       let q = lips && v && v.name !== 'rest' ? standOut(middle, p, lips, CLOSURES.has(it.name) || it.name === 'PR') : p;
       if (ROUNDING[it.name]) q = pucker(q, visemePose(PUCKER, sideOf), restPose, ROUNDING[it.name]);
+      if (getDrive() === 'muscles' && /^[PBM]$/.test(it.name)) q = press(q);
       cache.set(it.name, size === 1 || CLOSURES.has(it.name) ? q : scaleFrom(restPose, q, size));
     }
     const seg = { start: t, end: t + it.duration, pose: cache.get(it.name)!, strength: it.name === 'rest' ? REST_STRENGTH : STRENGTH.get(it.name) ?? [0, 0, 0, 0, 0, 0] };
     t += it.duration;
     return seg;
   });
+}
+
+/**
+ * Muscles-only face: P, B and M aim this much (m, each lip) past lips that touch. Blended with their neighbours the measured
+ * shapes leave 1-1.5 mm open; the spring-driven poses had the same margin in their fitted targets (decision log 51).
+ */
+const PRESS = 1.5e-3;
+function press(p: Pose): Pose {
+  const by = (id: number) => (LIP_UPPER.includes(id) ? -PRESS : LIP_LOWER.includes(id) ? PRESS : 0);
+  return { ...p, landmarks: Object.fromEntries(LIP_LANDMARKS.map((id) => { const d = p.landmarks[id]; return [id, [d[0], d[1] + by(id), d[2]] as [number, number, number]]; })) };
 }
 
 /**
@@ -235,7 +247,7 @@ export function coarticulate(segs: SpeechSegment[], stretch = 1): (t: number) =>
     // jaw angle the lip's own blend assumed, minus the jaw's actual angle: the lip makes up the difference
     const dy = mean((p) => p.jaw, 1) - jaw, dz = mean((p) => p.jaw, 4) - jaw;
     for (const id of LIP_LOWER) {
-      const g = GAINS[id] ?? [1, 1, 1];
+      const g = (getDrive() === 'springs' && GAINS[id]) || [1, 1, 1];
       landmarks[id] = [mean((p) => p.landmarks[id][0], 2), mean((p) => p.landmarks[id][1], 1) + g[1] * JAW_CARRY[id][0] * dy, mean((p) => p.landmarks[id][2], 4) + g[2] * JAW_CARRY[id][1] * dz];
     }
     return { jaw, landmarks, muscles: Object.fromEntries(names.map((m) => [m, mean((p) => p.muscles?.[m] ?? 0, 0, 1, 2, 3, 4)])) };

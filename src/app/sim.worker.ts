@@ -12,9 +12,11 @@ import { GENERIC_MUSCLES } from '../sim/anatomy';
 import { poseAt, smoothTimeline, type TimelineKey } from '../sim/visemes';
 import { coarticulate, type SpeechSegment } from '../sim/speech';
 import { poseInTrack } from '../sim/voicePose';
+import { MUSCLE_ONLY, MuscleDrive } from '../sim/muscleDrive';
+import { setDrive, type Drive } from '../sim/muscleTargets';
 
 export type ToWorker =
-  | { type: 'init'; obj?: string; rig?: RigFile; opts: Partial<FaceSimOptions> }
+  | { type: 'init'; obj?: string; rig?: RigFile; opts: Partial<FaceSimOptions>; /** what moves the face (decision log 51); rigs always use springs */ drive: Drive }
   | { type: 'exportRig' }
   | { type: 'goto'; pose: Pose; duration: number }
   | { type: 'material'; material: Material; skin: Material }
@@ -68,8 +70,23 @@ let timeline: TimelineKey[] | undefined;
 let speech: { pose: (t: number) => Pose; end: number; /** performance.now() at the start: play in real time */ clock?: number } | undefined;
 let timelinePose: ((t: number) => Pose) | undefined;
 let playStart = 0;
+/** muscles-only face: finds the activations for a pose of skin goals; undefined = landmark springs */
+let drive: MuscleDrive | undefined;
+/** the pose as asked for (skin goals), while `current` is what was given to the simulator */
+let asked: Pose = NEUTRAL;
 
 const post = (m: FromWorker, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
+
+/** stay where the motion stopped: keep the last pose that was asked for */
+function hold() { from = current; to = drive ? asked : current; t0 = -Infinity; }
+
+/** key poses with a stop at each, blended by their activations */
+function stops(keys: TimelineKey[], t: number, d: MuscleDrive): Pose {
+  let i = 1;
+  while (i < keys.length - 1 && t > keys[i].t) i++;
+  const a = keys[Math.max(0, i - 1)], b = keys[Math.min(i, keys.length - 1)];
+  return d.between(a.pose, b.pose, minJerk(b.t > a.t ? (t - a.t) / (b.t - a.t) : 1));
+}
 
 function tick() {
   if (!sim || paused) return;
@@ -79,23 +96,29 @@ function tick() {
   const byClock = speech?.clock !== undefined;
   if (speech) {
     play = speech.clock === undefined ? elapsed - playStart : (performance.now() - speech.clock) / 1e3;
-    current = speech.pose(play);
+    asked = speech.pose(play);
+    current = drive ? drive.pose(asked) : asked;
     u = 1;
     if (play > speech.end + 0.25) {
-      from = to = current;
+      hold();
       speech = undefined;
     }
   } else if (timeline) {
     play = elapsed - playStart;
-    current = timelinePose ? timelinePose(play) : poseAt(timeline, play, lerpPose);
+    asked = timelinePose ? timelinePose(play) : poseAt(timeline, play, lerpPose);
+    current = !drive ? asked : timelinePose ? drive.pose(asked) : stops(timeline, play, drive);
     u = 1;
     if (play > timeline[timeline.length - 1].t + 0.25) {
-      from = to = current;
+      hold();
       timeline = undefined;
     }
-  } else current = lerpPose(from, to, minJerk(u));
+  } else {
+    asked = to;
+    current = drive ? drive.between(from, to, minJerk(u)) : lerpPose(from, to, minJerk(u));
+  }
   sim.setPose(current);
   const r = sim.step();
+  drive?.observe();
   const x = Float32Array.from(sim.x); // all nodes: skin first, then inner layers
   const act = Float32Array.from(sim.model.fiber?.act ?? []);
   // landmark tracking error vs the *final* target
@@ -138,13 +161,16 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         const loaded = m.rig ? loadRig(m.rig) : undefined;
         controls = loaded ? loaded.controls : CONTROL_LANDMARKS;
         // every muscle is part of the anatomy (as in the lab rig); the UI decides which ones get controls
-        sim = new FaceSim(loaded ?? m.obj!, { ...m.opts, muscles: GENERIC_MUSCLES });
+        const muscles = m.drive === 'muscles' && !loaded;
+        setDrive(muscles ? 'muscles' : 'springs');
+        sim = new FaceSim(loaded ?? m.obj!, { muscles: GENERIC_MUSCLES, ...(muscles ? MUSCLE_ONLY : {}), ...m.opts });
+        drive = muscles ? new MuscleDrive(sim) : undefined;
         sim.collisionsEnabled = collisionsOn;
         sim.setTeeth(teethOn);
         if (rimK !== undefined) sim.setRimK(rimK);
         timeline = undefined;
         speech = undefined;
-        from = to = current = NEUTRAL;
+        from = to = current = asked = NEUTRAL;
         elapsed = 0;
         t0 = 0;
         const n = sim.mesh.nSurf;
@@ -198,7 +224,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       case 'stop':
         timeline = undefined;
         speech = undefined;
-        from = to = current;
+        hold();
         break;
       case 'goto':
         timeline = undefined;
@@ -254,7 +280,8 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         timeline = undefined;
         speech = undefined;
         sim?.reset();
-        from = to = current = NEUTRAL;
+        drive?.reset();
+        from = to = current = asked = NEUTRAL;
         break;
       case 'pause':
         paused = m.paused;

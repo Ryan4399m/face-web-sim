@@ -1,0 +1,813 @@
+{
+ "node": "v22.24.0",
+ "summary": {
+  "speech": {
+   "n": 46,
+   "rmsMm": 0.75,
+   "muscleShare": 0.358,
+   "springShare": 0.802,
+   "muscleLeft": 0.966,
+   "springLeft": 0.424
+  },
+  "hand-set viseme": {
+   "n": 16,
+   "rmsMm": 1.73,
+   "muscleShare": 0.307,
+   "springShare": 0.903,
+   "muscleLeft": 0.796,
+   "springLeft": 0.244
+  },
+  "lab": {
+   "n": 24,
+   "rmsMm": 1.69,
+   "muscleShare": 0.526,
+   "springShare": 0.725,
+   "muscleLeft": 0.619,
+   "springLeft": 0.441
+  },
+  "all": {
+   "n": 86,
+   "rmsMm": 1.02,
+   "muscleShare": 0.398,
+   "springShare": 0.806,
+   "muscleLeft": 0.835,
+   "springLeft": 0.419
+  }
+ },
+ "rows": [
+  {
+   "group": "speech",
+   "name": "rest",
+   "rmsMm": 0.94,
+   "muscleShare": 0.714,
+   "springShare": 0.736,
+   "muscleLeft": 0.632,
+   "springLeft": 0.442
+  },
+  {
+   "group": "speech",
+   "name": "AA",
+   "rmsMm": 0.95,
+   "muscleShare": 0.278,
+   "springShare": 0.901,
+   "muscleLeft": 1.203,
+   "springLeft": 0.356
+  },
+  {
+   "group": "speech",
+   "name": "AE",
+   "rmsMm": 1.06,
+   "muscleShare": 0.31,
+   "springShare": 0.837,
+   "muscleLeft": 0.774,
+   "springLeft": 0.366
+  },
+  {
+   "group": "speech",
+   "name": "AH",
+   "rmsMm": 0.62,
+   "muscleShare": 0.319,
+   "springShare": 0.91,
+   "muscleLeft": 0.955,
+   "springLeft": 0.22
+  },
+  {
+   "group": "speech",
+   "name": "AO",
+   "rmsMm": 1.02,
+   "muscleShare": 0.477,
+   "springShare": 0.864,
+   "muscleLeft": 0.958,
+   "springLeft": 0.309
+  },
+  {
+   "group": "speech",
+   "name": "AWa",
+   "rmsMm": 1.56,
+   "muscleShare": 0.356,
+   "springShare": 0.85,
+   "muscleLeft": 0.706,
+   "springLeft": 0.341
+  },
+  {
+   "group": "speech",
+   "name": "AWb",
+   "rmsMm": 0.73,
+   "muscleShare": 0.395,
+   "springShare": 0.893,
+   "muscleLeft": 0.919,
+   "springLeft": 0.213
+  },
+  {
+   "group": "speech",
+   "name": "AYa",
+   "rmsMm": 1.6,
+   "muscleShare": 0.259,
+   "springShare": 0.951,
+   "muscleLeft": 0.775,
+   "springLeft": 0.128
+  },
+  {
+   "group": "speech",
+   "name": "AYb",
+   "rmsMm": 0.92,
+   "muscleShare": 0.296,
+   "springShare": 0.782,
+   "muscleLeft": 0.821,
+   "springLeft": 0.455
+  },
+  {
+   "group": "speech",
+   "name": "B",
+   "rmsMm": 1.05,
+   "muscleShare": 0.3,
+   "springShare": 0.899,
+   "muscleLeft": 1.038,
+   "springLeft": 0.335
+  },
+  {
+   "group": "speech",
+   "name": "CH",
+   "rmsMm": 0.74,
+   "muscleShare": 0.186,
+   "springShare": 0.758,
+   "muscleLeft": 0.973,
+   "springLeft": 0.527
+  },
+  {
+   "group": "speech",
+   "name": "D",
+   "rmsMm": 0.5,
+   "muscleShare": 0.371,
+   "springShare": 0.762,
+   "muscleLeft": 0.91,
+   "springLeft": 0.427
+  },
+  {
+   "group": "speech",
+   "name": "DH",
+   "rmsMm": 0.49,
+   "muscleShare": 0.318,
+   "springShare": 0.827,
+   "muscleLeft": 1.19,
+   "springLeft": 0.422
+  },
+  {
+   "group": "speech",
+   "name": "EH",
+   "rmsMm": 0.8,
+   "muscleShare": 0.256,
+   "springShare": 0.851,
+   "muscleLeft": 0.848,
+   "springLeft": 0.36
+  },
+  {
+   "group": "speech",
+   "name": "ER",
+   "rmsMm": 0.6,
+   "muscleShare": 0.582,
+   "springShare": 0.748,
+   "muscleLeft": 1.186,
+   "springLeft": 0.47
+  },
+  {
+   "group": "speech",
+   "name": "EYa",
+   "rmsMm": 0.79,
+   "muscleShare": 0.179,
+   "springShare": 0.908,
+   "muscleLeft": 0.952,
+   "springLeft": 0.284
+  },
+  {
+   "group": "speech",
+   "name": "EYb",
+   "rmsMm": 0.84,
+   "muscleShare": 0.409,
+   "springShare": 0.714,
+   "muscleLeft": 0.717,
+   "springLeft": 0.496
+  },
+  {
+   "group": "speech",
+   "name": "F",
+   "rmsMm": 0.96,
+   "muscleShare": 0.688,
+   "springShare": 0.755,
+   "muscleLeft": 0.59,
+   "springLeft": 0.421
+  },
+  {
+   "group": "speech",
+   "name": "G",
+   "rmsMm": 0.49,
+   "muscleShare": 0.323,
+   "springShare": 0.864,
+   "muscleLeft": 1.22,
+   "springLeft": 0.366
+  },
+  {
+   "group": "speech",
+   "name": "HH",
+   "rmsMm": 0.76,
+   "muscleShare": 0.346,
+   "springShare": 0.874,
+   "muscleLeft": 1.323,
+   "springLeft": 0.404
+  },
+  {
+   "group": "speech",
+   "name": "IH",
+   "rmsMm": 0.47,
+   "muscleShare": 0.172,
+   "springShare": 0.754,
+   "muscleLeft": 1.105,
+   "springLeft": 0.523
+  },
+  {
+   "group": "speech",
+   "name": "IY",
+   "rmsMm": 0.56,
+   "muscleShare": 0.365,
+   "springShare": 0.677,
+   "muscleLeft": 0.799,
+   "springLeft": 0.536
+  },
+  {
+   "group": "speech",
+   "name": "JH",
+   "rmsMm": 0.52,
+   "muscleShare": 0.124,
+   "springShare": 0.799,
+   "muscleLeft": 1.066,
+   "springLeft": 0.51
+  },
+  {
+   "group": "speech",
+   "name": "K",
+   "rmsMm": 0.44,
+   "muscleShare": 0.194,
+   "springShare": 0.825,
+   "muscleLeft": 1.163,
+   "springLeft": 0.451
+  },
+  {
+   "group": "speech",
+   "name": "L",
+   "rmsMm": 0.56,
+   "muscleShare": 0.591,
+   "springShare": 0.76,
+   "muscleLeft": 1.066,
+   "springLeft": 0.418
+  },
+  {
+   "group": "speech",
+   "name": "M",
+   "rmsMm": 0.97,
+   "muscleShare": 0.416,
+   "springShare": 0.859,
+   "muscleLeft": 0.98,
+   "springLeft": 0.366
+  },
+  {
+   "group": "speech",
+   "name": "N",
+   "rmsMm": 0.53,
+   "muscleShare": 0.354,
+   "springShare": 0.755,
+   "muscleLeft": 0.852,
+   "springLeft": 0.428
+  },
+  {
+   "group": "speech",
+   "name": "NG",
+   "rmsMm": 0.46,
+   "muscleShare": 0.202,
+   "springShare": 0.818,
+   "muscleLeft": 1.057,
+   "springLeft": 0.435
+  },
+  {
+   "group": "speech",
+   "name": "OWa",
+   "rmsMm": 0.84,
+   "muscleShare": 0.553,
+   "springShare": 0.814,
+   "muscleLeft": 1.186,
+   "springLeft": 0.412
+  },
+  {
+   "group": "speech",
+   "name": "OWb",
+   "rmsMm": 1.02,
+   "muscleShare": 0.801,
+   "springShare": 0.688,
+   "muscleLeft": 0.859,
+   "springLeft": 0.442
+  },
+  {
+   "group": "speech",
+   "name": "OYa",
+   "rmsMm": 1.09,
+   "muscleShare": 0.688,
+   "springShare": 0.788,
+   "muscleLeft": 0.894,
+   "springLeft": 0.343
+  },
+  {
+   "group": "speech",
+   "name": "OYb",
+   "rmsMm": 0.69,
+   "muscleShare": 0.144,
+   "springShare": 0.888,
+   "muscleLeft": 1.023,
+   "springLeft": 0.339
+  },
+  {
+   "group": "speech",
+   "name": "P",
+   "rmsMm": 1.06,
+   "muscleShare": 0.277,
+   "springShare": 0.905,
+   "muscleLeft": 1.042,
+   "springLeft": 0.327
+  },
+  {
+   "group": "speech",
+   "name": "R",
+   "rmsMm": 0.79,
+   "muscleShare": 0.7,
+   "springShare": 0.728,
+   "muscleLeft": 1.191,
+   "springLeft": 0.481
+  },
+  {
+   "group": "speech",
+   "name": "S",
+   "rmsMm": 0.43,
+   "muscleShare": 0.469,
+   "springShare": 0.558,
+   "muscleLeft": 0.795,
+   "springLeft": 0.647
+  },
+  {
+   "group": "speech",
+   "name": "SH",
+   "rmsMm": 0.6,
+   "muscleShare": 0.116,
+   "springShare": 0.833,
+   "muscleLeft": 1.106,
+   "springLeft": 0.475
+  },
+  {
+   "group": "speech",
+   "name": "T",
+   "rmsMm": 0.52,
+   "muscleShare": 0.414,
+   "springShare": 0.727,
+   "muscleLeft": 0.853,
+   "springLeft": 0.457
+  },
+  {
+   "group": "speech",
+   "name": "TH",
+   "rmsMm": 0.49,
+   "muscleShare": 0.559,
+   "springShare": 0.656,
+   "muscleLeft": 0.94,
+   "springLeft": 0.533
+  },
+  {
+   "group": "speech",
+   "name": "UH",
+   "rmsMm": 0.95,
+   "muscleShare": 0.857,
+   "springShare": 0.684,
+   "muscleLeft": 1.044,
+   "springLeft": 0.474
+  },
+  {
+   "group": "speech",
+   "name": "UW",
+   "rmsMm": 0.85,
+   "muscleShare": 0.816,
+   "springShare": 0.638,
+   "muscleLeft": 1.013,
+   "springLeft": 0.523
+  },
+  {
+   "group": "speech",
+   "name": "V",
+   "rmsMm": 0.98,
+   "muscleShare": 0.664,
+   "springShare": 0.766,
+   "muscleLeft": 0.578,
+   "springLeft": 0.408
+  },
+  {
+   "group": "speech",
+   "name": "W",
+   "rmsMm": 1.34,
+   "muscleShare": 0.656,
+   "springShare": 0.806,
+   "muscleLeft": 0.808,
+   "springLeft": 0.312
+  },
+  {
+   "group": "speech",
+   "name": "Y",
+   "rmsMm": 0.47,
+   "muscleShare": 0.361,
+   "springShare": 0.784,
+   "muscleLeft": 1.154,
+   "springLeft": 0.458
+  },
+  {
+   "group": "speech",
+   "name": "Z",
+   "rmsMm": 0.52,
+   "muscleShare": 0.44,
+   "springShare": 0.673,
+   "muscleLeft": 0.765,
+   "springLeft": 0.51
+  },
+  {
+   "group": "speech",
+   "name": "ZH",
+   "rmsMm": 0.69,
+   "muscleShare": 0.133,
+   "springShare": 0.807,
+   "muscleLeft": 1.028,
+   "springLeft": 0.488
+  },
+  {
+   "group": "speech",
+   "name": "PR",
+   "rmsMm": 0.71,
+   "muscleShare": 0.285,
+   "springShare": 0.91,
+   "muscleLeft": 0.997,
+   "springLeft": 0.212
+  },
+  {
+   "group": "hand-set viseme",
+   "name": "A",
+   "rmsMm": 3.12,
+   "muscleShare": 0.238,
+   "springShare": 0.919,
+   "muscleLeft": 0.793,
+   "springLeft": 0.173
+  },
+  {
+   "group": "hand-set viseme",
+   "name": "E",
+   "rmsMm": 1.82,
+   "muscleShare": 0.491,
+   "springShare": 0.727,
+   "muscleLeft": 0.587,
+   "springLeft": 0.431
+  },
+  {
+   "group": "hand-set viseme",
+   "name": "I",
+   "rmsMm": 2.02,
+   "muscleShare": 0.6,
+   "springShare": 0.584,
+   "muscleLeft": 0.493,
+   "springLeft": 0.547
+  },
+  {
+   "group": "hand-set viseme",
+   "name": "O",
+   "rmsMm": 2.59,
+   "muscleShare": 0.459,
+   "springShare": 0.867,
+   "muscleLeft": 0.8,
+   "springLeft": 0.278
+  },
+  {
+   "group": "hand-set viseme",
+   "name": "U",
+   "rmsMm": 2.99,
+   "muscleShare": 0.336,
+   "springShare": 0.912,
+   "muscleLeft": 0.836,
+   "springLeft": 0.227
+  },
+  {
+   "group": "hand-set viseme",
+   "name": "F",
+   "rmsMm": 1.22,
+   "muscleShare": 0.086,
+   "springShare": 0.98,
+   "muscleLeft": 0.941,
+   "springLeft": 0.114
+  },
+  {
+   "group": "hand-set viseme",
+   "name": "TH",
+   "rmsMm": 0.93,
+   "muscleShare": 0.216,
+   "springShare": 0.896,
+   "muscleLeft": 0.835,
+   "springLeft": 0.232
+  },
+  {
+   "group": "hand-set viseme",
+   "name": "T",
+   "rmsMm": 0.79,
+   "muscleShare": 0.153,
+   "springShare": 0.934,
+   "muscleLeft": 0.919,
+   "springLeft": 0.19
+  },
+  {
+   "group": "hand-set viseme",
+   "name": "L",
+   "rmsMm": 1.45,
+   "muscleShare": 0.245,
+   "springShare": 0.911,
+   "muscleLeft": 0.783,
+   "springLeft": 0.186
+  },
+  {
+   "group": "hand-set viseme",
+   "name": "S",
+   "rmsMm": 1.21,
+   "muscleShare": 0.684,
+   "springShare": 0.491,
+   "muscleLeft": 0.421,
+   "springLeft": 0.624
+  },
+  {
+   "group": "hand-set viseme",
+   "name": "SH",
+   "rmsMm": 1.96,
+   "muscleShare": 0.335,
+   "springShare": 0.91,
+   "muscleLeft": 0.926,
+   "springLeft": 0.262
+  },
+  {
+   "group": "hand-set viseme",
+   "name": "R",
+   "rmsMm": 1.54,
+   "muscleShare": 0.278,
+   "springShare": 0.923,
+   "muscleLeft": 0.967,
+   "springLeft": 0.256
+  },
+  {
+   "group": "hand-set viseme",
+   "name": "W",
+   "rmsMm": 2.8,
+   "muscleShare": 0.509,
+   "springShare": 0.851,
+   "muscleLeft": 0.669,
+   "springLeft": 0.233
+  },
+  {
+   "group": "hand-set viseme",
+   "name": "K",
+   "rmsMm": 0.55,
+   "muscleShare": 0.151,
+   "springShare": 0.891,
+   "muscleLeft": 0.948,
+   "springLeft": 0.294
+  },
+  {
+   "group": "hand-set viseme",
+   "name": "Y",
+   "rmsMm": 1.64,
+   "muscleShare": 0.61,
+   "springShare": 0.565,
+   "muscleLeft": 0.49,
+   "springLeft": 0.566
+  },
+  {
+   "group": "hand-set viseme",
+   "name": "AH",
+   "rmsMm": 2.28,
+   "muscleShare": 0.28,
+   "springShare": 0.913,
+   "muscleLeft": 0.746,
+   "springLeft": 0.175
+  },
+  {
+   "group": "lab",
+   "name": "AU 0",
+   "rmsMm": 0.93,
+   "muscleShare": 0.685,
+   "springShare": 0.754,
+   "muscleLeft": 0.629,
+   "springLeft": 0.422
+  },
+  {
+   "group": "lab",
+   "name": "AU 6",
+   "rmsMm": 1.03,
+   "muscleShare": 0.455,
+   "springShare": 0.824,
+   "muscleLeft": 0.668,
+   "springLeft": 0.313
+  },
+  {
+   "group": "lab",
+   "name": "AU 12",
+   "rmsMm": 3.31,
+   "muscleShare": 0.553,
+   "springShare": 0.67,
+   "muscleLeft": 0.507,
+   "springLeft": 0.452
+  },
+  {
+   "group": "lab",
+   "name": "AU 12L",
+   "rmsMm": 2.31,
+   "muscleShare": 0.6,
+   "springShare": 0.649,
+   "muscleLeft": 0.495,
+   "springLeft": 0.476
+  },
+  {
+   "group": "lab",
+   "name": "AU 22",
+   "rmsMm": 2.7,
+   "muscleShare": 0.4,
+   "springShare": 0.881,
+   "muscleLeft": 0.787,
+   "springLeft": 0.225
+  },
+  {
+   "group": "lab",
+   "name": "AU 7",
+   "rmsMm": 1.24,
+   "muscleShare": 0.417,
+   "springShare": 0.822,
+   "muscleLeft": 0.685,
+   "springLeft": 0.299
+  },
+  {
+   "group": "lab",
+   "name": "AU 25",
+   "rmsMm": 1.25,
+   "muscleShare": 0.1,
+   "springShare": 0.976,
+   "muscleLeft": 0.91,
+   "springLeft": 0.066
+  },
+  {
+   "group": "lab",
+   "name": "AU 4",
+   "rmsMm": 1.47,
+   "muscleShare": 0.33,
+   "springShare": 0.841,
+   "muscleLeft": 0.748,
+   "springLeft": 0.278
+  },
+  {
+   "group": "lab",
+   "name": "AU 1",
+   "rmsMm": 1.28,
+   "muscleShare": 0.763,
+   "springShare": 0.543,
+   "muscleLeft": 0.611,
+   "springLeft": 0.627
+  },
+  {
+   "group": "lab",
+   "name": "AU 2",
+   "rmsMm": 1.62,
+   "muscleShare": 0.628,
+   "springShare": 0.707,
+   "muscleLeft": 0.602,
+   "springLeft": 0.475
+  },
+  {
+   "group": "lab",
+   "name": "AU 2L",
+   "rmsMm": 1.32,
+   "muscleShare": 0.643,
+   "springShare": 0.715,
+   "muscleLeft": 0.602,
+   "springLeft": 0.464
+  },
+  {
+   "group": "lab",
+   "name": "AU 2R",
+   "rmsMm": 1.3,
+   "muscleShare": 0.614,
+   "springShare": 0.735,
+   "muscleLeft": 0.622,
+   "springLeft": 0.451
+  },
+  {
+   "group": "lab",
+   "name": "AU 1+2",
+   "rmsMm": 2.19,
+   "muscleShare": 0.846,
+   "springShare": 0.565,
+   "muscleLeft": 0.489,
+   "springLeft": 0.606
+  },
+  {
+   "group": "lab",
+   "name": "AU 12+25",
+   "rmsMm": 2.72,
+   "muscleShare": 0.503,
+   "springShare": 0.639,
+   "muscleLeft": 0.586,
+   "springLeft": 0.48
+  },
+  {
+   "group": "lab",
+   "name": "AU 1+2+25",
+   "rmsMm": 2.37,
+   "muscleShare": 0.652,
+   "springShare": 0.648,
+   "muscleLeft": 0.655,
+   "springLeft": 0.557
+  },
+  {
+   "group": "lab",
+   "name": "AU 12L+2L",
+   "rmsMm": 2.49,
+   "muscleShare": 0.621,
+   "springShare": 0.65,
+   "muscleLeft": 0.494,
+   "springLeft": 0.489
+  },
+  {
+   "group": "lab",
+   "name": "AU 6+12+25ii",
+   "rmsMm": 4.02,
+   "muscleShare": 0.504,
+   "springShare": 0.672,
+   "muscleLeft": 0.574,
+   "springLeft": 0.43
+  },
+  {
+   "group": "lab",
+   "name": "Phoneme N",
+   "rmsMm": 0.78,
+   "muscleShare": 0.137,
+   "springShare": 0.949,
+   "muscleLeft": 0.93,
+   "springLeft": 0.15
+  },
+  {
+   "group": "lab",
+   "name": "Phoneme AA",
+   "rmsMm": 3.11,
+   "muscleShare": 0.228,
+   "springShare": 0.929,
+   "muscleLeft": 0.798,
+   "springLeft": 0.141
+  },
+  {
+   "group": "lab",
+   "name": "Phoneme IY",
+   "rmsMm": 1.92,
+   "muscleShare": 0.548,
+   "springShare": 0.649,
+   "muscleLeft": 0.535,
+   "springLeft": 0.481
+  },
+  {
+   "group": "lab",
+   "name": "Phoneme V",
+   "rmsMm": 1.22,
+   "muscleShare": 0.072,
+   "springShare": 0.987,
+   "muscleLeft": 0.952,
+   "springLeft": 0.093
+  },
+  {
+   "group": "lab",
+   "name": "Phoneme Y",
+   "rmsMm": 1.55,
+   "muscleShare": 0.556,
+   "springShare": 0.635,
+   "muscleLeft": 0.537,
+   "springLeft": 0.499
+  },
+  {
+   "group": "lab",
+   "name": "Phoneme UW",
+   "rmsMm": 2.97,
+   "muscleShare": 0.333,
+   "springShare": 0.923,
+   "muscleLeft": 0.834,
+   "springLeft": 0.2
+  },
+  {
+   "group": "lab",
+   "name": "Phoneme EH",
+   "rmsMm": 1.76,
+   "muscleShare": 0.447,
+   "springShare": 0.782,
+   "muscleLeft": 0.617,
+   "springLeft": 0.362
+  }
+ ]
+}

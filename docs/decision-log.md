@@ -2975,6 +2975,74 @@ John: the lips barely move visibly. Then: "I ate an apple and jumped" looks good
 
 Raw: bench/results/speech-real.txt.
 
+## 49. Who moves the face: the muscles or the landmark springs? (Dec 29)
+
+**Request (john, Dec 29).** Find ways to make this a good research paper. The first thing a reviewer will ask of a "muscle-driven" face is how much of the motion the muscles make, because every pose also has landmark springs that pull the tissue to its goal. This was not measured before.
+
+**Test 1, the poses as the app plays them** (`npx tsx bench/who-moves.ts`, 86 fitted poses). Each is simulated in full, with the muscles only, with the springs only, and with the jaw only (20-frame ramp, 40-frame hold, app settings, no teeth). Share = projection of a variant's motion on the full motion, both measured from the jaw-only pose over the 468 skin nodes. The two shares need not add up to 1.
+
+| median | poses | muscles alone | springs alone |
+|---|---|---|---|
+| speech (section 43) | 46 | 0.36 | 0.80 |
+| hand-set visemes | 16 | 0.31 | 0.90 |
+| lab poses | 24 | 0.53 | 0.73 |
+
+**Test 2, activations refitted with no springs at all** (`bench/muscles-only.ts`). All 31 muscles, activations in [0, 1], bounded least squares on a linear basis plus up to 3 corrections on the simulated residual. Target = the app's full pose. Left over = |simulated - target| / |target|, both from the jaw-only pose (1 = the muscles add nothing).
+
+| median | poses | left over | cosine | lip error, mm (jaw alone) |
+|---|---|---|---|---|
+| speech | 46 | 0.78 | 0.63 | 0.99 (1.49) |
+| lab poses | 24 | 0.52 | 0.86 | 1.15 (2.54) |
+
+- Best: lab EH 0.17, Y 0.18, IY 0.20, AU 12+25 0.31 (spread lips, smiles).
+- Worst among large motions: lab UW 0.79, AU 22 0.78, V 0.78 (rounding, funnel, lip tuck). Speech P/B/M 0.78-0.81.
+- Few activations are at their limit in the speech poses, so direction, not strength, is the likely limit there (inference). AU 12 (8 muscles) and AU 6+12+25 (10 muscles) are limited by strength.
+
+**Reading.** In speech the springs do most of the work. The app is a landmark-guided simulation with muscles, not a muscle-driven one, and should be described that way until the springs can be left out. The orbicularis oris as modelled cannot round or press the lips.
+
+**Limits.** The targets are the app's own poses, not recordings. One linear basis at jaw 0 and at most 3 corrections, so test 2 is a lower bound on what the muscles can do. Static poses only.
+
+Raw: bench/results/who-moves.json, bench/results/muscles-only.json.
+
+## 51. A face moved only by its muscles and jaw (Dec 31)
+
+john asked for the face to be fully muscle-driven. Section 49 had shown that the landmark springs did most of the work. Reading chosen: speech, voice, presets, dragged landmarks and the webcam may still say where the skin should go, but only muscle activations and the jaw may take it there. This is now the app's default ("Move the face with its muscles and jaw only", under Physics). Unticking it brings back the springs with their old tissue, muscles and fitted tables, unchanged. Loaded rigs still use springs, because there is no table of what their muscles do.
+
+**What stopped the muscles** (activations fitted without springs to the lip landmarks; mean error, mm):
+
+| Change | Before | After | Poses |
+|---|---|---|---|
+| orbicularis oris as one ring -> upper / lower, marginal / peripheral parts | 2.24 | 2.09 | 15 |
+| tissue 15 / 50 kPa -> 8 / 20 kPa (tissue / skin), lips together when stress-free, no lip-rim wire (both rows of parts) | 2.11 (parts, no wire) | 1.78 | 8 |
+| peripheral part 0.95-1.75 -> 1.2-2.4 ring radii (hand-set U: corners in, goal 7.6 mm) | 4.4 mm | 6.1 mm | 1 |
+
+The mesh is built with its lips 5.5 mm apart, and that was also its stress-free shape, so the muscles had to hold the mouth shut. The stress-free shape now has the lips together (969 nodes moved, tools/muscle-map.ts). Tried without gain: incisivus muscles, fibres through the lip, only the deep layer, lower bending stiffness, still softer tissue. Teeth behind the lips lowered the error by about 0.3 mm; they stay off, as john chose.
+
+**From a wanted pose to activations** (src/sim/muscleDrive.ts). A table from the simulator holds what each of the 34 muscles does to 30 skin landmarks at 4 jaw angles. Each frame a bounded least-squares problem gives the activations, as in Sifakis et al. 2005 and computed muscle control (Thelen et al. 2003). The mismatch between table and simulation is tracked and added back, but not the distance to the goal, so goals out of reach do not wind up. No table per pose is needed any more. P, B and M aim 1.5 mm per lip past touching; without that, blended speech left up to 2 mm open.
+
+**Poses** (bench/muscle-drive.ts, mean landmark error in mm; opening = error of the gap between the lips):
+
+| Set | Jaw only | Muscles + jaw | Springs (before) | Opening: muscles / springs |
+|---|---|---|---|---|
+| Speech sounds (45) | 1.88 | 1.05 | 0.76 | 0.14 / 0.64 |
+| Hand-set phonemes (24) | 3.96 | 2.00 | 1.39 | 0.49 / 0.68 |
+| Lab poses (25) | 2.32 | 1.62 | 1.14 | 0.89 / 1.00 |
+
+**Four typed sentences** (bench/muscle-speech.ts, 540 frames, simulated against wanted skin motion):
+
+| | Muscles + jaw | Springs |
+|---|---|---|
+| Opening: error, correlation | 0.61 mm, 0.97 | 0.47 mm, 0.98 |
+| Width: error, correlation | 0.72 mm, 0.96 | 0.59 mm, 0.98 |
+| Lower lip forward | 0.55 mm, 0.93 | 0.22 mm, 0.99 |
+| Upper lip forward | 1.85 mm, **-0.17** | 0.55 mm, 0.98 |
+| Lips left open at 13 P/B/M (0.5 = touching) | 0.39-0.87 mm | 0.36-0.61 mm |
+| Time per frame, median / 95 % (4-core cloud machine) | 24.5 / 66 ms | 24.8 / 74 ms |
+
+**What muscles cannot do here.** They do not push the lips forward: hand-set U asks for 6.1 mm and gets 0.5 mm (springs 6.0); in speech the upper lip even moves slightly back. So "oo" narrows but does not stick out. A wide smile (AU 12) brings the corners 4.2 of 6.2 mm out (springs 5.3). Stavness et al. 2013 get protrusion from a peripheral, moderately deep orbicularis oris, which is how ours is now placed, so the remaining cause is probably (INFERENCE, not tested) the coarse lip, three tet layers without teeth behind it.
+
+**Not tested.** Against the speakers' recordings (this machine does not have them), so VOICE_GAIN_MUSCLES is set from the sentences above, not fitted to voices; the webcam on real faces (one made-up expression, generic and 8 % wider head, runs and stays stable). The tissue stiffness and the extents of the muscle parts are tuned ASSUMPTIONS. Raw numbers: bench/results/muscle-drive.json. Tests: test/muscleDrive.test.ts, including the pull direction of every muscle.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -3058,3 +3126,6 @@ Raw: bench/results/speech-real.txt.
 - Towards Language-Agnostic Speech Inversion. arXiv:2607.05060, 2026.
 - Hsu, Bolte, Tsai, Lakhotia, Salakhutdinov, Mohamed. HuBERT: Self-Supervised Speech Representation Learning by Masked Prediction of Hidden Units. IEEE/ACM TASLP 29, 2021. arXiv:2106.07447. Weights: https://huggingface.co/facebook/hubert-base-ls960
 - Chen, et al. WavLM: Large-Scale Self-Supervised Pre-Training for Full Stack Speech Processing. IEEE JSTSP 16(6), 2022. arXiv:2110.13900. Weights: https://huggingface.co/microsoft/wavlm-base-plus
+- Stavness, Nazari, Perrier, Demolin, Payan. A Biomechanical Modeling Study of the Effects of the Orbicularis Oris Muscle and Jaw Posture on Lip Shape. arXiv:1307.2548, 2013 (abstract read).
+- Sifakis, Neverov, Fedkiw. Automatic Determination of Facial Muscle Activations from Sparse Motion Capture Marker Data. SIGGRAPH 2005.
+- Thelen, Anderson, Delp. Generating Dynamic Simulations of Movement Using Computed Muscle Control. J. Biomechanics 36(3), 2003.
