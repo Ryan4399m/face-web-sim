@@ -15,7 +15,7 @@
 // Noise handling (MediaPipe depth is the weakest axis, decision log 14):
 //  - displacements are smoothed over the skin graph (umbrella operator) before fitting;
 //  - optional mirror averaging with the opposite-side landmark (default on: a single
-//    webcam frame's asymmetry is mostly pose/lighting error, not anatomy);
+//    photo's asymmetry is mostly pose/lighting error, not anatomy);
 //  - each displacement is capped (default 15 mm) and the RBF is regularised
 //    (lambda on the kernel diagonal, a smoothing spline).
 

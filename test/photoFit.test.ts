@@ -1,5 +1,5 @@
-// Webcam / photo fitting (decision log 31): head shape warp, expression scores,
-// shape weights fitted to landmarks, One-Euro filter, skin tone, ears.
+// Photo fitting (decision log 31): head shape warp, expression scores,
+// shape weights fitted to landmarks, skin tone, ears.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FaceSim } from '../src/sim/faceSim';
@@ -8,7 +8,6 @@ import { decodeSkull } from '../src/sim/skull';
 import { fitShapeWarp, landmarkNeighbours, mirrorMap, shapeOffsets, warpPoints } from '../src/sim/headShape';
 import { arkitName, scoresToWeights } from '../src/sim/blendshapePose';
 import { fitWeights, fittedPose, shapeBasis } from '../src/sim/blendshapeFit';
-import { OneEuro } from '../src/sim/oneEuro';
 import { skinTone } from '../src/sim/skinTone';
 import { canalPoint, earMesh, placeEar } from '../src/sim/ear';
 import { LAB_LANDMARKS } from '../src/sim/labPoses';
@@ -97,21 +96,6 @@ describe('expression scores and fitted shape weights', () => {
     expect(w.jawOpen).toBeCloseTo(0.2, 1);
     const pose = fittedPose(w, LAB_LANDMARKS);
     expect(Object.keys(pose.landmarks).length).toBe(LAB_LANDMARKS.length);
-  });
-});
-
-describe('One-Euro filter', () => {
-  it('passes a constant, smooths noise, follows a step', () => {
-    const f = new OneEuro(1, 0.05);
-    for (let i = 0; i < 30; i++) expect(f.filter(5, i / 30)).toBeCloseTo(5, 9);
-    const g = new OneEuro(1, 0.05);
-    let dev = 0;
-    for (let i = 0; i < 300; i++) { const y = g.filter((i % 2 ? 1 : -1) * 0.5, i / 30); if (i > 30) dev = Math.max(dev, Math.abs(y)); }
-    expect(dev).toBeLessThan(0.15);
-    const h = new OneEuro(1, 0.05);
-    let y = 0;
-    for (let i = 0; i < 60; i++) y = h.filter(i < 10 ? 0 : 10, i / 30);
-    expect(y).toBeGreaterThan(9);
   });
 });
 

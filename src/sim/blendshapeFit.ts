@@ -1,6 +1,6 @@
-// Photo / webcam -> ARKit shape weights fitted to the detected landmarks (decision log 31).
+// Photo -> ARKit shape weights fitted to the detected landmarks (decision log 31).
 //
-// Combines the two webcam signals:
+// Combines the detector's two signals:
 //  - the measured landmark motion u_i = aligned_i - neutral_i (photoPose.ts) of the
 //    MediaPipe landmarks some expression shape moves, mostly reliable in the image
 //    plane (x, y) and weak in depth (z);

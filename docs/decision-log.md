@@ -2975,6 +2975,20 @@ John: the lips barely move visibly. Then: "I ate an apple and jumped" looks good
 
 Raw: bench/results/speech-real.txt.
 
+## 50. Webcam matching and the splatting skin look removed (Dec 30)
+
+John asked for both to be deleted because the results were poor.
+
+**Removed**
+- *Webcam* (sections 14, 31, 36): the camera button, live follow, the automatic neutral capture and the One-Euro smoothing, which only the live stream used.
+- *Skin look* (section 29): all of its modes (baked and live splats, 3DGS-style splats, rectangles, full-resolution texture), the demo skin, "Photo as skin texture", and its benchmark scripts. The plain shaded skin was already the default and is now the only one, apart from the optional Face Cap head.
+
+**Kept**
+- *Target from a photo*, with its neutral, head fit and skin colour. It shares the face detector and the 40 fitted expression shapes with the webcam, so its accuracy limits (section 31) are the same.
+- Sections 14, 29, 31 and 36 and their raw results (bench/results/skin-look*, real-faces.md, webcam-speed*.txt), as a record of what was tried. To rerun the skin-look benchmark, check out commit 53a5a8b, the last with that code.
+
+The muscles, the solver, the preset poses and speech are unchanged.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
