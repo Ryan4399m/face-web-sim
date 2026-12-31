@@ -37,13 +37,16 @@ describe('face moved by muscles and jaw only (decision log 51)', () => {
     expect(s.drive!.solve({ ...pose('U'), muscles: { 'mentalis R': 0.33 } })['mentalis R']).toBe(0.33);
     expect(s.drive!.solve({ jaw: 0, landmarks: {}, muscles: { 'frontalis L': 0.5 } })).toEqual({ 'frontalis L': 0.5 });
   });
-  it('every part of the mouth ring narrows the mouth, the other muscles act as before', () => {
+  // one test per muscle: a single long one blocks the worker past vitest's 60 s message limit on slow machines
+  it.each(MUSCLE_ACTIONS)('$muscle pulls the skin the right way (every part of the mouth ring too)', async (a) => {
+    const names = s.sim.muscleNames.filter((q) => q === `${a.muscle} R` || (a.muscle === 'orbicularis oris' && q.startsWith(a.muscle)));
+    expect(names.length).toBeGreaterThan(0);
     const failed: string[] = [];
-    for (const a of MUSCLE_ACTIONS)
-      for (const n of s.sim.muscleNames.filter((q) => q === `${a.muscle} R` || (a.muscle === 'orbicularis oris' && q.startsWith(a.muscle)))) {
-        const r = measureAction(s.sim, a, n, 1);
-        if (!r.pass) failed.push(`${n}: cos ${r.cos.toFixed(2)}, ${r.frontalMm.toFixed(2)} mm`);
-      }
+    for (const n of names) {
+      const r = measureAction(s.sim, a, n, 1);
+      if (!r.pass) failed.push(`${n}: cos ${r.cos.toFixed(2)}, ${r.frontalMm.toFixed(2)} mm`);
+      await new Promise((f) => setTimeout(f, 0));
+    }
     expect(failed).toEqual([]);
-  }, 120_000);
+  }, 60_000);
 });
