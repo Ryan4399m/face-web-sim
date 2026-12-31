@@ -109,6 +109,12 @@ export function buildBending(tris: ArrayLike<number>, rest: ArrayLike<number>, k
   return b;
 }
 
+/** theta - theta0 of hinge q, wrapped to (-pi, pi], and its gradient (12 numbers); its energy is k[q] times the square. */
+export function hingeBend(b: Bending, x: ArrayLike<number>, q: number, grad: Float64Array): number {
+  const d = hinge(b, x, q, grad) - b.theta0[q];
+  return d > Math.PI ? d - 2 * Math.PI : d < -Math.PI ? d + 2 * Math.PI : d;
+}
+
 const gq = new Float64Array(12);
 /** Bending energy; adds its gradient to g when given. */
 export function bendingEnergy(b: Bending, x: ArrayLike<number>, g?: Float64Array): number {

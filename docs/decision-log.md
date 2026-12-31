@@ -3096,6 +3096,106 @@ With the change, the closures around these vowels left at most 0.8 mm. The four 
 
 **Limits.** The factor was chosen and scored on the same 60 vowels from few different words. The real lip opening in "pup" was not measured. Raw: bench/results/vowel-opening.txt.
 
+## 53. The muscles-only face against the recorded speakers (Dec 31)
+
+This comparison was still missing: section 51 had only shown that the muscles follow the goals, not that the result looks like people talking. The recordings are those of section 43 (Multiface, 13 speakers).
+
+**Method.** `bench/speech-real.ts` with `DRIVE=springs|muscles|jaw`. Each recorded sentence is spoken by the simulated face, either with the recording's own sound times ("true timing") or from the text alone, stretched to the sentence's length. Seven measures relative to rest: upper lip up, lower lip down, mouth width, both lips forward, chin down, and the opening. Recordings are scaled to the app's mouth width. Error = RMS over a sentence set, correlation = mean over sentences, both averaged over the seven measures. "Still" is a face that never moves, the floor any method should beat. "Jaw only" is the muscles-only face with every muscle quiet.
+
+**Same 31 sentences as before**, mouth shapes fitted on all 612 sentences:
+
+| | Error, text only | Corr. | Error, true timing | Corr. | Opening size against real |
+|---|---|---|---|---|---|
+| Still | 3.67 mm | 0 | 3.67 mm | 0 | 0 |
+| Jaw only | 2.92 | 0.21 | 2.83 | 0.34 | 0.36 |
+| **Muscles + jaw** (the app) | **2.78** | 0.28 | **2.49** | 0.48 | 0.91 |
+| Springs (before section 51) | 2.83 | 0.32 | 2.50 | 0.51 | 0.96 |
+
+The springs row repeats section 48 to the last digit, so the set-up is the same. With 95 % intervals from resampling the 13 speakers, muscles minus springs is -0.01 mm [-0.11, 0.10] and -0.03 in correlation [-0.06, -0.00] with true timing. **Removing the springs did not cost accuracy against people**, although it did against the goals (section 51). The small loss in correlation is real and comes mostly from the upper lip's forward motion.
+
+**Sentences and speakers kept out of the fit.** Shapes, blending and durations were refitted without 3 speakers and without a fifth of the sentences (the split of section 43), and all 122 sentences kept out were simulated with the muscles:
+
+| True timing | Sentences | Error | Corr. | Still face | Jaw only | P/B/M lips closed |
+|---|---|---|---|---|---|---|
+| All kept out | 122 | 2.41 mm | 0.47 | 3.57 mm | 2.73 mm | 95 % |
+| New speakers | 30 | 2.58 | 0.46 | 3.82 | 2.95 | 88 % |
+| Known speakers, new sentences | 92 | 2.34 | 0.47 | - | 2.64 | 98 % |
+
+From the text alone: 2.61 mm / 0.31 for all, 2.84 / 0.27 for new speakers. On the 31 sentences the refit is 0.04 mm worse than the full fit [0.02, 0.07], so having the test sentences in the fit had flattered the earlier numbers only a little.
+
+**Per measure** (122 kept-out sentences, true timing; RMS mm, correlation in brackets):
+
+| | Upper lip | Lower lip | Width | Upper forward | Lower forward | Chin | Opening |
+|---|---|---|---|---|---|---|---|
+| Muscles + jaw | 1.49 (0.52) | 2.68 (0.61) | 2.87 (0.41) | 1.62 (**-0.11**) | 1.90 (0.58) | 3.25 (0.65) | 3.06 (0.63) |
+| Jaw only | 1.81 (-0.17) | 3.70 (0.60) | 2.25 (0.25) | 1.49 (-0.12) | 1.90 (0.59) | 3.26 (0.65) | 4.71 (0.56) |
+| Still | 1.72 | 5.45 | 2.25 | 1.34 | 2.67 | 5.13 | 6.39 |
+
+- The muscles earn their place in the opening, the lower and the upper lip.
+- **Width is worse than a face that never moves** (2.87 against 2.25 mm). The cause is the rounding of section 48, a deliberate exaggeration for "oo" that john asked to see: with it switched off the width error falls to 2.03 mm, the mean to 2.26 mm and the correlation rises to 0.50 (same 122 sentences). The app keeps the rounding; the readers in these recordings hardly round.
+- The upper lip's forward motion fails here too, as in section 51.
+- Timing guessed from text costs more correlation than anything about the muscles.
+
+**Limits.** Three test speakers, all reading English sentences, and landmark-size measures, not whole lip shapes. The shape after a final P (PR) was carried over from the full fit. ROUNDING, PRESS and the articulation size were chosen earlier while looking at the 31 sentences. No comparison yet with published speech methods (lip vertex error). Raw: bench/results/speech-real.txt; steps: tools/multiface/speech/README.md.
+
+## 54. The solver comparison again, with muscles, contact and bending (Dec 31)
+
+Sections 6 and 23 chose the solver on an early face: 1872 nodes, one tissue, spring-held bones, no muscles, contact or bending. That says nothing certain about the current model, so the comparison was repeated on it.
+
+**What changed in the solvers** (benchmarks only; L-BFGS, the app's solver, is unchanged). Vertex block descent now handles fixed nodes, fibres, hinges and contacts. XPBD got the fibres as a constraint C = sqrt(2 E) with compliance 1 (E = the fibre energy shifted to be positive, so the energy is the same), solved together with the tet's two material constraints, plus hinges and contacts as compliant constraints. Block-Jacobi for Newton includes contact and bending. Projective dynamics is left out: its quadratic energies describe neither the material nor the fibres.
+
+**Checks.** On a spoken frame four solvers (Newton with either preconditioner, projected Newton, L-BFGS) ended in the same solution to 0.0001 mm. XPBD with 100 substeps x 50 iterations was within 0.025 mm RMS of 100 implicit Euler steps; with 10 iterations 0.051, with 1 iteration 0.134 (one frame, no contact active). New test in test/xpbd.test.ts (fibres and hinges).
+
+**Method** (bench/solver-current.ts). The muscles-only face as in the app: 2836 nodes, 7632 active tets, 34 muscles, nu 0.49, no teeth. Activations and jaw are recorded once from the app's controller and replayed, so every solver gets the same problems. "Speech" = "my papa wants to move the boat", 141 frames, contact active in 93, skin moves up to 8.8 mm. "Smile" = rest to AU 12+25 in 0.3 s, 24 frames. Reference: Newton to 1e-6 N per frame (worst frame 2.6e-4 N). One thread, 4-core cloud machine, nothing else running, one run. Time includes the contact search.
+
+| Method | Per frame | Speech ms | RMS mm | Max mm | Smile ms | RMS mm | Max mm |
+|---|---|---|---|---|---|---|---|
+| **L-BFGS 2mu+lambda** | 3 | 17.2 | 0.229 | 2.5 | 13.9 | 0.323 | 2.1 |
+| **L-BFGS 2mu+lambda** | 6 | 31.7 | 0.103 | 1.9 | 27.5 | 0.115 | 0.9 |
+| **L-BFGS 2mu+lambda** | 10 | 46.3 | 0.050 | 1.3 | 39.6 | 0.061 | 0.7 |
+| **L-BFGS 2mu+lambda** | 20 | 89.8 | 0.018 | 0.6 | 73.4 | 0.022 | 0.4 |
+| L-BFGS 2mu | 3 | 41.7 | 0.263 | 2.9 | 38.4 | 0.524 | 3.6 |
+| L-BFGS 2mu | 6 | 72.2 | 0.123 | 1.3 | 76.3 | 0.307 | 2.5 |
+| L-BFGS 2mu | 10 | 146.3 | 0.255 | 5.1 | 109.2 | 0.221 | 2.1 |
+| L-BFGS 2mu | 20 | 217.4 | 0.059 | 1.5 | 204.5 | 0.119 | 1.4 |
+| Newton, Laplacian | 1 | 56.6 | 0.656 | 5.1 | 36.2 | 0.253 | 2.6 |
+| Newton, Laplacian | 2 | 101.7 | 0.127 | 1.9 | 82.1 | 0.158 | 1.8 |
+| Newton, Laplacian | 3 | 195.1 | 0.078 | 1.1 | 131.3 | 0.077 | 1.0 |
+| Newton, Laplacian | 5 | 546.9 | 0.054 | 0.9 | 307.7 | 0.031 | 0.6 |
+| Newton, block-Jacobi | 1 | 31.8 | 0.544 | 4.8 | 35.5 | 0.817 | 5.6 |
+| Newton, block-Jacobi | 2 | 73.9 | 0.343 | 4.4 | 74.1 | 0.572 | 4.5 |
+| Newton, block-Jacobi | 3 | 143.9 | 0.222 | 3.3 | 105.9 | 0.345 | 3.1 |
+| Newton, block-Jacobi | 5 | 436.9 | 0.135 | 1.6 | 223.9 | 0.103 | 1.0 |
+| Projected Newton, Laplacian | 1 | 178.7 | 0.183 | 3.0 | 158.7 | 0.266 | 2.7 |
+| Projected Newton, Laplacian | 2 | 347.0 | 0.116 | 1.5 | 298.3 | 0.182 | 2.0 |
+| Projected Newton, Laplacian | 3 | 547.7 | 0.078 | 1.2 | 482.9 | 0.102 | 1.3 |
+| Vertex block descent | 5 | 91.2 | 0.549 | 4.7 | 92.1 | 1.160 | 6.5 |
+| Vertex block descent | 10 | 183.6 | 0.478 | 4.3 | 173.6 | 0.997 | 5.6 |
+| Vertex block descent | 20 | 336.1 | 0.398 | 3.8 | 332.8 | 0.806 | 4.5 |
+| Vertex block descent | 40 | 657.4 | 0.314 | 3.6 | 677.0 | 0.615 | 3.7 |
+| XPBD | 5x1 | 34.8 | 2.493 | 48.7 | 34.9 | 3.387 | 43.2 |
+| XPBD | 10x1 | 59.3 | 0.715 | 11.3 | 61.2 | 1.416 | 15.3 |
+| XPBD | 20x1 | 115.9 | 0.411 | 3.4 | 114.6 | 0.993 | 7.0 |
+| XPBD | 20x5 | 562.8 | 0.246 | 2.3 | 587.0 | 0.718 | 4.9 |
+
+L-BFGS with the 2mu+lambda start is again the most accurate for its time, in both motions. At the app's 6 iterations it is 0.10 mm off at 32 ms (median frame 23 ms); Newton needs 102 ms for 0.13 mm. The largest error of a single skin point is 1.9 mm, during fast motion. XPBD at 59 ms is 14 times less accurate than L-BFGS at 46 ms (speech) and ends with 107 inverted tets where L-BFGS has none. The smile against 20 implicit steps per frame gives the same order (L-BFGS 6: 0.106 mm, XPBD 20 x 1: 0.997 mm); this finer reference was not computed for the speech motion because it took too long.
+
+**Held poses** (quasi-static from the relaxed shape; M, AA, UW, AU 12+25, AU 22; limit 20 s; median ms until the skin is within the threshold):
+
+| Method | < 0.1 mm | < 0.01 mm | Worst final mm |
+|---|---|---|---|
+| Newton, Laplacian | 600 | 1541 | 0.0003 |
+| Newton, block-Jacobi | 1720 | 2031 | 0.0000 |
+| Projected Newton, Laplacian | 2092 | 3403 | 0.012 |
+| **L-BFGS 2mu+lambda** | **194** | **748** | 0.0000 |
+| L-BFGS 2mu | 832 | 3423 | 0.0014 |
+| L-BFGS with continuation (the app's static mode) | 1026 | 2250 | 0.018 |
+| Vertex block descent | 1 of 5 poses | not reached | 0.64 |
+
+L-BFGS was first in all five poses at both thresholds. **Side finding:** the app's static mode, which first takes implicit steps to keep the lips from crossing (section 18), is slower than L-BFGS directly with the contact step filter in every pose, and stopped 0.018 mm short in AU 22. Not changed here. After one second the app's normal frame loop is within 0.018 mm RMS of the static solution in all five poses.
+
+**Limits.** One machine, one run, our own serial implementations. Vertex block descent is meant for GPUs and ran without its acceleration. Raw: bench/results/solver-current-motion.json, solver-current-static.json.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
