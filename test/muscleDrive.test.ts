@@ -1,0 +1,49 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { driveSim } from '../bench/lib/driveSim';
+import { NEUTRAL, type Pose } from '../src/sim/faceSim';
+import { measureAction, MUSCLE_ACTIONS } from '../src/sim/muscleActions';
+import { setDrive } from '../src/sim/muscleTargets';
+import { DEFAULT_VISEMES, visemeSkinPose } from '../src/sim/visemes';
+import { MEASURED_VISEMES } from '../src/sim/speech';
+
+describe('face moved by muscles and jaw only (decision log 50)', () => {
+  let s: ReturnType<typeof driveSim>;
+  beforeAll(() => { s = driveSim('muscles'); });
+  afterAll(() => setDrive('springs'));
+  const hold = (p: Pose, frames = 60) => { s.reset(); let act = {}; for (let i = 0; i < frames; i++) act = s.frame(p); return act as Record<string, number>; };
+  const gap = () => (s.sim.x[13 * 3 + 1] - s.sim.x[14 * 3 + 1]) * 1e3;
+  const pose = (name: string) => visemeSkinPose([...MEASURED_VISEMES, ...DEFAULT_VISEMES].find((v) => v.name === name)!, s.sideOf);
+
+  it('the table knows exactly the muscles of the simulator, and nothing pulls on landmarks', () => {
+    expect(s.drive!.map.muscles).toEqual(s.sim.muscleNames);
+    expect(s.drive!.pose(pose('UW')).landmarks).toEqual({});
+  });
+  it('a relaxed face has its lips together, and P closes them', () => {
+    hold(NEUTRAL);
+    expect(gap()).toBeLessThan(0.8);
+    hold(pose('P'));
+    expect(gap()).toBeLessThan(0.8);
+  });
+  it('a hand-set U brings the lip corners in, an open vowel opens the mouth', () => {
+    hold(NEUTRAL);
+    const w0 = s.sim.x[291 * 3] - s.sim.x[61 * 3];
+    const act = hold(pose('U'));
+    expect((w0 - (s.sim.x[291 * 3] - s.sim.x[61 * 3])) * 1e3).toBeGreaterThan(9);
+    for (const a of Object.values(act)) { expect(a).toBeGreaterThanOrEqual(0); expect(a).toBeLessThanOrEqual(1); }
+    hold(pose('AE'));
+    expect(gap()).toBeGreaterThan(5);
+  });
+  it('keeps activations the user set, and a pose of muscles only is passed on as it is', () => {
+    expect(s.drive!.solve({ ...pose('U'), muscles: { 'mentalis R': 0.33 } })['mentalis R']).toBe(0.33);
+    expect(s.drive!.solve({ jaw: 0, landmarks: {}, muscles: { 'frontalis L': 0.5 } })).toEqual({ 'frontalis L': 0.5 });
+  });
+  it('every part of the mouth ring narrows the mouth, the other muscles act as before', () => {
+    const failed: string[] = [];
+    for (const a of MUSCLE_ACTIONS)
+      for (const n of s.sim.muscleNames.filter((q) => q === `${a.muscle} R` || (a.muscle === 'orbicularis oris' && q.startsWith(a.muscle)))) {
+        const r = measureAction(s.sim, a, n, 1);
+        if (!r.pass) failed.push(`${n}: cos ${r.cos.toFixed(2)}, ${r.frontalMm.toFixed(2)} mm`);
+      }
+    expect(failed).toEqual([]);
+  }, 120_000);
+});

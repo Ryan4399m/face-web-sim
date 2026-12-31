@@ -21,8 +21,19 @@ export function poseSignature(p: Pose): string {
   return `${Math.round((p.jaw * 180e3) / Math.PI)}|` + ids.map((id) => `${id}:${p.landmarks[id].map(r).join(',')}`).join(';');
 }
 
+/**
+ * What the face is moved by (decision log 50). 'springs': landmarks pull the muscle layer, so skin poses are turned into
+ * the overshooting targets and activations below. 'muscles': nothing pulls; poses stay what the SKIN should do and
+ * muscleDrive.ts finds the activations. Set once per thread (page, worker) before poses are made.
+ */
+export type Drive = 'springs' | 'muscles';
+let drive: Drive = 'springs';
+export function setDrive(d: Drive): void { drive = d; }
+export function getDrive(): Drive { return drive; }
+
 /** Gain fallback only (no table lookup). */
 export function applyGains(p: Pose): Pose {
+  if (drive === 'muscles') return p;
   const lm: Pose['landmarks'] = {};
   for (const [k, d] of Object.entries(p.landmarks)) {
     const g = GAINS[Number(k)] ?? [1, 1, 1];
@@ -37,6 +48,7 @@ export function applyGains(p: Pose): Pose {
  * skin offsets scaled by the fitted per-landmark gains. The jaw is unchanged.
  */
 export function muscleTargets(p: Pose): Pose {
+  if (drive === 'muscles') return p;
   const f = FITTED[poseSignature(p)];
   if (!f) return applyGains(p);
   const lm: Pose['landmarks'] = {};

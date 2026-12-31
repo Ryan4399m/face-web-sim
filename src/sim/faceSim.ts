@@ -112,6 +112,12 @@ export interface FaceSimOptions {
    * ligaments and the nose (anatomy.ts slidingTets). 0 or undefined = off (same tissue as the rest).
    */
   slidingLayer?: number;
+  /**
+   * Stress-free shape of the tissue where it differs from the mesh as built (node, then x, y, z offset in um, repeated):
+   * the mesh has its lips 5.5 mm apart, a relaxed face has them together (decision log 50). Contact, bones, landmark
+   * carriers and drawing still refer to the mesh as built. Ignored if it does not fit the mesh.
+   */
+  relaxed?: { nNodes: number; d: ArrayLike<number> };
   /** move the teeth back by this much (m) for contact only; the mesh is built with the registered teeth (decision log 37; the app uses TEETH_SETBACK) */
   teethSetback?: number;
 }
@@ -191,6 +197,8 @@ export class FaceSim {
   readonly mesh: FaceMesh;
   model: TetModel;
   readonly opts: FaceSimOptions;
+  /** node positions without stress: mesh.rest unless opts.relaxed */
+  readonly stressFree: Float64Array;
   x: Float64Array;
   v: Float64Array;
   private cache: SolverCache;
@@ -226,10 +234,16 @@ export class FaceSim {
       this.mesh = source.mesh;
       this.rigFibers = source.fibers;
     }
+    const rl = this.opts.relaxed;
+    this.stressFree = this.mesh.rest;
+    if (rl && rl.nNodes === this.mesh.nNodes) {
+      this.stressFree = new Float64Array(this.mesh.rest);
+      for (let q = 0; q < rl.d.length; q += 4) for (let c = 0; c < 3; c++) this.stressFree[rl.d[q] * 3 + c] += rl.d[q + 1 + c] * 1e-6;
+    }
     this.model = this.makeModel();
     this.cache = new SolverCache(this.model);
     this.skinAdj = skinAdjacency(this.mesh);
-    this.x = new Float64Array(this.mesh.rest);
+    this.x = new Float64Array(this.stressFree);
     this.v = new Float64Array(this.x.length);
     this.boneNodes = [];
     for (let i = 0; i < this.mesh.nNodes; i++) if (this.mesh.bone[i] !== BONE_FREE) this.boneNodes.push(i);
@@ -238,7 +252,7 @@ export class FaceSim {
       this.contact = buildContact(this.mesh, this.opts.mesh.skull && setBackTeeth(this.opts.mesh.skull, this.opts.teethSetback ?? 0), this.opts.collision);
     }
     if (this.opts.skinBending > 0) {
-      this.bend = buildBending(this.mesh.skinTris, this.mesh.rest, this.opts.skinBending, (i) => this.mesh.bone[i] !== BONE_FREE);
+      this.bend = buildBending(this.mesh.skinTris, this.stressFree, this.opts.skinBending, (i) => this.mesh.bone[i] !== BONE_FREE);
       const ls = this.opts.lipBendScale ?? 1;
       if (ls !== 1 && typeof source === 'string') {
         const lip = new Set(lipLineIds('all'));
@@ -251,7 +265,7 @@ export class FaceSim {
       const S = this.mesh.nSurf, chains: number[][] = [];
       for (const L of this.opts.rimLayers ?? [0]) if (L <= this.mesh.layers) for (const c of lipChains(this.opts.rimLines ?? 'inner')) chains.push(c.map((id) => L * S + id));
       this.bend ??= { h: new Uint32Array(0), k: new Float64Array(0), theta0: new Float64Array(0) };
-      this.bend.rim = buildRim(chains, this.mesh.rest, this.opts.rimK!, this.opts.rimOrder ?? 2);
+      this.bend.rim = buildRim(chains, this.stressFree, this.opts.rimK!, this.opts.rimOrder ?? 2);
     }
     if (this.bend) this.cache = this.newCache();
     this.setPose(NEUTRAL);
@@ -288,7 +302,7 @@ export class FaceSim {
       const S = this.mesh.nSurf, chains: number[][] = [];
       for (const L of this.opts.rimLayers ?? [0]) if (L <= this.mesh.layers) for (const c of lipChains(this.opts.rimLines ?? 'inner')) chains.push(c.map((id) => L * S + id));
       this.bend ??= { h: new Uint32Array(0), k: new Float64Array(0), theta0: new Float64Array(0) };
-      this.bend.rim = buildRim(chains, this.mesh.rest, k, this.opts.rimOrder ?? 2);
+      this.bend.rim = buildRim(chains, this.stressFree, k, this.opts.rimOrder ?? 2);
       this.rimJaw = 0;
       this.updateRimRest(this.poseJaw);
     } else if (this.bend) this.bend.rim = undefined;
@@ -301,7 +315,7 @@ export class FaceSim {
   private spreadCache = new Map<number, { node: number[]; w: number[] }>();
 
   private makeModel(): TetModel {
-    const m = buildTetModel(this.mesh.rest, this.mesh.tets, this.opts.material);
+    const m = buildTetModel(this.stressFree, this.mesh.tets, this.opts.material);
     if (this.opts.skinMaterial) {
       const sp = snhParams(this.opts.skinMaterial);
       // re-lump mass with the skin density, set skin Lame parameters on layer-0 tets
@@ -351,7 +365,7 @@ export class FaceSim {
 
   /** solver factor cache; the skin bending stiffness at rest goes into its initial Hessian */
   private newCache(): SolverCache {
-    return new SolverCache(this.model, this.bend ? bendingPairs(this.bend, this.mesh.rest) : undefined);
+    return new SolverCache(this.model, this.bend ? bendingPairs(this.bend, this.stressFree) : undefined);
   }
 
   /** With hard bones, skip tets whose four nodes are all on the bone (exact; see TetModel.active). */
@@ -706,7 +720,7 @@ export class FaceSim {
 
   reset(): void {
     this.poseJaw = 0;
-    this.x.set(this.mesh.rest);
+    this.x.set(this.stressFree);
     this.v.fill(0);
     this.time = 0;
     this.contact?.wall?.tag.fill(0);

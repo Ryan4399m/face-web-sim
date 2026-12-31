@@ -4,19 +4,21 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { RigFile } from '../sim/rig';
 import { deformRender, type RenderMesh } from '../sim/layers';
 import { deformWrap, wrapPoints, type Wrap } from '../sim/embed';
-import type { FaceSimOptions, Pose } from '../sim/faceSim';
+import { DEFAULT_SIM_OPTIONS, type FaceSimOptions, type Pose } from '../sim/faceSim';
 import { DEFAULT_FACE_OPTIONS, DEFAULT_HEAD } from '../sim/faceMesh';
 import { EYE_A, EYE_B } from '../sim/landmarks';
 import { decodeSkull, TEETH_SETBACK, type SkullGeometry } from '../sim/skull';
 import { RIM_K } from '../sim/lipLines';
-import { LAB_MUSCLES, muscleNames as defNames } from '../sim/anatomy';
+import { LAB_MUSCLES, muscleNames as defNames, ORIS_PARTS } from '../sim/anatomy';
+import { DEFAULT_MATERIAL } from '../sim/model';
+import { MUSCLE_ONLY } from '../sim/muscleDrive';
 import { LAB_POSES, labPose, labSkinPose, route, transition } from '../sim/labPoses';
 import { DEFAULT_VISEMES, visemeSkinPose, makeTimeline, syllableJaw, textToVisemes, timelineKeys, timelineLength, VISEME_PARAMS, visemePose, type TimelineItem, type Viseme } from '../sim/visemes';
 import type { FromWorker, ToWorker } from './sim.worker';
 import { initPhotoPanel } from './photoPanel';
 import { fitShapeWarp, landmarkNeighbours, mirrorMap, shapeOffsets, warpSkull, type ShapeWarp } from '../sim/headShape';
 import { canalPoint, earMesh, placeEar } from '../sim/ear';
-import { applyGains } from '../sim/muscleTargets';
+import { applyGains, setDrive } from '../sim/muscleTargets';
 import { initVoicePanel } from './voicePanel';
 import { MEASURED_VISEMES, parseDictionary, speechSegments, speechTimeline, textToSounds, type Dictionary } from '../sim/speech';
 import { crownsOnly, tongueMesh, tongueShape, type TriMesh } from '../sim/teeth';
@@ -483,6 +485,7 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
     latestAct = m.act;
     const s = m.stats;
     updatePlayhead(s.play);
+    if (++actFrame % 6 === 0) for (const e of $('muscles').querySelectorAll<HTMLElement>('.now')) { const a = m.act[muscleNames.indexOf(e.dataset.muscle!)] ?? 0; e.textContent = a >= 0.005 ? `now ${a.toFixed(2)}` : ''; }
     setSkullJaw(isRig ? 0 : s.jaw);
     $('stats').textContent =
       `${meshInfo}\n${renderInfo}, deform ${deformMs.toFixed(2)} ms/frame${look.mode !== 'shaded' && lookReady ? `, skin look ${look.cpuMs.toFixed(2)} ms` : ''}\n` +
@@ -496,11 +499,20 @@ worker.onmessage = (ev: MessageEvent<FromWorker>) => {
   }
 };
 let meshInfo = '';
+let actFrame = 0;
 /** Mesh options for the generic anatomy from the Head selector. */
 function genericOpts(): Partial<FaceSimOptions> {
   const mode = (document.getElementById('headMode') as HTMLSelectElement | null)?.value ?? 'rigid';
   const base = { ...DEFAULT_FACE_OPTIONS, skull: skullGeo };
   return { shape: headShape, teethSetback: TEETH_SETBACK, mesh: mode === 'face' ? base : { ...base, head: { ...DEFAULT_HEAD, scalp: mode === 'simulate' ? 'simulate' : 'rigid' } } };
+}
+/** Muscles and the jaw alone move the face (decision log 50); off = landmark springs help, as before. */
+const musclesOnly = () => $<HTMLInputElement>('musclesOnly').checked;
+/** Build the generic face with the chosen drive. */
+function initGeneric() {
+  if (!genericObj) return;
+  setDrive(musclesOnly() ? 'muscles' : 'springs');
+  send({ type: 'init', obj: genericObj, opts: genericOpts(), drive: musclesOnly() ? 'muscles' : 'springs' });
 }
 let isRig = false;
 let renderInfo = '';
@@ -524,7 +536,7 @@ Promise.all([
 ])
   .then(([obj]) => {
     genericObj = obj;
-    send({ type: 'init', obj, opts: genericOpts() });
+    initGeneric();
   })
   .catch((e) => ($('stats').textContent = String(e)));
 
@@ -594,7 +606,7 @@ const PRESETS: Record<string, () => Pose> = {
   neutral: () => visemePose(visemes.find((r) => r.name === 'rest') ?? DEFAULT_VISEMES[0], sideOf), // lips closed (section 27)
   smileMuscle: () => ({ jaw: (2 * Math.PI) / 180, landmarks: {}, muscles: { ...both('zygomaticus major', 0.9), ...both('levator labii', 0.3), ...both('risorius', 0.3) } }),
   open: () => ({ jaw: (12 * Math.PI) / 180, landmarks: {}, muscles: {} }),
-  pucker: () => ({ jaw: 0, landmarks: {}, muscles: { 'orbicularis oris': 0.9 } }),
+  pucker: () => ({ jaw: 0, landmarks: {}, muscles: { 'orbicularis oris': 0.9, [ORIS_PARTS[2]]: 0.9, [ORIS_PARTS[3]]: 0.4 } }), // one ring, or its parts in the muscles-only face
   browraise: () => ({ jaw: 0, landmarks: {}, muscles: both('frontalis', 0.9) }),
   frown: () => ({ jaw: 0, landmarks: {}, muscles: { ...both('corrugator', 1), ...both('depressor anguli oris', 0.8), ...both('depressor labii inf.', 0.4) } }),
   close: () => ({ jaw: 0, landmarks: {}, muscles: both('orbicularis oculi', 1) }),
@@ -613,15 +625,16 @@ function buildMuscleSliders() {
     box.textContent = 'This rig has no muscles.';
     return;
   }
-  const landmarkDriven = new Set(defNames(LAB_MUSCLES));
+  const landmarkDriven = new Set([...defNames(LAB_MUSCLES), ...ORIS_PARTS]);
   const showAll = isRig || $<HTMLInputElement>('allMuscles').checked;
   for (const name of muscleNames) {
     if (!showAll && !landmarkDriven.has(name)) continue;
     const lab = document.createElement('label');
     lab.className = 'muscle';
-    lab.innerHTML = `${name} <span>0.00</span><input type="range" min="0" max="1" step="0.05" value="0" />`;
+    lab.innerHTML = `${name} <em class="now" title="activation right now"></em><span>0.00</span><input type="range" min="0" max="1" step="0.05" value="0" />`;
     const input = lab.querySelector('input')!;
     input.dataset.muscle = name;
+    lab.querySelector<HTMLElement>('.now')!.dataset.muscle = name;
     input.oninput = () => {
       const v = +input.value;
       const names = [name];
@@ -720,6 +733,17 @@ for (const el of [E, nu, ESkin]) {
   el.onchange = sendMat;
   el.oninput = labelMat;
 }
+$<HTMLInputElement>('musclesOnly').onchange = () => {
+  const on = musclesOnly();
+  const m = on ? MUSCLE_ONLY.material! : DEFAULT_MATERIAL, s = on ? MUSCLE_ONLY.skinMaterial! : DEFAULT_SIM_OPTIONS.skinMaterial!;
+  E.value = String(m.youngs / 1e3); ESkin.value = String(s.youngs / 1e3); nu.value = String(m.poisson);
+  labelMat();
+  $<HTMLInputElement>('rimWire').checked = !on;
+  send({ type: 'params', rimK: on ? 0 : RIM_K });
+  for (const id of ['k', 'spread']) $<HTMLInputElement>(id).disabled = on;
+  initGeneric();
+};
+for (const id of ['k', 'spread']) $<HTMLInputElement>(id).disabled = musclesOnly();
 const spread = $<HTMLInputElement>('spread');
 spread.oninput = () => ($('spreadVal').textContent = `${(+spread.value).toFixed(1)} mm`);
 spread.onchange = () => send({ type: 'params', landmarkSpread: +spread.value / 1000 });
@@ -760,14 +784,15 @@ $<HTMLInputElement>('rigFile').onchange = async (e) => {
   if (!f) return;
   try {
     const rig = JSON.parse(await f.text()) as RigFile;
-    send({ type: 'init', rig, opts: {} });
+    setDrive('springs'); // a rig brings its own muscles, without a table of what they do
+    send({ type: 'init', rig, opts: {}, drive: 'springs' });
   } catch (err) {
     $('rigInfo').textContent = 'Could not read rig: ' + String(err);
   }
 };
 $('rigExport').onclick = () => send({ type: 'exportRig' });
-$('rigGeneric').onclick = () => genericObj && send({ type: 'init', obj: genericObj, opts: genericOpts() });
-$<HTMLSelectElement>('headMode').onchange = () => genericObj && send({ type: 'init', obj: genericObj, opts: genericOpts() });
+$('rigGeneric').onclick = () => initGeneric();
+$<HTMLSelectElement>('headMode').onchange = () => initGeneric();
 
 // ---------------------------------------------------------------- target from photo / webcam
 initPhotoPanel(
@@ -806,7 +831,7 @@ initPhotoPanel(
       }
       if (!headShape) { clearSkullMeshes(); buildSkullMeshes(skullGeo); applyVisibility(); }
       // with a shape, the skull display is rebuilt when the worker reports the warp strength it used
-      send({ type: 'init', obj: genericObj, opts: genericOpts() });
+      initGeneric();
       return msg;
     },
     tone: (t) => {

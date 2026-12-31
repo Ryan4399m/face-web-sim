@@ -12,7 +12,7 @@ import type { Fibers } from './model';
 type P2 = [number, number];
 export type MuscleShape =
   | { kind: 'line'; from: P2; to: P2; radius: number } // fibres along from -> to
-  | { kind: 'ring'; center: P2; radii: P2; inner: number; outer: number; /** no muscle closer than this to the midline (cm): where the ring is tied to bone (decision log 39) */ medial?: number } // circumferential (sphincter)
+  | { kind: 'ring'; center: P2; radii: P2; inner: number; outer: number; /** no muscle closer than this to the midline (cm): where the ring is tied to bone (decision log 39) */ medial?: number; /** only the part above / below the ring's centre line */ half?: 'up' | 'low' } // circumferential (sphincter)
   | { kind: 'sheet'; xRange: P2; yRange: P2; dir: P2 } // parallel fibres
   /**
    * Anatomical muscle (decision log 38): a curved path from origin to insertion (frontal cm,
@@ -129,6 +129,21 @@ export const GENERIC_MUSCLES: MuscleDef[] = [
   { name: 'procerus', side: 'pair', shape: { kind: 'path', pts: [[-0.35, 1.9], [-0.4, 3.5], [-0.4, 5.0]], width: [0.35, 0.4] }, sigma: SIGMA_MAX, layers: SUP, originBone: true },
 ];
 
+/**
+ * Muscle set for the face that is moved by its muscles alone (decision log 50): orbicularis oris in its four
+ * functional parts, upper / lower lip and marginal (in the red lip) / peripheral (around it, out to the nose base and
+ * the mentolabial fold), which contract separately (Stavness et al. 2013; Standring, "Face and scalp"). One ring for
+ * all of them can only squeeze. Extents tuned on lip poses within the anatomical area.
+ */
+const orisPart = (name: string, half: 'up' | 'low', inner: number, outer: number): MuscleDef =>
+  ({ name: `orbicularis oris ${name}`, side: 'mid', sigma: SIGMA_MAX, layers: DEEP, lab: true, shape: { kind: 'ring', center: [0, -4.27], radii: [2.15, 1.0], inner, outer, half } });
+export const ORIS_PARTS = ['orbicularis oris upper marginal', 'orbicularis oris lower marginal', 'orbicularis oris upper peripheral', 'orbicularis oris lower peripheral'];
+export const MUSCLE_ONLY_MUSCLES: MuscleDef[] = [
+  orisPart('upper marginal', 'up', 0.2, 0.95), orisPart('lower marginal', 'low', 0.2, 0.95),
+  orisPart('upper peripheral', 'up', 1.2, 2.4), orisPart('lower peripheral', 'low', 1.2, 2.4),
+  ...GENERIC_MUSCLES.filter((m) => m.name !== 'orbicularis oris'),
+];
+
 /** Expanded muscle instance names, e.g. "zygomaticus major R". */
 export function muscleNames(defs: MuscleDef[] = GENERIC_MUSCLES): string[] {
   return defs.flatMap((d) => (d.side === 'pair' ? [`${d.name} R`, `${d.name} L`] : [d.name]));
@@ -187,6 +202,7 @@ function evalShape(s: Sampled, p: P2, footprint = false): Hit | null {
     const r = Math.hypot(u, v);
     if (r < s.inner || r > s.outer) return null;
     if (s.medial && Math.abs(p[0]) < s.medial) return null;
+    if (s.half && (p[1] >= s.center[1]) !== (s.half === 'up')) return null;
     // tangent of the ellipse through p: perpendicular to the gradient of (u^2 + v^2)
     return { w: 1, dir: [-v / s.radii[1], u / s.radii[0]], t: 0.5 };
   }
@@ -382,8 +398,9 @@ function muscleRibbons(mesh: FaceMesh, inst: Instance[]): Ribbon[] {
           taper *= Math.pow(Math.sin(Math.PI * Math.min(1, 0.08 + u * 0.92)), 0.35);
           if (I.originBone && u < ORIGIN_FRAC) depth += (L - 0.15 - depth) * (1 - u / ORIGIN_FRAC) ** 2;
         } else if (s.kind === 'ring') {
-          const ang = u * 2 * Math.PI, rr = s.inner + ((v + 1) / 2) * (s.outer - s.inner);
+          const ang = s.half ? (u + (s.half === 'low' ? 1 : 0)) * Math.PI : u * 2 * Math.PI, rr = s.inner + ((v + 1) / 2) * (s.outer - s.inner);
           p = [s.center[0] + Math.cos(ang) * rr * s.radii[0], s.center[1] + Math.sin(ang) * rr * s.radii[1]];
+          if (s.half) taper *= Math.pow(Math.sin(Math.PI * Math.min(1, 0.04 + u * 0.92)), 0.35);
           if (s.medial && Math.abs(p[0]) < s.medial) p = [Math.sign(p[0] || -1) * s.medial, p[1]]; // pinned to its bony attachment
         } else if (s.kind === 'sheet') {
           p = [s.xRange[0] + ((v + 1) / 2) * (s.xRange[1] - s.xRange[0]), s.yRange[0] + u * (s.yRange[1] - s.yRange[0])];
