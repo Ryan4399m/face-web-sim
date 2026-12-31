@@ -8,5 +8,6 @@ export default defineConfig({
   build: { target: 'es2022' },
   // the simulation tests take 1-6 s on a laptop and up to ~2x that on a shared CI
   // runner; vitest's 5 s default made the main-branch runs fail at random (Dec 9)
-  test: { testTimeout: 60_000 },
+  // setup.ts: the worker answers vitest between tests
+  test: { testTimeout: 60_000, setupFiles: ['./test/setup.ts'] },
 });
