@@ -5,6 +5,7 @@
 // and chin positions; the muscles, jaw and landmarks then follow the same mix.
 
 import type { Pose } from './faceSim';
+import { getDrive } from './muscleTargets';
 import { MEASURED_VISEMES } from './speech';
 import { SOUND_SHAPES } from './voiceShapes.data';
 import type { VoiceTrack } from './voiceNet';
@@ -15,6 +16,11 @@ import { DEFAULT_VISEMES, LIP_LANDMARKS, visemePose } from './visemes';
  * Fitted on training sentences, not on the ones used for the comparison (bench/voice-real.ts, decision log 47).
  */
 export const VOICE_GAIN = [1.4, 1.05, 1.9, 2.2, 1.9, 1.15];
+/**
+ * Same for the muscles-only face, whose poses already say where the skin should go: one over the measured slope
+ * simulated / wanted in typed speech (bench/muscle-speech.ts, decision log 51). Not yet fitted to recordings.
+ */
+export const VOICE_GAIN_MUSCLES = [1.1, 1.1, 1.4, 1, 1.2, 1];
 /** importance of each channel in the mix (mm errors): the lips meeting matters most */
 const WEIGHT = [1, 1, 0.7, 0.7, 0.5, 0.7];
 /** keeps the mix small and unique, so neighbouring frames get neighbouring mixes */
@@ -23,7 +29,7 @@ const RIDGE = 0.3;
 const FADE = 0.2;
 
 /** One pose per frame of the track. size scales the whole motion. */
-export function voicePoses(track: VoiceTrack, fps: number, sideOf: (id: number) => number, size = 1, gain = VOICE_GAIN): Pose[] {
+export function voicePoses(track: VoiceTrack, fps: number, sideOf: (id: number) => number, size = 1, gain = getDrive() === 'muscles' ? VOICE_GAIN_MUSCLES : VOICE_GAIN): Pose[] {
   const table = MEASURED_VISEMES.filter((v) => SOUND_SHAPES[v.name]);
   const rest = visemePose(DEFAULT_VISEMES[0], sideOf), poses = table.map((v) => visemePose(v, sideOf));
   const n = table.length, M = table.map((v) => SOUND_SHAPES[v.name].map((x, c) => x * WEIGHT[c]));

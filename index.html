@@ -121,7 +121,7 @@
           <label class="check"><input id="showSkull" type="checkbox" /> Show skull and jaw bones</label>
           <label class="check"><input id="showTeeth" type="checkbox" disabled /> Show teeth and tongue</label>
           <label class="check" title="Takes the teeth out of the simulation as well as the view: lips still collide with each other and with the jaw and skull bone, but not with any tooth."><input id="removeTeeth" type="checkbox" checked /> Remove teeth completely (view and simulation; when on, the teeth sit 6 mm back so they clear the lips)</label>
-          <label class="check" title="Springs along the lip lines that keep the lip edges smooth (decision log 35, 37)."><input id="rimWire" type="checkbox" checked /> Lip-rim wire (smooth lip edges)</label>
+          <label class="check" title="Springs along the lip lines that keep the lip edges smooth (decision log 35, 37)."><input id="rimWire" type="checkbox" /> Lip-rim wire (smooth lip edges)</label>
           <label class="check" title="Hides the draggable landmark handles and the target markers, for a clean view of the face. The landmarks still act."><input id="hideMarkers" type="checkbox" /> Hide all landmarks and markers</label>
           <label class="check"><input id="showEars" type="checkbox" checked /> Show ears</label>
           <label class="check" title="Edges of the lip tissue tets (skin, muscle and deep layers), drawn through the skin, moving with the simulation."><input id="lipWire" type="checkbox" /> Lip wireframe (simulation tets of the lips)</label>
@@ -154,20 +154,21 @@
 
         <section>
           <h2>Physics</h2>
+          <label class="check" title="Speech, presets, landmarks and photos only say where the skin should go; the face finds the muscle activations and the jaw does the rest. Off: springs also pull the skin there, as before (decision log 51)."><input id="musclesOnly" type="checkbox" checked /> Move the face with its muscles and jaw only (off: landmark springs help)</label>
           <label>Mode
             <select id="mode">
               <option value="dynamic">Dynamic (backward Euler, 60 Hz)</option>
               <option value="static">Quasi-static per frame (Ziva-like)</option>
             </select>
           </label>
-          <label>Skin Young's modulus <span id="ESkinVal">50 kPa</span>
-            <input id="ESkin" type="range" min="10" max="200" step="5" value="50" />
+          <label>Skin Young's modulus <span id="ESkinVal">20 kPa</span>
+            <input id="ESkin" type="range" min="10" max="200" step="5" value="20" />
           </label>
-          <label>Tissue Young's modulus <span id="EVal">15 kPa</span>
-            <input id="E" type="range" min="3" max="60" step="1" value="15" />
+          <label>Tissue Young's modulus <span id="EVal">8 kPa</span>
+            <input id="E" type="range" min="3" max="60" step="1" value="8" />
           </label>
-          <label>Poisson ratio <span id="nuVal">0.45</span>
-            <input id="nu" type="range" min="0.30" max="0.49" step="0.01" value="0.45" />
+          <label>Poisson ratio <span id="nuVal">0.49</span>
+            <input id="nu" type="range" min="0.30" max="0.49" step="0.01" value="0.49" />
           </label>
           <label>Landmark stiffness <span id="kVal">800 N/m</span>
             <input id="k" type="range" min="50" max="3000" step="50" value="800" />

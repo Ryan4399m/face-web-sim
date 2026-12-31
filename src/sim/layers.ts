@@ -2,7 +2,7 @@
 // and the bone-attached inner surface of the tissue.
 
 import type { FaceMesh } from './faceMesh';
-import type { Fibers, TetModel } from './model';
+import { buildTetModel, DEFAULT_MATERIAL, type Fibers, type TetModel } from './model';
 import { ribbonPositions } from './anatomy';
 import { deformEmbedded, displacementSmoother, embedPoints, smoothDisplacement, loopSubdivide, subdivide, taubinSmooth, type DisplacementSmoother, type Embedding } from './embed';
 
@@ -100,6 +100,8 @@ function makeRender(m: TetModel, pos: number[], tris: number[], subdivisions: nu
  * rest, then bound to the tets by barycentric coordinates.
  */
 export function renderMeshes(mesh: FaceMesh, m: TetModel, layers: LayerSurfaces, opts = { skinSub: 2, muscleSub: 1, skinSmooth: RENDER_SMOOTH_ITERS.skin, muscleSmooth: RENDER_SMOOTH_ITERS.muscle }): { skin: RenderMesh; muscles: RenderMesh[] } {
+  // drawn points are given on the mesh as built, so bind them there even if the tissue is stress-free in another shape
+  if (m.rest.some((v, i) => v !== mesh.rest[i])) m = { ...buildTetModel(mesh.rest, mesh.tets, DEFAULT_MATERIAL), fiber: m.fiber };
   const sk = extract(mesh.rest, mesh.skinTris);
   const skin = makeRender(m, sk.pos, sk.tris, opts.skinSub, SKIN_REST_SMOOTH, opts.skinSmooth, true); // Loop subdivision: smooth skin (section 28)
   const rb = m.fiber?.ribbons;

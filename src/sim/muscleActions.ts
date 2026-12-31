@@ -52,9 +52,10 @@ export function measureAction(sim: FaceSim, a: MuscleAction, name: string, side:
     if (d < b) { b = d; id = i; }
   }
   sim.reset(); sim.setPose(NEUTRAL); sim.step();
+  const x0 = [0, 1, 2].map((c) => sim.stressFree[id * 3 + c]);
   const tgt = { jaw: 0, landmarks: {}, muscles: { [name]: 0.6 } };
   for (let f = 1; f <= 60; f++) { sim.setPose(lerpPose(NEUTRAL, tgt, minJerk(Math.min(1, f / 20)))); sim.step(); }
-  const d = [0, 1, 2].map((c) => (sim.x[id * 3 + c] - R[id * 3 + c]) * 1e3);
+  const d = [0, 1, 2].map((c) => (sim.x[id * 3 + c] - x0[c]) * 1e3);
   const ex = a.dir[0] * side, ey = a.dir[1];
   const frontalMm = Math.hypot(d[0], d[1]);
   const cos = (d[0] * ex + d[1] * ey) / (frontalMm * Math.hypot(ex, ey) + 1e-12);
