@@ -3057,6 +3057,43 @@ The mesh is built with its lips 5.5 mm apart, and that was also its stress-free 
 
 **Not tested.** Against the speakers' recordings (this machine does not have them), so VOICE_GAIN_MUSCLES is set from the sentences above, not fitted to voices; the webcam on real faces (one made-up expression, generic and 8 % wider head, runs and stays stable). The tissue stiffness and the extents of the muscle parts are tuned ASSUMPTIONS. Raw numbers: bench/results/muscle-drive.json. Tests: test/muscleDrive.test.ts, including the pull direction of every muscle.
 
+## 52. "Pup": lips that open between two closures (Dec 31)
+
+john reported that the lips barely open in "pup", while "tut", "fuf" and "lul" look right, and that the timeline shows an unexplained "PR" after the last P.
+
+**Cause.** In the blending of section 43, P, B and M hold the lips with about 9 times (upper lip) and 3 times (lower lip) the weight of AH, and their pull reaches about 60 ms into the neighbours. With a closure on both sides the two pulls meet in the middle of the vowel, so the wanted opening itself was small. The muscles-only face (section 51) made it more visible, because its closures aim past touching, but the springs had it too.
+
+**Recorded speakers** (Multiface, section 43; 60 vowels between two of P, B and M; words: pop, boy, my, me, em; tools/multiface/speech/closures.py and between.py). They open as far there as elsewhere: median 7.1 mm, against 8.2 mm with no closure next to the vowel. None of the 60 is an AH, so "pup" itself is not in the data.
+
+**Fix.** Inside such a syllable the lip-height reach of the closures, the vowel and the release is halved (`QUICK`, src/sim/speech.ts). Jaw, width and forward motion, and all other syllables, are unchanged. The factor was picked on the same 60 vowels, simulated with the recordings' own sound times and the muscles-only face (bench/between-closures.ts; recordings scaled to the app's mouth width):
+
+| Reach | Opening, median (mm) | Mean error (mm) | Correlation | Fastest lip motion, median (mm/s) |
+|---|---|---|---|---|
+| recorded | 6.1 | - | - | 105 |
+| 1 (before) | 3.6 | 3.38 | 0.59 | 61 |
+| 0.7 | 5.2 | 2.36 | 0.62 | 99 |
+| 0.6 | 5.8 | 2.08 | 0.61 | 117 |
+| **0.5** | 6.5 | **2.02** | 0.59 | 138 |
+| 0.4 | 7.0 | 2.25 | 0.53 | 164 |
+
+The simulated lips met (gap below 1.5 mm) at every closure in all rows; the recorded ones in 92-93%. 0.5 and 0.6 are nearly equal in error; 0.5 is a little faster than people.
+
+Making the vowel stronger instead was tried first and dropped: at +2.5 log weight "pup" opened 5.5 mm, but the last P stayed 2.5 mm open.
+
+**Typed words** (bench/vowel-opening.ts, widest opening in the vowel above rest, mm):
+
+| | pup | bub | mum | pop | pip | tut (unchanged) |
+|---|---|---|---|---|---|---|
+| Muscles, before | 0.8 | 0.3 | 1.1 | 4.4 | 1.0 | 6.8 |
+| Muscles, now | 5.2 | 4.7 | 5.8 | 8.5 | 5.8 | 6.8 |
+| Springs, before -> now | 1.9 -> 7.5 | 1.1 -> 7.1 | 2.4 -> 8.2 | 5.9 -> 10.9 | 1.9 -> 7.3 | 7.5 |
+
+The closures around these vowels leave at most 0.8 mm. The four sentences of section 51: opening error 0.61 -> 0.64 mm, widest leftover gap at a P, B or M 0.87 -> 1.02 mm.
+
+**"PR".** It is intended: the lips parting again after a final P (section 44). The name was unclear, so the timeline now says "P opens" and the phoneme list under it leaves it out. The phoneme table keeps the row name PR, with an explanation on hover.
+
+**Limits.** The factor was chosen and scored on the same 60 vowels from few different words. The real lip opening in "pup" was not measured. Raw: bench/results/vowel-opening.txt.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.

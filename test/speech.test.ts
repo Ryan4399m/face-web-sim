@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { makeSim } from '../bench/lib/speechSim';
+import { setDrive } from '../src/sim/muscleTargets';
 import { DEFAULT_VISEMES, LIP_LANDMARKS, LIP_LOWER, visemePose } from '../src/sim/visemes';
-import { coarticulate, JAW_CARRY, MEASURED_VISEMES, parseDictionary, pronounce, speechSegments, speechTimeline, textToSounds } from '../src/sim/speech';
+import { coarticulate, JAW_CARRY, MEASURED_VISEMES, parseDictionary, pronounce, speechSegments, speechTimeline, textToSounds, timelineLabel } from '../src/sim/speech';
+import { driveSim } from '../bench/lib/driveSim';
 import { pack } from '../tools/pack-cmudict.mjs';
 
 const sideOf = (id: number) => ([61, 40, 81, 91, 178].includes(id) ? -1 : 1);
@@ -131,5 +133,28 @@ describe('speech from recorded speakers (decision log 43)', () => {
     for (let t = 0; t < at('IY'); t += 1 / 60) { sim.setPose(pose(t)); sim.step(); if (t < segs[items.findIndex((it) => it.name === 'AE')].start) continue; const g = gap() - g0; if (g < 1.5) shut += 1000 / 60; if (g < 0.5) closed = true; }
     expect(closed).toBe(true);
     expect(shut).toBeLessThan(135); // was 200; recorded speakers 90 (middle half 75-115)
+  });
+  it('"pup", "pop", "bub", "mum": the lips open for the vowel and still meet for both closures (decision log 52)', () => {
+    const s = driveSim('muscles'), { sim } = s;
+    try {
+      for (const [w, least] of [['pup', 4], ['pop', 6.5], ['bub', 3.5], ['mum', 4.5]] as const) {
+        const { items, segs, pose, end } = play(w, 1.1), by: number[][] = items.map(() => []);
+        s.reset();
+        for (let i = 0; i < 40; i++) s.frame(pose(0));
+        const gap = () => (sim.x[13 * 3 + 1] - sim.x[14 * 3 + 1]) * 1e3, g0 = gap();
+        for (let t = 0; t < end; t += 1 / 60) { s.frame(pose(t)); by[segs.findIndex((x) => t < x.end)].push(gap() - g0); }
+        expect(Math.max(...by[2]), w).toBeGreaterThan(least);
+        expect(Math.min(...by[1]), w).toBeLessThan(1);
+        expect(Math.min(...by[3]), w).toBeLessThan(1);
+      }
+    } finally { setDrive('springs'); }
+  });
+  it('only a vowel between two of P, B and M is quickened, and PR is shown as the P opening', () => {
+    const quick = (w: string) => play(w).segs.map((s) => (s.quick ? 1 : 0)).join('');
+    expect(quick('pup')).toBe('011110');
+    expect(quick('boom')).toBe('01110');
+    for (const w of ['tut', 'cup', 'jump', 'happy', 'move']) expect(quick(w), w).not.toContain('1');
+    const { items } = play('pup');
+    expect(items.map((_, i) => timelineLabel(items, i))).toEqual(['rest', 'P', 'AH', 'P', 'P opens', 'rest']);
   });
 });
