@@ -20,7 +20,7 @@ import { fitShapeWarp, landmarkNeighbours, mirrorMap, shapeOffsets, warpSkull, t
 import { canalPoint, earMesh, placeEar } from '../sim/ear';
 import { applyGains, setDrive } from '../sim/muscleTargets';
 import { initVoicePanel } from './voicePanel';
-import { MEASURED_VISEMES, parseDictionary, speechSegments, speechTimeline, textToSounds, timelineLabel, type Dictionary } from '../sim/speech';
+import { MEASURED_VISEMES, parseDictionary, speechSegments, speechTimeline, textToSounds, type Dictionary } from '../sim/speech';
 import { crownsOnly, tongueMesh, tongueShape, type TriMesh } from '../sim/teeth';
 import { buildFacecap, hideMouthBag, loadFacecap, weldedNormals, type FacecapScene } from './facecap';
 import { innerLip, mouthBag, nearLipLine } from '../sim/facecapFit';
@@ -973,7 +973,7 @@ function buildVisemeTable() {
   t.innerHTML = '<tr><th></th><th>jaw°</th><th>spread</th><th>fwd</th><th>close</th><th>tuck</th><th>lift</th><th></th></tr>';
   phonemes().forEach((v, i) => {
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td class="name" title="${v.name === 'PR' ? 'not a sound: the lips parting again after a P, B or M' : v.kind === 'v' ? 'vowel' : 'consonant'}">${v.name}</td>` +
+    tr.innerHTML = `<td class="name" title="${v.kind === 'v' ? 'vowel' : 'consonant'}">${v.name}</td>` +
       [...VISEME_PARAMS, 'lift' as const].map((p) => `<td><input type="number" step="0.1" data-p="${p}" value="${v[p] ?? 0}" /></td>`).join('') +
       '<td><button data-a="preview" title="preview">▶</button><button data-a="add" title="add to timeline">+</button></td>';
     tr.querySelectorAll<HTMLInputElement>('input').forEach((inp) => {
@@ -1021,9 +1021,8 @@ function renderTimeline() {
     const b = document.createElement('div');
     b.className = 'tlblock ' + (it.name === 'rest' ? 'rest' : kind.get(it.name) === 'v' ? 'v' : '');
     b.style.width = `${(100 * it.duration) / (tlTotal || 1)}%`;
-    const label = timelineLabel(tl, i);
-    b.textContent = it.name === 'rest' ? '·' : label;
-    b.title = `${label}: ${(it.duration * 1000).toFixed(0)} ms, jaw ${jaws[i].toFixed(1)}°`;
+    b.textContent = it.name === 'rest' ? '·' : it.name;
+    b.title = `${it.name}: ${(it.duration * 1000).toFixed(0)} ms, jaw ${jaws[i].toFixed(1)}°`;
     b.ondblclick = () => { tl.splice(i, 1); renderTimeline(); };
     const grip = document.createElement('div');
     grip.className = 'grip';
@@ -1033,7 +1032,7 @@ function renderTimeline() {
       const x0 = e.clientX, d0 = it.duration, pxPerS = track.clientWidth / tlTotal;
       grip.onpointermove = (ev) => {
         it.duration = Math.max(0.03, d0 + (ev.clientX - x0) / pxPerS);
-        b.title = `${label}: ${(it.duration * 1000).toFixed(0)} ms`;
+        b.title = `${it.name}: ${(it.duration * 1000).toFixed(0)} ms`;
         $('tlInfo').textContent = b.title;
       };
       grip.onpointerup = () => { grip.onpointermove = null; renderTimeline(); };
@@ -1041,7 +1040,7 @@ function renderTimeline() {
     b.appendChild(grip);
     track.appendChild(b);
   });
-  $('tlInfo').textContent = tl.length ? `${tl.filter((x) => x.name !== 'rest' && x.name !== 'PR').map((x) => x.name).join(' ')}  (${tlTotal.toFixed(2)} s)` : 'Timeline empty: add phonemes with + or make one from a word.';
+  $('tlInfo').textContent = tl.length ? `${tl.filter((x) => x.name !== 'rest').map((x) => x.name).join(' ')}  (${tlTotal.toFixed(2)} s)` : 'Timeline empty: add phonemes with + or make one from a word.';
 }
 
 function updatePlayhead(t: number) {

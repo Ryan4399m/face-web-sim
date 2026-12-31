@@ -114,15 +114,8 @@ export function speechTimeline(sounds: Sound[], table: Viseme[], rate = 1, even 
   return [{ name: 'rest', duration: 0.3 }, ...items, { name: 'rest', duration: 0.35 }];
 }
 
-/** What the timeline shows for an item. PR is not a sound: it is the lips parting again after a P, B or M. */
-export function timelineLabel(items: TimelineItem[], i: number): string {
-  if (items[i].name !== 'PR') return items[i].name;
-  const lip = items.slice(0, i).reverse().find((it) => /^[PBM]$/.test(it.name))?.name;
-  return lip ? `${lip} opens` : 'lips open';
-}
-
-/** One sound of a phrase as the worker needs it: muscle-space pose, time slot and weights; quick = short lip reach towards the sound before / after. */
-export interface SpeechSegment { start: number; end: number; pose: Pose; strength: number[]; quick?: [boolean, boolean] }
+/** One sound of a phrase as the worker needs it: muscle-space pose, time slot and weights. */
+export interface SpeechSegment { start: number; end: number; pose: Pose; strength: number[] }
 
 /**
  * Default articulation size. The simulated tissue follows its targets a little short, so at 1 the mouth opens
@@ -130,40 +123,14 @@ export interface SpeechSegment { start: number; end: number; pose: Pose; strengt
  */
 export const SPEECH_SIZE = 1.1;
 
-/**
- * "pup", "bob", "mum": P, B and M hold the lips far more strongly than a vowel does, and with one on each side their
- * reaches meet in the middle, so the lips stayed almost shut through the vowel. Recorded speakers open as far there as in
- * other words. Reach of the lip heights inside such a syllable, as a share of the usual (decision log 52).
- */
-const QUICK = 0.5;
-
-/** [reach towards the sound before, towards the sound after] is shortened, for the P/B/M - vowel - P/B/M (- release) items */
-function betweenClosures(items: TimelineItem[], byName: Map<string, Viseme>): ([boolean, boolean] | undefined)[] {
-  const out: ([boolean, boolean] | undefined)[] = items.map(() => undefined);
-  const vowel = (k: number) => items[k]?.name !== 'rest' && byName.get(items[k]?.name)?.kind === 'v', closure = (k: number) => /^[PBM]$/.test(items[k]?.name);
-  const mark = (k: number, before: boolean, after: boolean) => { out[k] = [before || !!out[k]?.[0], after || !!out[k]?.[1]]; };
-  for (let a = 0; a < items.length; a++) {
-    if (!closure(a) && !(items[a].name === 'PR' && closure(a - 1))) continue;
-    let b = a + 1;
-    while (vowel(b)) b++; // both halves of a diphthong
-    if (b === a + 1 || !closure(b)) continue;
-    mark(a, false, true);
-    for (let k = a + 1; k < b; k++) mark(k, true, true);
-    mark(b, true, false);
-    if (items[b + 1]?.name === 'PR') { mark(b, true, true); mark(b + 1, true, false); }
-  }
-  return out;
-}
-
 /** size scales every pose's distance from rest, except where the lips must meet; lips = lip strength (SPEECH_LIPS). */
 export function speechSegments(items: TimelineItem[], table: Viseme[], sideOf: (id: number) => number, size = SPEECH_SIZE, lips = SPEECH_LIPS): SpeechSegment[] {
   const byName = new Map(table.map((v) => [v.name, v]));
   const restPose = visemePose(byName.get('rest') ?? DEFAULT_VISEMES[0], sideOf);
   const cache = new Map<string, Pose>();
   const middle = averagePose(SOUNDS.filter((x) => byName.has(x.name)).map((x) => visemePose(byName.get(x.name)!, sideOf)));
-  const quick = betweenClosures(items, byName);
   let t = 0;
-  return items.map((it, k) => {
+  return items.map((it) => {
     const v = byName.get(it.name);
     if (!cache.has(it.name)) {
       const p = v && v.name !== 'rest' ? visemePose(v, sideOf) : restPose;
@@ -172,8 +139,7 @@ export function speechSegments(items: TimelineItem[], table: Viseme[], sideOf: (
       if (getDrive() === 'muscles' && /^[PBM]$/.test(it.name)) q = press(q);
       cache.set(it.name, size === 1 || CLOSURES.has(it.name) ? q : scaleFrom(restPose, q, size));
     }
-    const seg: SpeechSegment = { start: t, end: t + it.duration, pose: cache.get(it.name)!, strength: it.name === 'rest' ? REST_STRENGTH : STRENGTH.get(it.name) ?? [0, 0, 0, 0, 0, 0] };
-    if (quick[k]) seg.quick = quick[k];
+    const seg = { start: t, end: t + it.duration, pose: cache.get(it.name)!, strength: it.name === 'rest' ? REST_STRENGTH : STRENGTH.get(it.name) ?? [0, 0, 0, 0, 0, 0] };
     t += it.duration;
     return seg;
   });
@@ -263,7 +229,7 @@ export function coarticulate(segs: SpeechSegment[], stretch = 1): (t: number) =>
       segs.forEach((s, i) => {
         const dt = t - (s.start + s.end) / 2 - REACH.shift[c] * stretch, h = ((s.end - s.start) / 2) * REACH.flat;
         // the pauses at both ends go on for ever
-        const early = i === 0 ? 0 : Math.max(0, -dt - h) / (REACH.before[c] * stretch * (c < 2 && s.quick?.[0] ? QUICK : 1)), late = i === n - 1 ? 0 : Math.max(0, dt - h) / (REACH.after[c] * stretch * (c < 2 && s.quick?.[1] ? QUICK : 1));
+        const early = i === 0 ? 0 : Math.max(0, -dt - h) / (REACH.before[c] * stretch), late = i === n - 1 ? 0 : Math.max(0, dt - h) / (REACH.after[c] * stretch);
         w[c][i] = s.strength[c] - early ** 1.5 - late ** 1.5;
         max = Math.max(max, w[c][i]);
       });
