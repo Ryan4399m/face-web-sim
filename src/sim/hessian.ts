@@ -1,5 +1,5 @@
-import { contactHessVec } from './contact';
-import { bendingHessVec } from './bending';
+import { contactHessVec, contactHits } from './contact';
+import { bendingHessVec, hingeBend } from './bending';
 import { addFiberDPdF, defGrad, snhDPdF, tetAt, tetCount, type Pairs, type StepState, type TetModel } from './model';
 import { projectPSD } from './math3';
 
@@ -104,8 +104,8 @@ function hessVecCore(m: TetModel, K: Float64Array, ext: Float64Array, v: Float64
   }
 }
 
-/** 3x3 diagonal blocks of the assembled Hessian (n * 9). */
-export function diagBlocks(m: TetModel, K: Float64Array, ext: Float64Array, out: Float64Array): void {
+/** 3x3 diagonal blocks of the assembled Hessian (n * 9); with st and x, contact and bending included (Gauss-Newton). */
+export function diagBlocks(m: TetModel, K: Float64Array, ext: Float64Array, out: Float64Array, st?: Pick<StepState, 'contact' | 'bend'>, x?: ArrayLike<number>): void {
   out.fill(0);
   for (let i = 0; i < m.n; i++) {
     out[i * 9] = ext[i]; out[i * 9 + 4] = ext[i]; out[i * 9 + 8] = ext[i];
@@ -116,4 +116,22 @@ export function diagBlocks(m: TetModel, K: Float64Array, ext: Float64Array, out:
       for (let i = 0; i < 3; i++)
         for (let k = 0; k < 3; k++) out[node * 9 + i * 3 + k] += K[e * 144 + (a * 3 + i) * 12 + a * 3 + k];
     }
+  const add = (node: number, k: number, a: number, b: number, c: number) => {
+    const u = [a, b, c];
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) out[node * 9 + i * 3 + j] += k * u[i] * u[j];
+  };
+  if (st?.contact && x) {
+    const c = st.contact;
+    contactHits(c, x, 0, (node, _t, rigid, h) => {
+      add(node, c.k, h.u[0], h.u[1], h.u[2]);
+      if (!rigid) for (let r = 0; r < 3; r++) add(h.t[r], c.k * h.b[r] * h.b[r], h.u[0], h.u[1], h.u[2]);
+    });
+  }
+  if (st?.bend && x) {
+    const g = new Float64Array(12);
+    for (let q = 0; q < st.bend.k.length; q++) {
+      hingeBend(st.bend, x, q, g);
+      for (let a = 0; a < 4; a++) add(st.bend.h[q * 4 + a], 2 * st.bend.k[q], g[a * 3], g[a * 3 + 1], g[a * 3 + 2]);
+    }
+  }
 }

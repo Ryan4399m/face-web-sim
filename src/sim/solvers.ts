@@ -9,8 +9,9 @@
 //            PD minimises its own quadratic-projective energy, NOT neo-Hookean; it is
 //            included because it is the most common fast alternative.
 
-import { contactStepBound, type ContactPre } from './contact';
-import { addExternalGradient, defGrad, energy, externalDiag, externalEnergy, gradient, snhDPdF, snhPsi, type Pairs, type StepState, type TetModel } from './model';
+import { hingeBend } from './bending';
+import { contactHits, contactStepBound, type ContactPre } from './contact';
+import { addExternalGradient, addFiberDPdF, defGrad, energy, externalDiag, externalEnergy, fiberPsi, gradient, snhDPdF, snhPsi, type Pairs, type StepState, type TetModel } from './model';
 import { allElementHessians, diagBlocks, hessVec } from './hessian';
 import { EnvelopeLDL, nodeGraph, weightedLaplacian, type NodeGraph } from './linalg';
 import { rotationSVD, solveSPD3 } from './math3';
@@ -374,7 +375,7 @@ export function solveNewton(m: TetModel, st: StepState, x: Float64Array, o: Newt
           dst[i * 3] = xs[0]; dst[i * 3 + 1] = xs[1]; dst[i * 3 + 2] = xs[2];
         }
     };
-    if (!ldl) diagBlocks(m, K, ext, blocks);
+    if (!ldl) diagBlocks(m, K, ext, blocks, st, x);
     // PCG on H p = -g with Eisenstat-Walker forcing and negative-curvature exit
     const gnorm = Math.sqrt(dot(g, g));
     const eta = Math.min(0.5, Math.sqrt(gnorm));
@@ -527,11 +528,26 @@ export function solveVBD(m: TetModel, st: StepState, x: Float64Array, o: SolveOp
     attK[i] = k0 + k1;
   }
   const H = new Float64Array(9), f = new Float64Array(3), dx = new Float64Array(3);
+  // fibres, hinges and contacts (decision log 54). Contact pairs are searched once per sweep; within the sweep
+  // each pair keeps its closest point (fixed barycentrics) and its distance follows the moving nodes.
+  if (st.contact?.wall) throw new Error('solveVBD: teeth wall not supported');
+  const bend = st.bend, gh = new Float64Array(12), hingesOf: number[][] = [];
+  if (bend) for (let q = 0; q < bend.k.length; q++) for (let a = 0; a < 4; a++) (hingesOf[bend.h[q * 4 + a]] ??= []).push(q * 4 + a);
+  type Pair = { ids: number[]; w: number[]; p?: number[]; t: number };
   let t = 0, iters = 0, converged = false, E = 0, gi = Infinity;
   const [gx, gy, gz] = st.gravity;
   while (iters < o.maxIters && !(o.timeBudgetMs && t > o.timeBudgetMs)) {
     const t0 = now();
+    const pairsOf: { c: Pair; w: number }[][] = [];
+    if (st.contact)
+      contactHits(st.contact, x, 0.0005, (node, thr, rigid, hit) => {
+        const c: Pair = rigid
+          ? { ids: [node], w: [1], t: thr, p: [0, 1, 2].map((q) => x[node * 3 + q] - hit.d * hit.u[q]) }
+          : { ids: [node, ...hit.t], w: [1, -hit.b[0], -hit.b[1], -hit.b[2]], t: thr };
+        c.ids.forEach((id, r) => { if (c.w[r] !== 0) (pairsOf[id] ??= []).push({ c, w: c.w[r] }); });
+      });
     for (let i = 0; i < m.n; i++) {
+      if (st.fixed?.[i]) continue;
       const mi = m.mass[i];
       const p = i * 3;
       const kd = mi * ih2 + attK[i];
@@ -545,7 +561,9 @@ export function solveVBD(m: TetModel, st: StepState, x: Float64Array, o: SolveOp
         const e = code >> 2, a = code & 3;
         defGrad(m, x, e, Fv);
         snhPsi(Fv, m.mu[e], m.lambda[e], Pv);
+        fiberPsi(m, e, Fv, Pv);
         snhDPdF(Fv, m.mu[e], m.lambda[e], Av);
+        addFiberDPdF(m, e, Fv, Av);
         const V = m.vol[e];
         const d0 = m.grad[e * 12 + a * 3], d1 = m.grad[e * 12 + a * 3 + 1], d2 = m.grad[e * 12 + a * 3 + 2];
         for (let r = 0; r < 3; r++) f[r] -= V * (Pv[r * 3] * d0 + Pv[r * 3 + 1] * d1 + Pv[r * 3 + 2] * d2);
@@ -556,6 +574,19 @@ export function solveVBD(m: TetModel, st: StepState, x: Float64Array, o: SolveOp
             for (let j = 0; j < 3; j++) for (let l = 0; l < 3; l++) s += Av[(r * 3 + j) * 9 + c * 3 + l] * dd[j] * dd[l];
             H[r * 3 + c] += V * s;
           }
+      }
+      for (const qa of hingesOf[i] ?? []) {
+        const q = qa >> 2, a = (qa & 3) * 3, k2 = 2 * bend!.k[q], d = hingeBend(bend!, x, q, gh);
+        for (let r = 0; r < 3; r++) { f[r] -= k2 * d * gh[a + r]; for (let c = 0; c < 3; c++) H[r * 3 + c] += k2 * gh[a + r] * gh[a + c]; }
+      }
+      for (const { c, w } of pairsOf[i] ?? []) {
+        let ux = 0, uy = 0, uz = 0;
+        c.ids.forEach((id, r) => { ux += c.w[r] * x[id * 3]; uy += c.w[r] * x[id * 3 + 1]; uz += c.w[r] * x[id * 3 + 2]; });
+        if (c.p) { ux -= c.p[0]; uy -= c.p[1]; uz -= c.p[2]; }
+        const d = Math.hypot(ux, uy, uz), k = st.contact!.k;
+        if (d >= c.t || d < 1e-12) continue;
+        const u = [ux / d, uy / d, uz / d];
+        for (let r = 0; r < 3; r++) { f[r] += k * (c.t - d) * w * u[r]; for (let s = 0; s < 3; s++) H[r * 3 + s] += k * w * w * u[r] * u[s]; }
       }
       if (!solveSPD3(H, f, dx)) {
         // indefinite local block: fall back to a scaled gradient step

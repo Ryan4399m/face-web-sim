@@ -10,6 +10,9 @@ CMU dictionary (`npm pack cmu-pronouncing-dictionary@3.0.0`, unpacked in `/tmp/c
 4. `ALL=1 MODE=split python3 fit.py glob`, `export.py`, then `npx tsx tools/speech-table.ts` and `ONLY=speech` with `tools/fit-muscle-targets.ts`
    (4 shards with CHECKPOINT files, ~15 min; the new rows were then added to `FITTED` in src/sim/muscleTargets.data.ts, the rest left as it was).
 5. `sentences.py write`, `bench/speech-real.ts`, `sentences.py score`: the simulated face against the recordings.
+6. Held-out test (decision log 53): `MODE=split python3 fit.py glob`, `HELDOUT=1 python3 export.py`, add the `PR` entry of bench/results/speech-fit.json to
+   `sounds`, then `FIT=<that file> OUT=<copy of the repo>/src/sim/speechSounds.data.ts npx tsx tools/speech-table.ts`; `FULL=1 sentences.py write` = all 122
+   kept-out sentences; `DRIVE=muscles bench/speech-real.ts` in the copy; `SPK=new|known sentences.py score`.
 
 ## Vowels between two lip closures (decision log 52)
 After steps 1-2: `closures.py` prints the recorded openings; `between.py > /tmp/mf/between.json`, then `IN=/tmp/mf/between.json npx tsx bench/between-closures.ts`.

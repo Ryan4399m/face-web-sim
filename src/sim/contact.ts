@@ -282,6 +282,18 @@ export function contactEnergy(c: Contact, x: ArrayLike<number>, g?: Float64Array
   return E;
 }
 
+/**
+ * Every node-triangle pair within its threshold + band (band <= 1 mm), for solvers that treat contacts one by one
+ * (XPBD, vertex block descent; benchmarks only). t = the pair's threshold. The teeth wall is not included.
+ */
+export function contactHits(c: Contact, x: ArrayLike<number>, band: number, visit: (node: number, t: number, rigid: boolean, hit: Hit) => void): void {
+  prepare(c, x, band);
+  c.pairings.forEach((pr, p) => {
+    for (let a = 0; a < pr.nodes.length; a++)
+      if (mayTouch(c, p, a)) nearest(c, pr.surf, x, pr.nodes[a], pr.t[a] + band, (hit) => visit(pr.nodes[a], pr.t[a], !!pr.surf.rigid, hit));
+  });
+}
+
 /** Hessian-vector product of the contact term (Gauss-Newton: k J^T J per pair, J = dd/dx). */
 export function contactHessVec(c: Contact, x: ArrayLike<number>, v: ArrayLike<number>, y: Float64Array): void {
   prepare(c, x);
