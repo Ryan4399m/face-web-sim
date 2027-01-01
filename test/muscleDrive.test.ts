@@ -4,7 +4,9 @@ import { NEUTRAL, type Pose } from '../src/sim/faceSim';
 import { measureAction, MUSCLE_ACTIONS } from '../src/sim/muscleActions';
 import { setDrive } from '../src/sim/muscleTargets';
 import { DEFAULT_VISEMES, visemeSkinPose } from '../src/sim/visemes';
-import { MEASURED_VISEMES } from '../src/sim/speech';
+import { coarticulate, MEASURED_VISEMES, parseDictionary, speechSegments, speechTimeline, textToSounds } from '../src/sim/speech';
+import { DRIVE } from '../src/sim/muscleDrive';
+import { pack } from '../tools/pack-cmudict.mjs';
 
 describe('face moved by muscles and jaw only (decision log 51)', () => {
   let s: ReturnType<typeof driveSim>;
@@ -37,6 +39,25 @@ describe('face moved by muscles and jaw only (decision log 51)', () => {
     expect(s.drive!.solve({ ...pose('U'), muscles: { 'mentalis R': 0.33 } })['mentalis R']).toBe(0.33);
     expect(s.drive!.solve({ jaw: 0, landmarks: {}, muscles: { 'frontalis L': 0.5 } })).toEqual({ 'frontalis L': 0.5 });
   });
+  it('lips open and close in "pup" and "blue" without twitching, teeth in place (decision log 56)', () => {
+    const dict = parseDictionary(pack());
+    for (const [word, vowel, opens] of [['pup', 'AH', 2.5], ['blue', 'UW', 2]] as const) {
+      const items = speechTimeline(textToSounds(word, MEASURED_VISEMES, false, dict).sounds, MEASURED_VISEMES), segs = speechSegments(items, MEASURED_VISEMES, s.sideOf), f = coarticulate(segs), g: number[] = [];
+      expect(s.sim.teethOn).toBe(true);
+      s.reset();
+      for (let i = 0; i < 20; i++) s.frame(f(0));
+      const g0 = gap();
+      for (let i = 0; i / 60 < segs.at(-1)!.end; i++) { s.frame(f(i / 60 + DRIVE.lead)); g.push(gap() - g0); }
+      const during = (k: number) => g.slice(Math.floor(segs[k].start * 60), Math.ceil(segs[k].end * 60) + 1);
+      items.forEach((it, k) => {
+        if (it.name === vowel) expect(Math.max(...during(k))).toBeGreaterThan(opens);
+        if (/^[PB]$/.test(it.name)) expect(Math.min(...during(k))).toBeLessThan(0.7);
+      });
+      // twitch: the opening turns back twice in a row
+      const twitch = g.map((v, i) => (i > 1 && i < g.length - 1 && (g[i] - g[i - 1]) * (g[i + 1] - g[i]) < 0 && (g[i - 1] - g[i - 2]) * (g[i] - g[i - 1]) < 0 ? Math.abs(v - g[i - 1]) : 0));
+      expect(Math.max(...twitch)).toBeLessThan(0.2);
+    }
+  }, 60_000);
   // one test per muscle: a single long one blocks the worker past vitest's 60 s message limit on slow machines
   it.each(MUSCLE_ACTIONS)('$muscle pulls the skin the right way (every part of the mouth ring too)', async (a) => {
     const names = s.sim.muscleNames.filter((q) => q === `${a.muscle} R` || (a.muscle === 'orbicularis oris' && q.startsWith(a.muscle)));

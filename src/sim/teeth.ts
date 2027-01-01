@@ -158,3 +158,31 @@ export function tongueMesh(s: TongueShape, seg = 40, rings = 20): TriMesh {
   }
   return { positions: Float32Array.from(P), indices: Uint32Array.from(I) };
 }
+
+/** ASSUMPTION: biting edge of the front teeth (m, head frame), middle outwards to the canine; upper edges overlap the lower ones by about 2.5 mm */
+const EDGE = { upper: [-0.0494, -0.0489, -0.0496], lower: [-0.0469, -0.047, -0.0468] };
+
+/**
+ * Display only: the front teeth with their biting edges in line (decision log 56). In the source anatomy the edges rise up to
+ * 3.6 mm towards the middle, the two sides differ by 1.3 mm and the upper central edges slant, which through parted lips reads as
+ * missing teeth. Each tooth is shifted vertically, and the two middle upper ones sheared until their edge is level.
+ */
+export function evenTeeth(positions: ArrayLike<number>, indices: ArrayLike<number>, lower: boolean): Float32Array {
+  const P = Float32Array.from(positions), comps = components(P.length / 3, indices), mid = (vs: number[]) => vs.reduce((s, v) => s + P[v * 3], 0) / vs.length;
+  const sign = lower ? -1 : 1, x = comps.map(mid);
+  for (const side of [-1, 1]) {
+    const order = comps.map((_, c) => c).filter((c) => x[c] * side > 0).sort((a, b) => x[a] * side - x[b] * side).slice(0, 3);
+    order.forEach((c, rank) => {
+      const vs = comps[c], end = (q: number[]) => Math.min(...q.map((v) => sign * P[v * 3 + 1]));
+      if (!lower && rank === 0) {
+        const a = vs.filter((v) => P[v * 3] < x[c] - 1e-3), b = vs.filter((v) => P[v * 3] > x[c] + 1e-3);
+        const at = (q: number[]) => q.reduce((m, v) => (P[v * 3 + 1] < P[m * 3 + 1] ? v : m), q[0]), i = at(a), j = at(b);
+        const slope = (P[j * 3 + 1] - P[i * 3 + 1]) / (P[j * 3] - P[i * 3]);
+        for (const v of vs) P[v * 3 + 1] -= slope * (P[v * 3] - x[c]);
+      }
+      const d = (lower ? EDGE.lower : EDGE.upper)[rank] - sign * end(vs);
+      for (const v of vs) P[v * 3 + 1] += d;
+    });
+  }
+  return P;
+}

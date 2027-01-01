@@ -8,7 +8,7 @@ import { teethWallUpdateTags } from './teethWall';
 import { buildContact, contactPreconditioner, DEFAULT_CONTACT, type Contact, type ContactOptions } from './contact';
 import { warpMesh, warpSkull, type ShapeWarp } from './headShape';
 import { BONE_FREE, BONE_JAW, buildFaceMesh, DEFAULT_FACE_OPTIONS, type FaceMesh, type FaceMeshOptions } from './faceMesh';
-import { buildTetModel, DEFAULT_MATERIAL, snhParams, type Attachments, type Material, type StepState, type TetModel } from './model';
+import { allDefGrads, buildTetModel, DEFAULT_MATERIAL, snhParams, type Attachments, type Material, type StepState, type TetModel } from './model';
 import { buildFibers, foreheadTets, LAB_MUSCLES, slidingTets, type MuscleDef } from './anatomy';
 import type { LoadedRig } from './rig';
 import type { Fibers } from './model';
@@ -123,6 +123,8 @@ export interface FaceSimOptions {
    * carriers and drawing still refer to the mesh as built. Ignored if it does not fit the mesh.
    */
   relaxed?: { nNodes: number; d: ArrayLike<number> };
+  /** viscous relaxation time of the tissue (s), dynamic frames only; 0 or undefined = elastic (decision log 56) */
+  viscosity?: number;
   /** move the teeth back by this much (m) for contact only; the mesh is built with the registered teeth (decision log 37; the app uses TEETH_SETBACK) */
   teethSetback?: number;
 }
@@ -645,6 +647,8 @@ export class FaceSim {
     this.attIds = [-1];
   }
 
+  private Fp?: Float64Array;
+
   stepState(): StepState {
     const h = this.opts.h;
     const xt = new Float64Array(this.x.length);
@@ -659,6 +663,7 @@ export class FaceSim {
     return {
       h, xt, gravity: this.opts.gravity, att: this.att, fixed: this.opts.boneMode === 'hard' ? this.fixed : undefined,
       contact: c, contactPre: pre, bend: this.bend,
+      visc: this.opts.viscosity && Number.isFinite(h) ? { c: this.opts.viscosity / h, Fp: allDefGrads(this.model, this.x, (this.Fp ??= new Float64Array(this.model.nt * 9))) } : undefined,
       // long (quasi-static) solves refresh it every 10 iterations
       contactStepFilter: !!c && !Number.isFinite(h),
       contactPreAt: pre && !Number.isFinite(h) ? (x) => contactPreconditioner(c!, x, this.opts.contactH0, band, this.opts.contactH0Dir) : undefined,

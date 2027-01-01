@@ -163,6 +163,11 @@ export interface Pairs {
 }
 
 export interface StepState {
+  /**
+   * tissue viscosity (Kelvin-Voigt, decision log 56): stress 2 mu (tau / h) D in every tet, D = symmetric part of the
+   * change of the deformation gradient since the last frame, Fp. c = tau / h. L-BFGS only (not in the Newton Hessian).
+   */
+  visc?: { c: number; Fp: Float64Array };
   h: number; // time step (s); Infinity => quasi-static
   xt: Float64Array; // inertial prediction x_n + h v_n
   gravity: [number, number, number]; // m/s^2
@@ -320,6 +325,24 @@ export function addFiberDPdF(m: TetModel, e: number, F: Float64Array, A: Float64
   if (m2 >= 0) addSlotDPdF(fb, m2, [fb.dir2![e * 3], fb.dir2![e * 3 + 1], fb.dir2![e * 3 + 2]], fb.w2![e], F, A);
 }
 
+/** Dissipation potential of the viscosity per volume, mu c |D|^2; adds its stress to P (row-major). */
+function viscPsi(m: TetModel, v: { c: number; Fp: Float64Array }, e: number, F: Float64Array, P?: Float64Array): number {
+  const o = e * 9, k = m.mu[e] * v.c, Q = v.Fp;
+  const xx = F[0] - Q[o], yy = F[4] - Q[o + 4], zz = F[8] - Q[o + 8];
+  const xy = 0.5 * (F[1] - Q[o + 1] + F[3] - Q[o + 3]), xz = 0.5 * (F[2] - Q[o + 2] + F[6] - Q[o + 6]), yz = 0.5 * (F[5] - Q[o + 5] + F[7] - Q[o + 7]);
+  if (P) {
+    P[0] += 2 * k * xx; P[4] += 2 * k * yy; P[8] += 2 * k * zz;
+    P[1] += 2 * k * xy; P[3] += 2 * k * xy; P[2] += 2 * k * xz; P[6] += 2 * k * xz; P[5] += 2 * k * yz; P[7] += 2 * k * yz;
+  }
+  return k * (xx * xx + yy * yy + zz * zz + 2 * (xy * xy + xz * xz + yz * yz));
+}
+
+/** Deformation gradients of all tets at x (for StepState.visc). */
+export function allDefGrads(m: TetModel, x: ArrayLike<number>, out: Float64Array): Float64Array {
+  for (let e = 0; e < m.nt; e++) { defGrad(m, x, e, Ftmp); out.set(Ftmp, e * 9); }
+  return out;
+}
+
 /** Total incremental potential. */
 export function energy(m: TetModel, st: StepState, x: ArrayLike<number>): number {
   let E = 0;
@@ -328,6 +351,7 @@ export function energy(m: TetModel, st: StepState, x: ArrayLike<number>): number
     const e = tetAt(m, q);
     defGrad(m, x, e, Ftmp);
     E += m.vol[e] * (snhPsi(Ftmp, m.mu[e], m.lambda[e]) + fiberPsi(m, e, Ftmp));
+    if (st.visc) E += m.vol[e] * viscPsi(m, st.visc, e, Ftmp);
   }
   E += externalEnergy(m, st, x);
   return E;
@@ -375,6 +399,7 @@ export function gradient(m: TetModel, st: StepState, x: ArrayLike<number>, g: Fl
     defGrad(m, x, e, Ftmp);
     const V = m.vol[e];
     E += V * (snhPsi(Ftmp, m.mu[e], m.lambda[e], Ptmp) + fiberPsi(m, e, Ftmp, Ptmp));
+    if (st.visc) E += V * viscPsi(m, st.visc, e, Ftmp, Ptmp);
     for (let a = 0; a < 4; a++) {
       const p = m.tets[e * 4 + a] * 3;
       const dx = G[e * 12 + a * 3], dy = G[e * 12 + a * 3 + 1], dz = G[e * 12 + a * 3 + 2];

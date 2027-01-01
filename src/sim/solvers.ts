@@ -129,7 +129,7 @@ function extKey(st: StepState): string {
   for (let a = 0; a < st.att.node.length; a++) h = (h * 31 + st.att.node[a] * 7 + Math.round(st.att.k[a])) % 1e9;
   let nf = 0;
   if (st.fixed) for (let i = 0; i < st.fixed.length; i++) if (st.fixed[i]) nf = (nf * 31 + i + 1) % 1e9;
-  return `${st.h}|${st.att.node.length}|${h}|f${nf}`;
+  return `${st.h}|v${st.visc?.c ?? 0}|${st.att.node.length}|${h}|f${nf}`;
 }
 
 // ------------------------------------------------- contact term of the initial Hessian
@@ -435,7 +435,7 @@ export function solveLbfgs(m: TetModel, st: StepState, x: Float64Array, o: Lbfgs
   let t0 = now();
   const ext = externalDiag(m, st);
   const w = new Float64Array(m.nt);
-  for (let e = 0; e < m.nt; e++) w[e] = o.h0 === 'mu2' ? 2 * m.mu[e] : 2 * m.mu[e] + (m.lambda[e] - m.mu[e]);
+  for (let e = 0; e < m.nt; e++) w[e] = (o.h0 === 'mu2' ? 2 * m.mu[e] : 2 * m.mu[e] + (m.lambda[e] - m.mu[e])) + 1.5 * m.mu[e] * (st.visc?.c ?? 0);
   const base = cache.laplacian(`lbfgs-${o.h0}|` + extKey(st), w, ext, st.fixed);
   let ldl = withContact(base, st, m.n);
   const S: Float64Array[] = [], Y: Float64Array[] = [], rho: number[] = [];
