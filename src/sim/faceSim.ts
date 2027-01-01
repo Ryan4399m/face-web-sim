@@ -9,7 +9,7 @@ import { buildContact, contactPreconditioner, DEFAULT_CONTACT, type Contact, typ
 import { warpMesh, warpSkull, type ShapeWarp } from './headShape';
 import { BONE_FREE, BONE_JAW, buildFaceMesh, DEFAULT_FACE_OPTIONS, type FaceMesh, type FaceMeshOptions } from './faceMesh';
 import { buildTetModel, DEFAULT_MATERIAL, snhParams, type Attachments, type Material, type StepState, type TetModel } from './model';
-import { buildFibers, LAB_MUSCLES, slidingTets, type MuscleDef } from './anatomy';
+import { buildFibers, foreheadTets, LAB_MUSCLES, slidingTets, type MuscleDef } from './anatomy';
 import type { LoadedRig } from './rig';
 import type { Fibers } from './model';
 import { SolverCache, solveNewton, solveLbfgs, type SolveResult } from './solvers';
@@ -113,6 +113,11 @@ export interface FaceSimOptions {
    */
   slidingLayer?: number;
   /**
+   * Gliding layer of the forehead (decision log 55): Young's modulus (Pa) of the deep tets above the brow ridge that are
+   * not muscle (anatomy.ts foreheadTets). 0 or undefined = off.
+   */
+  foreheadGlide?: number;
+  /**
    * Stress-free shape of the tissue where it differs from the mesh as built (node, then x, y, z offset in um, repeated):
    * the mesh has its lips 5.5 mm apart, a relaxed face has them together (decision log 51). Contact, bones, landmark
    * carriers and drawing still refer to the mesh as built. Ignored if it does not fit the mesh.
@@ -212,6 +217,7 @@ export class FaceSim {
   private rigFibers?: Fibers;
   /** sliding-layer tets (computed on the generic face, like the fibres) */
   private slideMask?: Uint8Array;
+  private glideMask?: Uint8Array;
   /** when fitted to a person: nodes whose warp was relaxed to keep tets valid, and the warp strength used */
   shapeFit?: { relaxed: number; strength: number };
   private fixed?: Uint8Array;
@@ -226,6 +232,7 @@ export class FaceSim {
         if (this.opts.muscles.length) {
           this.rigFibers = buildFibers(this.mesh, this.opts.muscles);
           this.slideMask = slidingTets(this.mesh, this.rigFibers, this.opts.muscles);
+          this.glideMask = foreheadTets(this.mesh);
         }
         this.shapeFit = warpMesh(this.opts.shape, this.mesh);
         if (this.opts.mesh.skull) this.opts.mesh = { ...this.opts.mesh, skull: warpSkull(this.opts.shape, this.opts.mesh.skull, this.shapeFit.strength) };
@@ -341,6 +348,12 @@ export class FaceSim {
       if (E > 0 && this.slideMask) {
         const sp = snhParams({ ...this.opts.material, youngs: E });
         for (let e = 0; e < m.nt; e++) if (this.slideMask[e]) { m.mu[e] = sp.mu; m.lambda[e] = sp.lambda; }
+      }
+      const G = this.opts.foreheadGlide ?? 0;
+      if (G > 0 && this.mesh.nFace) {
+        this.glideMask ??= foreheadTets(this.mesh);
+        const sp = snhParams({ ...this.opts.material, youngs: G });
+        for (let e = 0; e < m.nt; e++) if (this.glideMask[e] && fib.muscle[e] < 0) { m.mu[e] = sp.mu; m.lambda[e] = sp.lambda; }
       }
     }
     return m;

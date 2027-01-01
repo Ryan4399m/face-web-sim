@@ -133,7 +133,8 @@ function clearSkullMeshes() {
 function buildSkullMeshes(g: SkullGeometry) {
   const meshOf = (m: TriMesh) => {
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
+    // a copy: the jaw is moved to its hinge below, and the simulator is built from the same arrays (decision log 55)
+    geo.setAttribute('position', new THREE.BufferAttribute(m.positions.slice(), 3));
     geo.setIndex(new THREE.BufferAttribute(m.indices, 1));
     geo.computeVertexNormals();
     return geo;

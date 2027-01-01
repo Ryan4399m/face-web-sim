@@ -3196,6 +3196,44 @@ L-BFGS was first in all five poses at both thresholds. **Side finding:** the app
 
 **Limits.** One machine, one run, our own serial implementations. Vertex block descent is meant for GPUs and ran without its acceleration. Raw: bench/results/solver-current-motion.json, solver-current-static.json.
 
+## 55. Muscles on the skull, not inside it or behind it (Jan 1)
+
+john pointed out that in the X-ray view the forehead muscles sink into the skull, that the lip muscles reach the back of the head, and asked whether the skull is used at all.
+
+**Is the skull used?** Yes: the deepest tissue nodes are fixed to the nearer of skull and jaw, the jaw turns about its condyles, the lips can touch bone (and teeth, when on), and the head cap follows the cranium (sections 17, 18, 24). But two things were wrong. The tissue thickness ignored the bone outside the mouth region. And in the app, though not in the benches or tests, the **jaw bone reached the simulator about 4 cm too far forward**: the drawing code moved the jaw to its hinge in the same array the simulator is built from. 14 of 384 attached face nodes were then tied to the wrong bone. With the jaw 20 degrees open that changed the skin by 1.4 mm on average and up to 26 mm at one cheek point (simulated by repeating the shift in the bench). The drawing now works on a copy.
+
+**Measured** (bench/muscle-bone.ts, raw: bench/results/muscle-bone.txt; "in bone" = bone within 2 cm straight outward of the element):
+
+| | Before | After |
+|---|---|---|
+| Forehead: tissue / depth of the bone (median) | 12.0 / 4.9 mm | 4.4 / 4.9 mm |
+| Deepest nodes past the bone: forehead, eyes and temples, midface | 26 of 26, 64 of 156, 22 of 133 | 1, 6, 1 |
+| Elements in bone: frontalis, corrugator, procerus, orbicularis oculi | 100, 93, 47-50, 21-29 % | 0, 0, 0-2, 2-5 % |
+| Elements with fibres on the back of the head | 840 (none simulated) | 0 |
+| Mouth ring, half-width of the drawn muscle | 4.6 cm | 3.1 cm |
+
+**Causes and changes.**
+1. *Back of the head.* Muscle outlines are drawn in the frontal plane, and the back of the head lies behind the face in it, so every muscle also got the elements behind it. With the back of the head fixed to the bone (the default) those elements are not simulated, so no result changed; with "scalp simulated" they did pull. The drawn lip muscle fell through the open mouth onto the back of the head. Now only the face carries muscle (`FaceMesh.nFace`), and drawn points in the mouth or eye opening go to the nearest skin of their own lip or eyelid. That also removes the ragged edges.
+2. *Forehead, brow, nose and cheekbone.* Tissue was 12 mm deep everywhere outside the mouth, so the forehead muscles were in the frontal bone, **simulated as well as drawn**. The tissue now ends 0.5 mm in front of the bone wherever the bone is closer than 12 mm (at least 2.5 mm thick; `fitToBone`).
+3. *Gliding forehead.* With its real thickness and its underside fixed to the bone, the brow rose 3.5 mm instead of 7.8 mm (frontalis at 0.6). Real frontalis and its aponeurosis glide on loose subgaleal tissue. The deep forehead layer that is not muscle is now soft (300 Pa, ASSUMPTION): 4.7 mm at the test point, up to 6.2 mm beside it. 1000 / 300 / 100 / 30 / 10 Pa give 4.5 / 4.7 / 4.7 / 4.7 / 4.7 mm. Only in the muscles-only face.
+4. *Mouth ring.* The outer parts of section 51 reached 5.2 cm from the midline, undoing section 39. They end at 3.4 cm again, at the modiolus. Also tried (speech / hand-set error, mm): 3.8 cm 1.12 / 2.16; ring from 1.0 instead of 1.2 radii 1.15 / 2.32; both in between (3.6 cm) 1.13 / 2.29; the old 5.2 cm 1.08 / 2.09.
+
+**Effect on the poses** (bench/muscle-drive.ts as in section 51, muscle table regenerated, mean landmark error in mm):
+
+| Set | Jaw only | Muscles + jaw | before | Springs | before | Opening, muscles | before |
+|---|---|---|---|---|---|---|---|
+| Speech sounds (45) | 1.87 | 1.12 | 1.05 | 0.77 | 0.76 | 0.20 | 0.14 |
+| Hand-set phonemes (24) | 3.90 | 2.21 | 2.00 | 1.40 | 1.39 | 0.62 | 0.49 |
+| Lab poses (25) | 2.27 | 1.59 | 1.62 | 1.09 | 1.14 | 1.01 | 0.89 |
+
+- Brow poses got closer although the muscle moves less (AU 1+2: 2.36 -> 2.01 mm, AU 1: 1.56 -> 1.29).
+- **Rounding got worse**: the corners of a hand-set U come in 4.7 mm instead of 5.9 (goal 7.6), and the lips still do not come forward (-0.2 mm, were 0.5). The wide ring had helped for a reason that is not anatomical. Kept, because john put correct anatomy first.
+- Four typed sentences: opening error 0.61 -> 0.75 mm, width 0.72 -> 0.87, upper lip forward 1.85 -> 1.74, lower lip forward 0.55 -> 0.63. Lips at the 13 P/B/M 0.33-0.95 mm open (were 0.39-0.87).
+- Time per frame: median 18.2 ms, before 19.2 (two alternating runs each); 95 % 52 and 51.
+- The springs' fitted tables still fit (row above), so they were not refitted. All muscles still pull the right way.
+
+**Not done.** The comparison with the recorded speakers (section 53) was not repeated, so its numbers are for the muscles before this change. Left over: a few percent of orbicularis oculi and zygomaticus major still cross the orbital rim and cheekbone, where the bone turns away within one element. Risorius and the back of platysma end in the air beside the jaw: risorius arises from the fascia over the masseter, which is not modelled.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.

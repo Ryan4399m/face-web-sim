@@ -23,6 +23,12 @@ export interface FaceMeshOptions {
   lipFreeRadii: [number, number];
   /** with a skull: end the lip tissue TEETH_CLEARANCE in front of the teeth and alveolar bone (decision log 24) */
   fitToTeeth?: boolean;
+  /**
+   * with a skull: where the bone lies closer to the skin than `thickness`, end the tissue BONE_CLEARANCE in
+   * front of it, over the whole face (decision log 55; default on). Off: a uniform 12 mm outside the mouth region, whose
+   * deep half is inside the forehead and brow bone.
+   */
+  fitToBone?: boolean;
   /** Midpoint subdivisions of the surface before extrusion (each = 4x triangles); original ids are kept. */
   subdivide?: number;
   /** Close the face into a full head (cranium cap generated behind the face mask). */
@@ -66,6 +72,8 @@ export const DEFAULT_FACE_OPTIONS: FaceMeshOptions = {
 export interface FaceMesh {
   nNodes: number;
   nSurf: number; // nodes [0, nSurf) are the skin surface (MediaPipe ids)
+  /** surface vertices [0, nFace) are the face mask, the rest the generated back of the head; undefined: no such split (rig files) */
+  nFace?: number;
   layers: number;
   /** landmark id -> node it drives, where a rig file says so (see FaceSim.landmarkNode) */
   landmarkNodes?: Map<number, number>;
@@ -269,16 +277,43 @@ export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_F
       return rayHit(tris, x, y, z, -N[v * 3], -N[v * 3 + 1], -N[v * 3 + 2], opts.thickness + TEETH_CLEARANCE);
     };
   }
+  // the same for the bone under the rest of the face (decision log 55)
+  const boneDepth = new Float64Array(nFace).fill(Infinity);
+  if (opts.skull && opts.fitToBone !== false) {
+    const tris: number[] = [];
+    for (const p of opts.skull.parts) {
+      if (p.kind !== 'bone') continue;
+      for (let t = 0; t < p.indices.length; t++) for (let c = 0; c < 3; c++) tris.push(p.positions[p.indices[t] * 3 + c]);
+    }
+    const used = new Uint8Array(nSurf);
+    for (const v of skin) used[v] = 1;
+    const reach = opts.thickness + BONE_CLEARANCE;
+    for (let v = 0; v < nFace; v++) {
+      if (!used[v]) continue;
+      const [x, y, z] = at(v), near: number[] = [];
+      for (let t = 0; t < tris.length; t += 9) {
+        // only triangles whose box comes within reach of the vertex
+        let far = false;
+        for (let c = 0; c < 3 && !far; c++) {
+          const q = [x, y, z][c], a = tris[t + c], b = tris[t + 3 + c], d = tris[t + 6 + c];
+          far = Math.min(a, b, d) > q + reach || Math.max(a, b, d) < q - reach;
+        }
+        if (!far) for (let q = 0; q < 9; q++) near.push(tris[t + q]);
+      }
+      boneDepth[v] = rayHit(near, x, y, z, -N[v * 3], -N[v * 3 + 1], -N[v * 3 + 2], reach) ?? Infinity;
+    }
+  }
   const thicknessAt = (v: number, fit = true) => {
     if (opts.head && v >= nFace) return opts.thickness + (opts.head.scalpThickness - opts.thickness) * capRing[v];
     const [x, y, z] = at(v);
     const ny = at(168)[1], nz = at(1)[2]; // nasion height, nose-tip depth
     const onNose = Math.abs(x) < 0.018 && y < ny + 0.005 && y > at(2)[1] && z > nz - 0.03;
-    if (onNose) return opts.noseThickness;
+    const onBone = Math.max(MIN_BONE_THICKNESS, boneDepth[v] - BONE_CLEARANCE);
+    if (onNose) return Math.min(opts.noseThickness, onBone);
     // taper toward the inner lip rim, where the canonical surface folds tightly
     let d = Infinity;
     for (const r of lipRim) d = Math.min(d, Math.hypot(x - P[r * 3], y - P[r * 3 + 1], z - P[r * 3 + 2]));
-    const t = opts.thickness * Math.min(1, 0.5 + d / 0.02);
+    const t = Math.min(opts.thickness * Math.min(1, 0.5 + d / 0.02), onBone);
     // stop the tissue in front of the teeth and alveolar bone (decision log 24): the
     // canonical face is not shaped around these teeth, and 99 nodes of a uniform 12 mm
     // extrusion lay inside them at rest, where contact cannot act (it would hold them inside)
@@ -391,6 +426,7 @@ export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_F
   return {
     nNodes,
     nSurf,
+    nFace,
     layers: L,
     rest,
     tets: Uint32Array.from(tets),
@@ -613,11 +649,14 @@ export function signedVolume(x: ArrayLike<number>, t: ArrayLike<number>): number
 export const TEETH_CLEARANCE = 0.0015;
 /** Thinnest lip tissue allowed by that clamp (m). */
 export const MIN_LIP_THICKNESS = 0.004;
+/** Gap between the deepest tissue layer and the bone under it (m), and the thinnest tissue over bone (m); decision log 55. */
+export const BONE_CLEARANCE = 0.0005;
+export const MIN_BONE_THICKNESS = 0.0025;
 /** min-averaging passes over the teeth-clamped thickness field */
 export const THICKNESS_SMOOTH_ITERS = 6;
 
 /** Distance along the unit ray (o, d) to the nearest triangle of `tris` (flat xyz x 3), or undefined beyond maxT. */
-function rayHit(tris: number[], ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number): number | undefined {
+export function rayHit(tris: number[], ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxT: number): number | undefined {
   let best = maxT;
   for (let t = 0; t < tris.length; t += 9) {
     const ax = tris[t], ay = tris[t + 1], az = tris[t + 2];

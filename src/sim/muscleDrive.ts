@@ -8,7 +8,7 @@
 // Only that mismatch is tracked, not the distance to the goal, so a goal the muscles cannot reach does not wind up.
 
 import type { FaceSim, FaceSimOptions, Pose } from './faceSim';
-import { MUSCLE_ONLY_MUSCLES } from './anatomy';
+import { FOREHEAD_GLIDE, MUSCLE_ONLY_MUSCLES } from './anatomy';
 import { LIP_LANDMARKS, LIP_LOWER, LIP_UPPER } from './visemes';
 import { MUSCLE_MAP, RELAXED } from './muscleMap.data';
 
@@ -30,6 +30,7 @@ export const MUSCLE_ONLY: Partial<FaceSimOptions> = {
   material: { youngs: 8e3, poisson: 0.49, density: 1050 },
   skinMaterial: { youngs: 20e3, poisson: 0.49, density: 1100 },
   rimK: 0,
+  foreheadGlide: FOREHEAD_GLIDE,
   relaxed: RELAXED,
 };
 
