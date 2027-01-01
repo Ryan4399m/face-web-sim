@@ -3234,6 +3234,20 @@ john pointed out that in the X-ray view the forehead muscles sink into the skull
 
 **Not done.** The comparison with the recorded speakers (section 53) was not repeated, so its numbers are for the muscles before this change. Left over: a few percent of orbicularis oculi and zygomaticus major still cross the orbital rim and cheekbone, where the bone turns away within one element. Risorius and the back of platysma end in the air beside the jaw: risorius arises from the fascia over the masseter, which is not modelled.
 
+## 57. Default eyebrows (Jan 1)
+
+john asked for eyebrows on the default face.
+
+**What it is.** 520 tapered hairs per side, planted between the upper and lower brow landmarks (`src/sim/brow.ts`), so a head fitted to a photo gets them in its own place. They are drawn only: no mass, no stiffness, no effect on the simulation. Inner hairs stand up, the body lies outward with upper and lower hairs meeting in the middle, the tail points out and down. Count, length (up to 9.8 mm), thickness, angles and colour were chosen by eye (ASSUMPTION); the hairs are drawn about three times as thick as real ones so they survive at screen resolution.
+
+**How they follow the skin.** Tried two ways:
+1. *Every hair point bound to the skin below it* (as the Face Cap head is). With the brows raised the hairs stretched with the skin and bunched on the raw mesh's facets. Rejected.
+2. *Only the root bound; the hair turns with the skin there and keeps its shape.* Used.
+
+**Measured** (test/brow.test.ts, frontalis at 0.9, quasi-static, springs-drive face): the roots rise 3.72 mm on average, the skin at landmarks 105 and 334 3.73 mm; hair length changes by less than 0.01 mm. Distance of the hair centrelines from the skin, 1 % / median / 99 %: 0.00 / 0.36 / 1.22 mm; the deepest single point is 0.49 mm under the skin. Planting takes about 0.3 s once per head. It was 1.1 s; searching each side separately and a cheaper distance test in `wrapPoints` (same result) cut it.
+
+**Not done.** Hairs do not collide with each other or with the skin. No eyelashes or head hair. Hidden on the Face Cap head, whose texture already has eyebrows, and on a loaded rig, which has no brow landmarks. The colour does not follow the photo.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
