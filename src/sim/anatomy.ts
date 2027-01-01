@@ -12,7 +12,7 @@ import type { Fibers } from './model';
 type P2 = [number, number];
 export type MuscleShape =
   | { kind: 'line'; from: P2; to: P2; radius: number } // fibres along from -> to
-  | { kind: 'ring'; center: P2; radii: P2; inner: number; outer: number; /** no muscle closer than this to the midline (cm): where the ring is tied to bone (decision log 39) */ medial?: number; /** only the part above / below the ring's centre line */ half?: 'up' | 'low' } // circumferential (sphincter)
+  | { kind: 'ring'; center: P2; radii: P2; inner: number; outer: number; /** no muscle closer than this to the midline (cm): where the ring is tied to bone (decision log 39) */ medial?: number; /** only the part above / below the ring's centre line */ half?: 'up' | 'low'; /** half-width (cm) of the outer edge: the ring narrows sideways towards it instead of keeping its proportions (decision log 55) */ outerX?: number } // circumferential (sphincter)
   | { kind: 'sheet'; xRange: P2; yRange: P2; dir: P2 } // parallel fibres
   /**
    * Anatomical muscle (decision log 38): a curved path from origin to insertion (frontal cm,
@@ -135,12 +135,14 @@ export const GENERIC_MUSCLES: MuscleDef[] = [
  * the mentolabial fold), which contract separately (Stavness et al. 2013; Standring, "Face and scalp"). One ring for
  * all of them can only squeeze. Extents tuned on lip poses within the anatomical area.
  */
-const orisPart = (name: string, half: 'up' | 'low', inner: number, outer: number): MuscleDef =>
-  ({ name: `orbicularis oris ${name}`, side: 'mid', sigma: SIGMA_MAX, layers: DEEP, lab: true, shape: { kind: 'ring', center: [0, -4.27], radii: [2.15, 1.0], inner, outer, half } });
+/** the ring ends at the modiolus, ~1 cm beside the mouth corner (decision logs 39, 55) */
+const ORIS_X = 3.4;
+const orisPart = (name: string, half: 'up' | 'low', inner: number, outer: number, outerX?: number): MuscleDef =>
+  ({ name: `orbicularis oris ${name}`, side: 'mid', sigma: SIGMA_MAX, layers: DEEP, lab: true, shape: { kind: 'ring', center: [0, -4.27], radii: [2.15, 1.0], inner, outer, half, outerX } });
 export const ORIS_PARTS = ['orbicularis oris upper marginal', 'orbicularis oris lower marginal', 'orbicularis oris upper peripheral', 'orbicularis oris lower peripheral'];
 export const MUSCLE_ONLY_MUSCLES: MuscleDef[] = [
   orisPart('upper marginal', 'up', 0.2, 0.95), orisPart('lower marginal', 'low', 0.2, 0.95),
-  orisPart('upper peripheral', 'up', 1.2, 2.4), orisPart('lower peripheral', 'low', 1.2, 2.4),
+  orisPart('upper peripheral', 'up', 1.2, 2.4, ORIS_X), orisPart('lower peripheral', 'low', 1.2, 2.4, ORIS_X),
   ...GENERIC_MUSCLES.filter((m) => m.name !== 'orbicularis oris'),
 ];
 
@@ -185,6 +187,12 @@ function softWeight(s: number): number {
   return 0.5 + 0.5 * Math.cos(Math.PI * u);
 }
 
+/** Semi-axes (cm) of a ring's ellipse at s: 0 = inner edge, 1 = outer edge. */
+function ringAxes(r: Extract<MuscleShape, { kind: 'ring' }>, s: number): P2 {
+  const k = r.inner + s * (r.outer - r.inner), x0 = r.inner * r.radii[0];
+  return [r.outerX === undefined ? k * r.radii[0] : x0 + s * (r.outerX - x0), k * r.radii[1]];
+}
+
 interface Hit { w: number; dir: P2; t: number }
 type Sampled = MuscleShape & { samples?: { p: P2[]; t: number[] } };
 
@@ -198,13 +206,16 @@ function evalShape(s: Sampled, p: P2, footprint = false): Hit | null {
     return dx * dx + dy * dy <= s.radius * s.radius ? { w: 1, dir: [ax, ay], t } : null;
   }
   if (s.kind === 'ring') {
-    const u = (p[0] - s.center[0]) / s.radii[0], v = (p[1] - s.center[1]) / s.radii[1];
-    const r = Math.hypot(u, v);
-    if (r < s.inner || r > s.outer) return null;
+    const x = p[0] - s.center[0], y = p[1] - s.center[1];
+    const out = (q: number) => { const [a, b] = ringAxes(s, q); return Math.hypot(x / a, y / b) > 1; };
+    if (!out(0) || out(1)) return null;
+    let lo = 0, hi = 1; // the ellipse through p
+    for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (out(m)) lo = m; else hi = m; }
+    const [a, b] = ringAxes(s, lo), u = x / a, v = y / b;
     if (s.medial && Math.abs(p[0]) < s.medial) return null;
     if (s.half && (p[1] >= s.center[1]) !== (s.half === 'up')) return null;
     // tangent of the ellipse through p: perpendicular to the gradient of (u^2 + v^2)
-    return { w: 1, dir: [-v / s.radii[1], u / s.radii[0]], t: 0.5 };
+    return { w: 1, dir: [-v / b, u / a], t: 0.5 };
   }
   if (s.kind === 'path') {
     const sm = s.samples ?? (s.samples = samplePath(s.pts));
@@ -233,6 +244,15 @@ function instancesOf(defs: MuscleDef[]): Instance[] {
     for (const [n, s] of variants as [string, MuscleShape][]) out.push({ name: n, shape: { ...s } as Sampled, layers: new Set(d.layers), lab: !!d.lab, originBone: !!d.originBone, soft: s.kind === 'path', dive: ((d.dive ?? 0) * Math.PI) / 180 });
   }
   return out;
+}
+
+/**
+ * Muscle shapes are given in the frontal plane, where the back of the head lies behind the face:
+ * only triangles of the face itself carry muscle (decision log 55).
+ */
+function onFace(mesh: FaceMesh, f: number): boolean {
+  const n = mesh.nFace ?? Infinity, T = mesh.skinTris;
+  return T[f * 3] < n && T[f * 3 + 1] < n && T[f * 3 + 2] < n;
 }
 
 /** Frontal (cm) centroid of the skin triangle a tet lies under, and that triangle's unit normal. */
@@ -279,6 +299,7 @@ export function buildFibers(mesh: FaceMesh, defs: MuscleDef[] = GENERIC_MUSCLES)
   const w = anySoft ? new Float64Array(nt) : undefined;
   const w2 = anySoft ? new Float64Array(nt) : undefined;
   for (let t = 0; t < nt; t++) {
+    if (!onFace(mesh, mesh.tetTri[t])) continue;
     const { c, n } = tetFrame(mesh, t);
     const layer = mesh.tetLayer[t];
     const cands: { mi: number; w: number; v: number[] }[] = [];
@@ -331,13 +352,26 @@ export const RETAINING_LIGAMENTS: { c: P2; r: number }[] = [
   { c: [-3.3, 1.5], r: 0.5 }, // orbital retaining ligament, inferior (tear trough)
   { c: [-4.0, 4.6], r: 0.5 }, // orbital retaining ligament, superior lateral
 ];
+/**
+ * Forehead part of it (decision log 55): the deep layer above the brow ridge. Frontalis and its aponeurosis slide on the
+ * skull over the loose subgaleal tissue; tied to it along its whole length, the brow could hardly rise.
+ */
+export function foreheadTets(mesh: FaceMesh): Uint8Array {
+  const out = new Uint8Array(mesh.tets.length / 4);
+  for (let t = 0; t < out.length; t++) out[t] = mesh.tetLayer[t] === mesh.layers - 1 && onFace(mesh, mesh.tetTri[t]) && tetFrame(mesh, t).c[1] > FOREHEAD_Y ? 1 : 0;
+  return out;
+}
+/** height (cm, canonical face) of the brow ridge, where the forehead's gliding layer begins: ASSUMPTION */
+const FOREHEAD_Y = 4.6;
+/** its stiffness (Pa): ASSUMPTION, far softer than the other tissue; below ~300 Pa the brow moves no further */
+export const FOREHEAD_GLIDE = 300;
 export function slidingTets(mesh: FaceMesh, fb: Fibers, defs: MuscleDef[]): Uint8Array {
   const nt = mesh.tets.length / 4;
   const out = new Uint8Array(nt);
   const inst = instancesOf(defs);
   const ligs = RETAINING_LIGAMENTS.flatMap((l) => [l, { c: [-l.c[0], l.c[1]] as P2, r: l.r }]);
   for (let t = 0; t < nt; t++) {
-    if (mesh.tetLayer[t] !== mesh.layers - 1 || fb.muscle[t] >= 0) continue;
+    if (mesh.tetLayer[t] !== mesh.layers - 1 || fb.muscle[t] >= 0 || !onFace(mesh, mesh.tetTri[t])) continue;
     const { c } = tetFrame(mesh, t);
     if (Math.abs(c[0]) < 1.6 && c[1] > -1.6 && c[1] < 3.4) continue; // nose
     if (ligs.some((l) => Math.hypot(c[0] - l.c[0], c[1] - l.c[1]) < l.r)) continue;
@@ -349,11 +383,17 @@ export function slidingTets(mesh: FaceMesh, fb: Fibers, defs: MuscleDef[]): Uint
 /** A drawn muscle: points given as barycentric positions in the extruded mesh (skin tri nodes, depth in node layers). */
 export interface Ribbon { a: Uint32Array; bary: Float32Array; depth: Float32Array; tris: Uint32Array; /** (along the fibres, across) in [0, 1] per point */ uv: Float32Array; /** path muscles have tendinous ends */ tendon: boolean }
 
-/** Locate frontal point p (cm) on the skin: front-most triangle containing it, with barycentrics. */
-function locate(mesh: FaceMesh, p: P2): { tri: number[]; b: number[] } | null {
+/**
+ * Locate frontal point p (cm) on the face: front-most triangle containing it, with barycentrics. A point in the
+ * mouth or eye opening, or beside the face, goes to the nearest point of the skin (decision log 55); around an
+ * opening (`side`: its height, and whether the muscle is above it) to the lip or eyelid on its own side, so nothing is drawn across the opening.
+ */
+function locate(mesh: FaceMesh, p: P2, side?: { y: number; up: boolean }): { tri: number[]; b: number[] } {
   const r = mesh.rest, T = mesh.skinTris;
   let best: { tri: number[]; b: number[] } | null = null, bz = -Infinity;
+  let edge = { tri: [0, 0, 0], b: [1, 0, 0] }, ed = Infinity;
   for (let f = 0; f < T.length / 3; f++) {
+    if (!onFace(mesh, f)) continue;
     const a = T[f * 3], b = T[f * 3 + 1], c = T[f * 3 + 2];
     const ax = r[a * 3] * 100, ay = r[a * 3 + 1] * 100, bx = r[b * 3] * 100, by = r[b * 3 + 1] * 100, cx = r[c * 3] * 100, cy = r[c * 3 + 1] * 100;
     const det = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
@@ -361,11 +401,21 @@ function locate(mesh: FaceMesh, p: P2): { tri: number[]; b: number[] } | null {
     const l0 = ((by - cy) * (p[0] - cx) + (cx - bx) * (p[1] - cy)) / det;
     const l1 = ((cy - ay) * (p[0] - cx) + (ax - cx) * (p[1] - cy)) / det;
     const l2 = 1 - l0 - l1;
-    if (l0 < -1e-6 || l1 < -1e-6 || l2 < -1e-6) continue;
+    if (l0 < -1e-6 || l1 < -1e-6 || l2 < -1e-6) {
+      if (best || (side && ((ay + by + cy) / 3 >= side.y) !== side.up)) continue;
+      const X = [[ax, ay], [bx, by], [cx, cy]];
+      for (let e = 0; e < 3; e++) {
+        const q = X[e], s = X[(e + 1) % 3], ux = s[0] - q[0], uy = s[1] - q[1];
+        const g = Math.max(0, Math.min(1, ((p[0] - q[0]) * ux + (p[1] - q[1]) * uy) / (ux * ux + uy * uy || 1e-12)));
+        const d = Math.hypot(p[0] - q[0] - g * ux, p[1] - q[1] - g * uy);
+        if (d < ed) { ed = d; const w = [0, 0, 0]; w[e] = 1 - g; w[(e + 1) % 3] = g; edge = { tri: [a, b, c], b: w }; }
+      }
+      continue;
+    }
     const z = l0 * r[a * 3 + 2] + l1 * r[b * 3 + 2] + l2 * r[c * 3 + 2];
     if (z > bz) { bz = z; best = { tri: [a, b, c], b: [l0, l1, l2] }; }
   }
-  return best;
+  return best ?? edge;
 }
 
 /**
@@ -398,8 +448,8 @@ function muscleRibbons(mesh: FaceMesh, inst: Instance[]): Ribbon[] {
           taper *= Math.pow(Math.sin(Math.PI * Math.min(1, 0.08 + u * 0.92)), 0.35);
           if (I.originBone && u < ORIGIN_FRAC) depth += (L - 0.15 - depth) * (1 - u / ORIGIN_FRAC) ** 2;
         } else if (s.kind === 'ring') {
-          const ang = s.half ? (u + (s.half === 'low' ? 1 : 0)) * Math.PI : u * 2 * Math.PI, rr = s.inner + ((v + 1) / 2) * (s.outer - s.inner);
-          p = [s.center[0] + Math.cos(ang) * rr * s.radii[0], s.center[1] + Math.sin(ang) * rr * s.radii[1]];
+          const ang = s.half ? (u + (s.half === 'low' ? 1 : 0)) * Math.PI : u * 2 * Math.PI, [ra, rb] = ringAxes(s, (v + 1) / 2);
+          p = [s.center[0] + Math.cos(ang) * ra, s.center[1] + Math.sin(ang) * rb];
           if (s.half) taper *= Math.pow(Math.sin(Math.PI * Math.min(1, 0.04 + u * 0.92)), 0.35);
           if (s.medial && Math.abs(p[0]) < s.medial) p = [Math.sign(p[0] || -1) * s.medial, p[1]]; // pinned to its bony attachment
         } else if (s.kind === 'sheet') {
@@ -417,7 +467,7 @@ function muscleRibbons(mesh: FaceMesh, inst: Instance[]): Ribbon[] {
     // two sheets (front = toward the skin, back = toward the bone), sharing nothing; seams at the edges are closed by thickness 0
     for (const side of [-1, 1])
       for (const q of pts) {
-        const loc = locate(mesh, q.p);
+        const loc = locate(mesh, q.p, s.kind === 'ring' ? { y: s.center[1], up: s.half ? s.half === 'up' : q.u < 0.5 } : undefined);
         idx.push(loc ? a.length / 3 : -1);
         if (!loc) continue;
         a.push(...loc.tri); bary.push(...loc.b); uv.push(q.u, (q.v + 1) / 2);
