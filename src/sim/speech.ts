@@ -115,7 +115,7 @@ export function speechTimeline(sounds: Sound[], table: Viseme[], rate = 1, even 
 }
 
 /** One sound of a phrase as the worker needs it: muscle-space pose, time slot and weights. */
-export interface SpeechSegment { start: number; end: number; pose: Pose; strength: number[] }
+export interface SpeechSegment { start: number; end: number; pose: Pose; strength: number[]; /** reach of the lip heights into the sounds around it, as a share of REACH (1 = all of it) */ lips?: { before: number; after: number } }
 
 /**
  * Default articulation size. The simulated tissue follows its targets a little short, so at 1 the mouth opens
@@ -139,7 +139,9 @@ export function speechSegments(items: TimelineItem[], table: Viseme[], sideOf: (
       if (getDrive() === 'muscles' && /^[PBM]$/.test(it.name)) q = press(q);
       cache.set(it.name, size === 1 || CLOSURES.has(it.name) ? q : scaleFrom(restPose, q, size));
     }
-    const seg = { start: t, end: t + it.duration, pose: cache.get(it.name)!, strength: it.name === 'rest' ? REST_STRENGTH : STRENGTH.get(it.name) ?? [0, 0, 0, 0, 0, 0] };
+    const seg: SpeechSegment = { start: t, end: t + it.duration, pose: cache.get(it.name)!, strength: it.name === 'rest' ? REST_STRENGTH : STRENGTH.get(it.name) ?? [0, 0, 0, 0, 0, 0] };
+    if (/^[PBM]$/.test(it.name)) seg.lips = CLOSURE_REACH;
+    if (it.name === 'PR') seg.lips = RELEASE_REACH;
     t += it.duration;
     return seg;
   });
@@ -175,8 +177,8 @@ const PUCKER = DEFAULT_VISEMES.find((v) => v.name === 'U')!;
 
 function pucker(p: Pose, u: Pose, rest: Pose, k: number): Pose {
   const landmarks = Object.fromEntries(LIP_LANDMARKS.map((id) => {
-    const a = p.landmarks[id], b = u.landmarks[id], r = rest.landmarks[id];
-    return [id, [a[0] + k * (b[0] - r[0]), a[1], a[2] + k * (b[2] - r[2])] as [number, number, number]];
+    const a = p.landmarks[id], b = u.landmarks[id], r = rest.landmarks[id], f = id === 17 && getDrive() === 'muscles' ? 14 : id; // the lower lip's edge with the rest of it (decision log 57)
+    return [id, [a[0] + k * (b[0] - r[0]), a[1], a[2] + k * (u.landmarks[f][2] - rest.landmarks[f][2])] as [number, number, number]];
   }));
   const muscles = Object.fromEntries(Object.keys({ ...p.muscles, ...u.muscles }).map((n) => [n, Math.min(1, Math.max(0, (p.muscles?.[n] ?? 0) + k * ((u.muscles?.[n] ?? 0) - (rest.muscles?.[n] ?? 0))))]));
   return { jaw: p.jaw, landmarks, muscles };
@@ -219,17 +221,23 @@ export const JAW_CARRY: Record<number, [number, number]> = {
   14: [-0.0923, -0.0498], 17: [-0.0932, -0.0581], 91: [-0.0863, -0.0524], 321: [-0.0863, -0.0524], 178: [-0.0895, -0.0489], 402: [-0.0895, -0.0489],
 };
 
+/** P, B, M: how far their hold on the lip heights reaches into the sounds before and after, as a share of REACH (decision log 56) */
+export const CLOSURE_REACH = { before: 0.6, after: 0.7 };
+/** the opening after a P or B that ends a word must not start while the lips should still be shut */
+export const RELEASE_REACH = { before: 0.35, after: 1 };
+
 /** Pose over time: weighted mean of all sounds, per channel. Weight = exp(strength - (time outside the slot's core / reach)^1.5). stretch scales the reach with the speaking rate. */
 export function coarticulate(segs: SpeechSegment[], stretch = 1): (t: number) => Pose {
   const n = segs.length, names = [...new Set(segs.flatMap((s) => Object.keys(s.pose.muscles ?? {})))];
   const w = SPEECH_CHANNELS.map(() => new Float64Array(n));
+  const lip = (s: SpeechSegment, c: number, d: 'before' | 'after') => (c < 2 && s.lips ? s.lips[d] : 1);
   return (t) => {
     for (let c = 0; c < 6; c++) {
       let max = -Infinity, sum = 0;
       segs.forEach((s, i) => {
         const dt = t - (s.start + s.end) / 2 - REACH.shift[c] * stretch, h = ((s.end - s.start) / 2) * REACH.flat;
         // the pauses at both ends go on for ever
-        const early = i === 0 ? 0 : Math.max(0, -dt - h) / (REACH.before[c] * stretch), late = i === n - 1 ? 0 : Math.max(0, dt - h) / (REACH.after[c] * stretch);
+        const early = i === 0 ? 0 : Math.max(0, -dt - h) / (REACH.before[c] * stretch * lip(s, c, 'before')), late = i === n - 1 ? 0 : Math.max(0, dt - h) / (REACH.after[c] * stretch * lip(s, c, 'after'));
         w[c][i] = s.strength[c] - early ** 1.5 - late ** 1.5;
         max = Math.max(max, w[c][i]);
       });

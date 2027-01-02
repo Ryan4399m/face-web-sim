@@ -79,7 +79,7 @@ npm run bench     # solver benchmark, writes bench/results/latest.{json,md} (~10
 | `src/sim/photoPose.ts`, `src/app/photoPanel.ts` | photo → target pose (MediaPipe Face Landmarker in the browser, Procrustes head-pose removal, jaw fit); decision log 14 |
 | `src/sim/blendshapeFit.ts`, `blendshapePose.ts`, `arkitMuscle.ts` | photo default: 40 ARKit expression shapes fitted to the landmark motion (MediaPipe scores as prior), fitted muscle basis; decision log 31 |
 | `src/sim/headShape.ts`, `skinTone.ts`, `ear.ts` | head fitted to the user's face (RBF warp of tissue, skull, jaw), skin colour white-balanced on the eyes, procedural ears; decision log 31 |
-| `src/sim/brow.ts` | eyebrow hairs rooted on the drawn skin (display only); decision log 57 |
+| `src/sim/brow.ts` | eyebrow hairs rooted on the drawn skin (display only); decision log 58 |
 | `src/sim/faceSim.ts` | poses, jaw kinematics, min-jerk transitions, time stepping |
 | `src/app/` | three.js UI and Web Worker |
 | `test/` | acceptance tests (finite differences, E/ν recovery, hanging column vs ρgL²/2E) |

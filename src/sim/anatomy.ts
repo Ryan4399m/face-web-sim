@@ -137,12 +137,13 @@ export const GENERIC_MUSCLES: MuscleDef[] = [
  */
 /** the ring ends at the modiolus, ~1 cm beside the mouth corner (decision logs 39, 55) */
 const ORIS_X = 3.4;
-const orisPart = (name: string, half: 'up' | 'low', inner: number, outer: number, outerX?: number): MuscleDef =>
-  ({ name: `orbicularis oris ${name}`, side: 'mid', sigma: SIGMA_MAX, layers: DEEP, lab: true, shape: { kind: 'ring', center: [0, -4.27], radii: [2.15, 1.0], inner, outer, half, outerX } });
+const orisPart = (name: string, half: 'up' | 'low', inner: number, outer: number, radii: P2, outerX?: number): MuscleDef =>
+  ({ name: `orbicularis oris ${name}`, side: 'mid', sigma: SIGMA_MAX, layers: DEEP, lab: true, shape: { kind: 'ring', center: [0, -4.27], radii, inner, outer, half, outerX } });
 export const ORIS_PARTS = ['orbicularis oris upper marginal', 'orbicularis oris lower marginal', 'orbicularis oris upper peripheral', 'orbicularis oris lower peripheral'];
 export const MUSCLE_ONLY_MUSCLES: MuscleDef[] = [
-  orisPart('upper marginal', 'up', 0.2, 0.95), orisPart('lower marginal', 'low', 0.2, 0.95),
-  orisPart('upper peripheral', 'up', 1.2, 2.4, ORIS_X), orisPart('lower peripheral', 'low', 1.2, 2.4, ORIS_X),
+  orisPart('upper marginal', 'up', 0.2, 0.95, [2.15, 1.0]), orisPart('lower marginal', 'low', 0.2, 0.95, [2.15, 1.0]),
+  // rounder than the mouth opening: this is what pushes the lips forward (decision log 56)
+  orisPart('upper peripheral', 'up', 1, 1.8, [1.9, 1.5], ORIS_X), orisPart('lower peripheral', 'low', 1, 1.8, [1.9, 1.5], ORIS_X),
   ...GENERIC_MUSCLES.filter((m) => m.name !== 'orbicularis oris'),
 ];
 

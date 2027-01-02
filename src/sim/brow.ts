@@ -1,4 +1,4 @@
-// Default eyebrows for display (decision log 57).
+// Default eyebrows for display (decision log 58).
 //
 // Short tapered hairs, planted between the upper and lower brow landmarks (MediaPipe
 // ids). Each hair is rooted at a point of the drawn skin: it moves and turns with the

@@ -8,7 +8,7 @@ import { teethWallUpdateTags } from './teethWall';
 import { buildContact, contactPreconditioner, DEFAULT_CONTACT, type Contact, type ContactOptions } from './contact';
 import { warpMesh, warpSkull, type ShapeWarp } from './headShape';
 import { BONE_FREE, BONE_JAW, buildFaceMesh, DEFAULT_FACE_OPTIONS, type FaceMesh, type FaceMeshOptions } from './faceMesh';
-import { buildTetModel, DEFAULT_MATERIAL, snhParams, type Attachments, type Material, type StepState, type TetModel } from './model';
+import { allDefGrads, buildTetModel, DEFAULT_MATERIAL, snhParams, type Attachments, type Material, type StepState, type TetModel } from './model';
 import { buildFibers, foreheadTets, LAB_MUSCLES, slidingTets, type MuscleDef } from './anatomy';
 import type { LoadedRig } from './rig';
 import type { Fibers } from './model';
@@ -118,11 +118,18 @@ export interface FaceSimOptions {
    */
   foreheadGlide?: number;
   /**
+   * Vestibule (decision log 57): how far the lips and cheeks are free of the bone, sideways, above and below the mouth line (m).
+   * Overrides FaceMeshOptions.lipFreeRadii.
+   */
+  vestibule?: { side: number; up: number; down: number };
+  /**
    * Stress-free shape of the tissue where it differs from the mesh as built (node, then x, y, z offset in um, repeated):
    * the mesh has its lips 5.5 mm apart, a relaxed face has them together (decision log 51). Contact, bones, landmark
    * carriers and drawing still refer to the mesh as built. Ignored if it does not fit the mesh.
    */
   relaxed?: { nNodes: number; d: ArrayLike<number> };
+  /** viscous relaxation time of the tissue (s), dynamic frames only; 0 or undefined = elastic (decision log 56) */
+  viscosity?: number;
   /** move the teeth back by this much (m) for contact only; the mesh is built with the registered teeth (decision log 37; the app uses TEETH_SETBACK) */
   teethSetback?: number;
 }
@@ -226,6 +233,8 @@ export class FaceSim {
   constructor(source: string | LoadedRig, opts: Partial<FaceSimOptions> = {}) {
     this.opts = { ...DEFAULT_SIM_OPTIONS, ...opts };
     if (typeof source === 'string') {
+      const v = this.opts.vestibule;
+      if (v) this.opts.mesh = { ...this.opts.mesh, lipFreeRadii: [v.side, v.up], lipFreeLower: v.down };
       this.mesh = buildFaceMesh(source, this.opts.mesh);
       if (this.opts.shape) {
         // fit to a person (headShape.ts): muscle regions are assigned on the generic face, then carried by the warp
@@ -645,6 +654,8 @@ export class FaceSim {
     this.attIds = [-1];
   }
 
+  private Fp?: Float64Array;
+
   stepState(): StepState {
     const h = this.opts.h;
     const xt = new Float64Array(this.x.length);
@@ -659,6 +670,7 @@ export class FaceSim {
     return {
       h, xt, gravity: this.opts.gravity, att: this.att, fixed: this.opts.boneMode === 'hard' ? this.fixed : undefined,
       contact: c, contactPre: pre, bend: this.bend,
+      visc: this.opts.viscosity && Number.isFinite(h) ? { c: this.opts.viscosity / h, Fp: allDefGrads(this.model, this.x, (this.Fp ??= new Float64Array(this.model.nt * 9))) } : undefined,
       // long (quasi-static) solves refresh it every 10 iterations
       contactStepFilter: !!c && !Number.isFinite(h),
       contactPreAt: pre && !Number.isFinite(h) ? (x) => contactPreconditioner(c!, x, this.opts.contactH0, band, this.opts.contactH0Dir) : undefined,
@@ -669,7 +681,7 @@ export class FaceSim {
   step(): SolveResult {
     const st = this.stepState();
     const xPrev = this.x.slice();
-    const o = { maxIters: this.opts.maxIters, gradTol: this.opts.gradTol };
+    const o = { maxIters: Math.max(this.opts.maxIters, this.leastIters), gradTol: this.opts.gradTol };
     const solve = (s: StepState, oo: typeof o) =>
       this.opts.solver === 'newton'
         ? solveNewton(this.model, s, this.x, { ...oo, project: false, precond: 'laplacian' }, this.cache)
@@ -713,6 +725,8 @@ export class FaceSim {
 
   /** jaw angle of the last pose set (for the warm start) */
   private poseJaw = 0;
+  /** solve at least this many iterations per step, for poses that settle slowly (muscleDrive.ts) */
+  leastIters = 0;
 
   /**
    * Rotate the current positions of the tissue below the mouth line (and in front of the

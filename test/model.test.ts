@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { boxMesh } from '../src/sim/boxMesh';
 import { boundaryLoops, buildFaceMesh, signedVolume, BONE_JAW, BONE_SKULL } from '../src/sim/faceMesh';
-import { buildTetModel, energy, externalDiag, gradient, type StepState } from '../src/sim/model';
+import { allDefGrads, buildTetModel, energy, externalDiag, gradient, type StepState } from '../src/sim/model';
 import { allElementHessians, hessVec } from '../src/sim/hessian';
 import { EnvelopeLDL, nodeGraph, weightedLaplacian } from '../src/sim/linalg';
 import { solveNewton } from '../src/sim/solvers';
@@ -63,6 +63,18 @@ describe('incremental potential on the face mesh', () => {
     }
   });
 
+  it('with viscosity (decision log 56) the gradient still matches the energy, and tissue that does not move is not resisted', () => {
+    const before = perturbed(m.rest, 2e-4, 9), v: StepState = { ...st, visc: { c: 1.8, Fp: allDefGrads(m, before, new Float64Array(m.nt * 9)) } };
+    const g = new Float64Array(x.length), h = 1e-8;
+    gradient(m, v, x, g);
+    for (let i = 0; i < x.length; i += 7) {
+      const a = x.slice(), b = x.slice(); a[i] += h; b[i] -= h;
+      const d = (energy(m, v, a) - energy(m, v, b)) / (2 * h);
+      expect(Math.abs(d - g[i])).toBeLessThan(1e-4 * Math.max(1e-2, Math.abs(d)) + 1e-6);
+    }
+    expect(energy(m, v, before)).toBeCloseTo(energy(m, st, before), 12);
+    expect(energy(m, v, x)).toBeGreaterThan(energy(m, st, x));
+  });
   it('Hessian-vector product matches central differences of the gradient', () => {
     const K = new Float64Array(m.nt * 144);
     allElementHessians(m, x, K, false);

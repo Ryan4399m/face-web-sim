@@ -22,7 +22,7 @@ import { deformBrows, plantBrows, type BrowMesh } from '../sim/brow';
 import { applyGains, setDrive } from '../sim/muscleTargets';
 import { initVoicePanel } from './voicePanel';
 import { MEASURED_VISEMES, parseDictionary, speechSegments, speechTimeline, textToSounds, type Dictionary } from '../sim/speech';
-import { crownsOnly, tongueMesh, tongueShape, type TriMesh } from '../sim/teeth';
+import { crownsOnly, evenTeeth, tongueMesh, tongueShape, type TriMesh } from '../sim/teeth';
 import { buildFacecap, hideMouthBag, loadFacecap, weldedNormals, type FacecapScene } from './facecap';
 import { innerLip, mouthBag, nearLipLine } from '../sim/facecapFit';
 
@@ -119,10 +119,11 @@ let fibreTex: THREE.Texture | undefined;
 // ---------------------------------------------------------------- skull, jaw and teeth (display; BodyParts3D, CC BY-SA 2.1 JP)
 let skullGeo: SkullGeometry | undefined;
 const skullBoneMat = new THREE.MeshStandardMaterial({ color: 0xe3d9bf, roughness: 0.85 });
-const teethMat = new THREE.MeshStandardMaterial({ color: 0xf3efe4, roughness: 0.35 });
+const TEETH_COLOR = new THREE.Color(0xf3efe4), TONGUE_COLOR = new THREE.Color(0xb8545c);
+const teethMat = new THREE.MeshStandardMaterial({ color: TEETH_COLOR, roughness: 0.35 });
 const skullGroup = new THREE.Group(); // moves with the skull (static)
 const jawGroup = new THREE.Group(); // rotates about the TMJ hinge
-const tongueMat = new THREE.MeshStandardMaterial({ color: 0xb8545c, roughness: 0.55 });
+const tongueMat = new THREE.MeshStandardMaterial({ color: TONGUE_COLOR, roughness: 0.55 });
 const teethMeshes: THREE.Mesh[] = [], skullBoneMeshes: THREE.Mesh[] = [];
 let upperTeeth: THREE.Mesh | undefined, tongue: THREE.Mesh | undefined;
 scene.add(skullGroup);
@@ -142,7 +143,7 @@ function buildSkullMeshes(g: SkullGeometry) {
   };
   for (const p of g.parts) {
     // teeth: crowns only (bare roots showed through the open mouth as a jumble of spikes)
-    const tm = p.kind === 'teeth' ? crownsOnly(p.positions, p.indices, p.bone === 'jaw') : p;
+    const tm = p.kind === 'teeth' ? crownsOnly(evenTeeth(p.positions, p.indices, p.bone === 'jaw'), p.indices, p.bone === 'jaw') : p;
     const geo = meshOf(tm);
     const mesh = new THREE.Mesh(geo, p.kind === 'teeth' ? teethMat : skullBoneMat);
     (p.kind === 'teeth' ? teethMeshes : skullBoneMeshes).push(mesh);
@@ -925,6 +926,12 @@ function frame() {
     for (const [id, h] of handles) {
       const v = lmNode(id);
       h.position.set(latest[v * 3], latest[v * 3 + 1], latest[v * 3 + 2]);
+    }
+    if (!isRig) {
+      // hardly any light gets in between lips that are nearly shut: without this the teeth shine through the hairline between them
+      const open = latest[lmNode(13) * 3 + 1] - latest[lmNode(14) * 3 + 1], light = +opacity.value < 1 ? 1 : THREE.MathUtils.smoothstep(open, 0.0005, 0.0018);
+      teethMat.color.copy(TEETH_COLOR).multiplyScalar(0.08 + 0.92 * light);
+      tongueMat.color.copy(TONGUE_COLOR).multiplyScalar(0.08 + 0.92 * light);
     }
     lastX = latest;
     latest = undefined;

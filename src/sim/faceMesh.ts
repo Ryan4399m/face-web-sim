@@ -21,6 +21,8 @@ export interface FaceMeshOptions {
   layers: number;
   /** Lip region semi-axes (m) in which the deep surface is NOT bone-attached. */
   lipFreeRadii: [number, number];
+  /** the same below the mouth line, where the vestibule is deeper (m; default = lipFreeRadii[1]) */
+  lipFreeLower?: number;
   /** with a skull: end the lip tissue TEETH_CLEARANCE in front of the teeth and alveolar bone (decision log 24) */
   fitToTeeth?: boolean;
   /**
@@ -405,13 +407,13 @@ export function buildFaceMesh(objText: string, opts: FaceMeshOptions = DEFAULT_F
   const classify = (v: number) => {
     const [x, y, z] = at(v);
     if (nearerBone) {
-      const dx = x / opts.lipFreeRadii[0], dy = (y - mouthCenter[1]) / opts.lipFreeRadii[1];
+      const dx = x / opts.lipFreeRadii[0], dy = (y - mouthCenter[1]) / (y < mouthCenter[1] ? opts.lipFreeLower ?? opts.lipFreeRadii[1] : opts.lipFreeRadii[1]);
       if (v < nFace && dx * dx + dy * dy < 1) return BONE_FREE;
       return nearerBone(v);
     }
     // cap (back and underside of the head): jaw in front of the TMJ below the mouth line, else skull
     if (v >= nFace) return y < mouthCenter[1] - 0.004 && z > jawPivot[2] ? BONE_JAW : BONE_SKULL;
-    const dx = x / opts.lipFreeRadii[0], dy = (y - mouthCenter[1]) / opts.lipFreeRadii[1];
+    const dx = x / opts.lipFreeRadii[0], dy = (y - mouthCenter[1]) / (y < mouthCenter[1] ? opts.lipFreeLower ?? opts.lipFreeRadii[1] : opts.lipFreeRadii[1]);
     if (dx * dx + dy * dy < 1) return BONE_FREE;
     return y < mouthCenter[1] - 0.004 ? BONE_JAW : BONE_SKULL;
   };
