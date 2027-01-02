@@ -3281,7 +3281,7 @@ john asked for research into why the lips still do not move properly in "blue" a
 
 ## 57. Lips come forward in "oo" (Jan 1)
 
-**Taken back on Jan 1 (PT).** john found the app much slower with it and "blue" still unnatural. The code is back to section 56 (plus the eyebrows of section 58); the measurements below stay as a record of what was tried.
+**Now a switch, off by default (Jan 1 PT).** john found the app much slower with this and "blue" still unnatural, and asked for a way to turn it on and off: "Pucker the lips in oo" under Physics. Off gives exactly the motion of section 56, on exactly the motion described here (same node positions, checked on "blue spoon"). Time per frame over three sentences: 36 ms off, 77 ms on.
 
 john found section 56 better but saw that in "blue spoon" the lips do not move towards the camera as real lips do; the muscles themselves looked good.
 

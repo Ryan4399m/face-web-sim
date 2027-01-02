@@ -30,6 +30,10 @@ export type Drive = 'springs' | 'muscles';
 let drive: Drive = 'springs';
 export function setDrive(d: Drive): void { drive = d; }
 export function getDrive(): Drive { return drive; }
+let pucker = false;
+/** lips that pout (decision log 57): in "oo" the lower lip's edge comes forward with the rest of it. Per thread, like setDrive. */
+export function setPucker(on: boolean): void { pucker = on; }
+export function getPucker(): boolean { return pucker && drive === 'muscles'; }
 
 /** Gain fallback only (no table lookup). */
 export function applyGains(p: Pose): Pose {

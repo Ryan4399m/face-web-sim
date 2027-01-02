@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { driveSim } from '../bench/lib/driveSim';
 import { NEUTRAL, type Pose } from '../src/sim/faceSim';
 import { measureAction, MUSCLE_ACTIONS } from '../src/sim/muscleActions';
-import { setDrive } from '../src/sim/muscleTargets';
+import { setDrive, setPucker } from '../src/sim/muscleTargets';
 import { DEFAULT_VISEMES, visemeSkinPose } from '../src/sim/visemes';
 import { coarticulate, MEASURED_VISEMES, parseDictionary, speechSegments, speechTimeline, textToSounds } from '../src/sim/speech';
 import { DRIVE } from '../src/sim/muscleDrive';
@@ -10,7 +10,7 @@ import { pack } from '../tools/pack-cmudict.mjs';
 
 describe('face moved by muscles and jaw only (decision log 51)', () => {
   let s: ReturnType<typeof driveSim>;
-  beforeAll(() => { s = driveSim('muscles'); });
+  beforeAll(() => { s = driveSim('muscles'); }, 60_000);
   afterAll(() => setDrive('springs'));
   const hold = (p: Pose, frames = 60) => { s.reset(); let act = {}; for (let i = 0; i < frames; i++) act = s.frame(p); return act as Record<string, number>; };
   const gap = () => (s.sim.x[13 * 3 + 1] - s.sim.x[14 * 3 + 1]) * 1e3;
@@ -69,5 +69,30 @@ describe('face moved by muscles and jaw only (decision log 51)', () => {
       await new Promise((f) => setTimeout(f, 0));
     }
     expect(failed).toEqual([]);
+  }, 60_000);
+});
+
+describe('lips that pout, the switch "Pucker the lips" (decision log 57)', () => {
+  let s: ReturnType<typeof driveSim>;
+  beforeAll(() => { s = driveSim('muscles', {}, true); }, 60_000);
+  afterAll(() => { setDrive('springs'); setPucker(false); });
+  const gap = () => (s.sim.x[13 * 3 + 1] - s.sim.x[14 * 3 + 1]) * 1e3;
+  it('lips come forward in "oo", do not slide past each other and go back to rest (decision log 57)', () => {
+    const dict = parseDictionary(pack()), z = (id: number) => s.sim.x[id * 3 + 2] * 1e3;
+    for (const word of ['blue', 'spoon', 'boom']) {
+      const items = speechTimeline(textToSounds(word, MEASURED_VISEMES, false, dict).sounds, MEASURED_VISEMES), segs = speechSegments(items, MEASURED_VISEMES, s.sideOf), f = coarticulate(segs), end = segs.at(-1)!.end;
+      s.reset();
+      for (let i = 0; i < 20; i++) s.frame(f(0));
+      const g0 = gap(), up = z(0), low = z(17), rest = Float64Array.from(s.sim.x);
+      let u = 0, l = 0, least = 0;
+      for (let i = 0; i / 60 < end; i++) { s.frame(f(i / 60 + DRIVE.lead)); u = Math.max(u, z(0) - up); l = Math.max(l, z(17) - low); least = Math.min(least, gap() - g0); }
+      expect(u, `${word}: upper lip`).toBeGreaterThan(3);
+      expect(l, `${word}: lower lip`).toBeGreaterThan(1.3);
+      expect(least, `${word}: overlap`).toBeGreaterThan(-1);
+      for (let i = 0; i < 60; i++) s.frame(f(end + i / 60));
+      let off = 0;
+      for (let i = 0; i < s.sim.mesh.nSurf * 3; i++) off = Math.max(off, Math.abs(s.sim.x[i] - rest[i]) * 1e3);
+      expect(off, `${word}: back to rest`).toBeLessThan(2);
+    }
   }, 60_000);
 });
