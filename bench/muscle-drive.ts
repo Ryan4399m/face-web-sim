@@ -4,12 +4,14 @@
 // Run: MODE=muscles npx tsx bench/muscle-drive.ts
 import { lerpPose, minJerk } from '../src/sim/faceSim';
 import { driveSim, type Mode } from './lib/driveSim';
+import { DRIVE } from '../src/sim/muscleDrive';
 import { LAB_POSES, labPose, labSkinPose } from '../src/sim/labPoses';
 import { DEFAULT_VISEMES, LIP_LANDMARKS, visemePose, visemeSkinPose } from '../src/sim/visemes';
 import { MEASURED_VISEMES } from '../src/sim/speech';
 
-const s = driveSim((process.env.MODE ?? 'muscles') as Mode), { sim, sideOf } = s, [i0, n] = (process.env.SHARD ?? '0/1').split('/').map(Number);
-if (process.env.EFFORT && s.drive) s.drive.effort = +process.env.EFFORT;
+const s = driveSim((process.env.MODE ?? 'muscles') as Mode, JSON.parse(process.env.OPTS ?? '{}')), { sim, sideOf } = s, [i0, n] = (process.env.SHARD ?? '0/1').split('/').map(Number);
+if (process.env.DRIVE) Object.assign(DRIVE, JSON.parse(process.env.DRIVE));
+if (process.env.EFFORT) DRIVE.effort = +process.env.EFFORT;
 if (process.env.LEARN && s.drive) s.drive.learn = +process.env.LEARN;
 const poses = [
   ...DEFAULT_VISEMES.map((v) => ({ set: 'hand-set', name: v.name, p: visemePose(v, sideOf), g: visemeSkinPose(v, sideOf) })),

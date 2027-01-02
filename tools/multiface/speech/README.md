@@ -36,3 +36,7 @@ Also needs `pip install onnx` and `onnx/model.onnx` of Xenova/wavlm-base-plus (a
 1. `tools/voice-model.mjs`, copy `public/models/voice-model.onnx` to `/tmp/hf/wavlm_q.onnx`, then `ssl_feats_8bit.py wavlm <speaker>`.
 2. `ALLDATA=1 FULL=1 NOCOPY=1 SEEDS=3 STEPS=600 DROP=.5 H=128 COR=15 NPC=64 EXPORT=public/data/voice-net.bin python3 net.py wavlmq6`
    (without `ALLDATA` for the network of the held-out test).
+
+## Lip opening around P, B and M (decision log 56)
+`near_closures.py` writes the recorded lip opening around every closure to `/tmp/mf/near.json` (needs the aligned `f_*.pkl` files of the steps above);
+`IN=/tmp/mf/near.json npx tsx bench/closure-reach.ts` compares it with the blended goals.

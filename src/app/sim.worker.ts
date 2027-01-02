@@ -12,7 +12,7 @@ import { GENERIC_MUSCLES } from '../sim/anatomy';
 import { poseAt, smoothTimeline, type TimelineKey } from '../sim/visemes';
 import { coarticulate, type SpeechSegment } from '../sim/speech';
 import { poseInTrack } from '../sim/voicePose';
-import { MUSCLE_ONLY, MuscleDrive } from '../sim/muscleDrive';
+import { DRIVE, MUSCLE_ONLY, MuscleDrive } from '../sim/muscleDrive';
 import { setDrive, type Drive } from '../sim/muscleTargets';
 
 export type ToWorker =
@@ -63,7 +63,7 @@ let elapsed = 0;
 const H = 1 / 60;
 let gravityOn = true;
 let collisionsOn = true;
-let teethOn = false; // app default: no teeth (john, Dec 13; decision log 37)
+let teethOn = true; // app default: teeth (decision log 56; off from 37 until then)
 let rimK: number | undefined;
 let controls: NamedLandmark[] = CONTROL_LANDMARKS;
 let timeline: TimelineKey[] | undefined;
@@ -96,7 +96,7 @@ function tick() {
   const byClock = speech?.clock !== undefined;
   if (speech) {
     play = speech.clock === undefined ? elapsed - playStart : (performance.now() - speech.clock) / 1e3;
-    asked = speech.pose(play);
+    asked = speech.pose(drive ? play + DRIVE.lead : play); // the tissue follows its muscles a frame late
     current = drive ? drive.pose(asked) : asked;
     u = 1;
     if (play > speech.end + 0.25) {

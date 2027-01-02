@@ -14,7 +14,7 @@ export function driveSim(mode: Mode, extra: Partial<FaceSimOptions> = {}) {
   const obj = readFileSync(new URL('../../public/data/canonical_face_model.obj', import.meta.url), 'utf8');
   const skull = decodeSkull(readFileSync(new URL('../../public/anatomy/skull.bin', import.meta.url)));
   const sim = new FaceSim(obj, { h: 1 / 60, maxIters: 6, mesh: { ...DEFAULT_FACE_OPTIONS, head: { ...DEFAULT_HEAD, scalp: 'rigid' }, skull }, teethSetback: 0.006, muscles: GENERIC_MUSCLES, ...(mode === 'springs' ? {} : MUSCLE_ONLY), ...extra });
-  sim.setTeeth(false);
+  sim.setTeeth(mode !== 'springs');
   const R = sim.mesh.rest, drive = mode === 'springs' ? undefined : new MuscleDrive(sim);
   return {
     sim, drive,

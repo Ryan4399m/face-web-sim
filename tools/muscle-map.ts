@@ -2,9 +2,10 @@
 //   STEP=relaxed: stress-free shape with the lips together = the spring-driven face at rest without gravity, tets that
 //                 came out nearly flat blended back towards the mesh as built.
 //   STEP=map SHARD=k (0..3): for one jaw angle, passive skin displacement and displacement per unit activation (secant at 0.4,
-//                 0.25 s ramp + 0.5 s hold), right side and midline muscles; left = mirror image.
+//                 0.25 s ramp + 0.5 s hold, low viscosity so that it settles in that time), right side and midline muscles; left = mirror image.
+//                 ROUND=1: the same again around rounded lips (both peripheral orbicularis parts at 0.5; decision log 56).
 //   STEP=write: put the parts together into src/sim/muscleMap.data.ts.
-// Run: STEP=relaxed npx tsx tools/muscle-map.ts; for k in 0 1 2 3: STEP=map SHARD=$k npx tsx tools/muscle-map.ts; STEP=write npx tsx tools/muscle-map.ts
+// Run: STEP=relaxed npx tsx tools/muscle-map.ts; for k in 0 1 2 3: STEP=map SHARD=$k [ROUND=1] npx tsx tools/muscle-map.ts; STEP=write npx tsx tools/muscle-map.ts
 import { readFileSync, writeFileSync } from 'node:fs';
 import { FaceSim, lerpPose, minJerk, NEUTRAL, type Pose } from '../src/sim/faceSim';
 import { DEFAULT_FACE_OPTIONS, DEFAULT_HEAD } from '../src/sim/faceMesh';
@@ -13,12 +14,12 @@ import { GENERIC_MUSCLES } from '../src/sim/anatomy';
 import { CONTROL_LANDMARKS } from '../src/sim/landmarks';
 import { LAB_LANDMARKS } from '../src/sim/labPoses';
 import { DEFAULT_VISEMES, visemePose } from '../src/sim/visemes';
-import { MUSCLE_ONLY } from '../src/sim/muscleDrive';
+import { MUSCLE_ONLY, ROUNDING_MUSCLES } from '../src/sim/muscleDrive';
 
-const JAW = [0, 6, 13, 22], A = 0.4, OUT = process.env.OUT ?? '/tmp/muscle-map';
+const JAW = [0, 6, 13, 22], A = 0.4, ROUND = +(process.env.ROUND ?? 0), LEVEL = 0.5, OUT = process.env.OUT ?? '/tmp/muscle-map';
 const obj = readFileSync(new URL('../public/data/canonical_face_model.obj', import.meta.url), 'utf8');
 const skull = decodeSkull(readFileSync(new URL('../public/anatomy/skull.bin', import.meta.url)));
-const make = (o: object) => { const s = new FaceSim(obj, { h: 1 / 60, maxIters: 6, mesh: { ...DEFAULT_FACE_OPTIONS, head: { ...DEFAULT_HEAD, scalp: 'rigid' }, skull }, teethSetback: 0.006, ...o }); s.setTeeth(false); return s; };
+const make = (o: object, teeth = false) => { const s = new FaceSim(obj, { h: 1 / 60, maxIters: 6, mesh: { ...DEFAULT_FACE_OPTIONS, head: { ...DEFAULT_HEAD, scalp: 'rigid' }, skull }, teethSetback: 0.006, ...o }); s.setTeeth(teeth); return s; };
 const step = process.env.STEP;
 
 if (step === 'relaxed') {
@@ -47,7 +48,7 @@ if (step === 'relaxed') {
   console.log(d.length / 4, 'nodes moved; lip gap', ((x[13 * 3 + 1] - x[14 * 3 + 1]) * 1e3).toFixed(2), 'mm, was', ((r[13 * 3 + 1] - r[14 * 3 + 1]) * 1e3).toFixed(2));
 } else if (step === 'map') {
   const k = +(process.env.SHARD ?? 0), jaw = (JAW[k] * Math.PI) / 180;
-  const s = make({ ...MUSCLE_ONLY, relaxed: JSON.parse(readFileSync(`${OUT}-relaxed.json`, 'utf8')) }), r = s.mesh.rest, tmp = new Float64Array(3);
+  const s = make({ ...MUSCLE_ONLY, viscosity: 0.03, relaxed: JSON.parse(readFileSync(`${OUT}-relaxed.json`, 'utf8')) }, true), r = s.mesh.rest, tmp = new Float64Array(3);
   const ids = [...new Set([...LAB_LANDMARKS, ...CONTROL_LANDMARKS.map((c) => c.id)])];
   const mirror = ids.map((id) => { let b = 0, bd = Infinity; ids.forEach((q, j) => { const d = Math.hypot(r[q * 3] + r[id * 3], r[q * 3 + 1] - r[id * 3 + 1], r[q * 3 + 2] - r[id * 3 + 2]); if (d < bd) { bd = d; b = j; } }); if (bd > 1e-3) throw new Error(`no mirror for ${id}`); return b; });
   const run = (muscles: Record<string, number>) => {
@@ -57,18 +58,21 @@ if (step === 'relaxed') {
     return ids.flatMap((id) => { s.carrier(id, jaw, tmp, 0); return [0, 1, 2].map((c) => (s.x[id * 3 + c] - tmp[c]) * 1e6); });
   };
   const flip = (v: number[]) => mirror.flatMap((j) => [-v[j * 3], v[j * 3 + 1], v[j * 3 + 2]]);
-  const b0 = run({}), f0 = flip(b0), passive = b0.map((v, i) => Math.round((v + f0[i]) / 2));
+  const base: Record<string, number> = ROUND ? Object.fromEntries(ROUNDING_MUSCLES.map((m) => [m, LEVEL])) : {};
+  const b0 = run(base), f0 = flip(b0), even = b0.map((v, i) => (v + f0[i]) / 2);
   const gain = new Map<string, number[]>();
   for (const m of s.muscleNames) {
     if (m.endsWith(' L')) continue;
-    const g = run({ [m]: A }).map((v, i) => (v - b0[i]) / A), fl = flip(g);
+    const g = run({ ...base, [m]: (base[m] ?? 0) + A }).map((v, i) => (v - b0[i]) / A), fl = flip(g);
     if (m.endsWith(' R')) { gain.set(m, g.map(Math.round)); gain.set(m.replace(/ R$/, ' L'), fl.map(Math.round)); }
     else gain.set(m, g.map((v, i) => Math.round((v + fl[i]) / 2)));
   }
-  writeFileSync(`${OUT}-${k}.json`, JSON.stringify({ ids, muscles: s.muscleNames, passive, gain: s.muscleNames.map((m) => gain.get(m)) }));
+  // straight line through the base: what it would say at zero activation
+  const passive = even.map((v, i) => Math.round(v - Object.entries(base).reduce((a, [m, q]) => a + q * gain.get(m)![i], 0)));
+  writeFileSync(`${OUT}-${ROUND ? 'round-' : ''}${k}.json`, JSON.stringify({ ids, muscles: s.muscleNames, passive, gain: s.muscleNames.map((m) => gain.get(m)) }));
 } else if (step === 'write') {
-  const parts = JAW.map((_, k) => JSON.parse(readFileSync(`${OUT}-${k}.json`, 'utf8')));
-  const map = { ids: parts[0].ids, jaw: JAW, muscles: parts[0].muscles, passive: parts.map((p) => p.passive), gain: parts.map((p) => p.gain) };
+  const read = (t: string) => JAW.map((_, k) => JSON.parse(readFileSync(`${OUT}-${t}${k}.json`, 'utf8'))), parts = read(''), round = read('round-');
+  const map = { ids: parts[0].ids, jaw: JAW, muscles: parts[0].muscles, passive: parts.map((p) => p.passive), gain: parts.map((p) => p.gain), round: { level: LEVEL, passive: round.map((p) => p.passive), gain: round.map((p) => p.gain) } };
   writeFileSync(new URL('../src/sim/muscleMap.data.ts', import.meta.url), `// GENERATED by tools/muscle-map.ts. Do not edit by hand.
 import type { MuscleMap } from './muscleDrive';
 /** stress-free shape: node, x, y, z offset (um), repeated */

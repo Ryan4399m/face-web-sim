@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { decodeSkull } from '../src/sim/skull';
-import { components, crownsOnly, tongueMesh, tongueShape, CROWN_ANTERIOR } from '../src/sim/teeth';
+import { components, crownsOnly, evenTeeth, tongueMesh, tongueShape, CROWN_ANTERIOR } from '../src/sim/teeth';
 import { mouthBag } from '../src/sim/facecapFit';
 
 const skull = decodeSkull(readFileSync(new URL('../public/anatomy/skull.bin', import.meta.url)));
@@ -33,6 +33,18 @@ describe('tooth crowns (decision log 22)', () => {
       expect(Math.sign(volume(p.positions, p.indices))).toBe(1);
     });
   }
+  it('the front teeth are drawn with their edges in line, the uppers over the lowers (decision log 56)', () => {
+    const edges = (bone: string) => {
+      const p = part(bone), low = bone === 'jaw', P = evenTeeth(p.positions, p.indices, low);
+      const teeth = components(P.length / 3, p.indices).map((vs) => ({ x: vs.reduce((s, v) => s + P[v * 3], 0) / vs.length, y: (low ? Math.max : Math.min)(...vs.map((v) => P[v * 3 + 1])) }));
+      return teeth.sort((a, b) => Math.abs(a.x) - Math.abs(b.x)).slice(0, 4).map((t) => t.y);
+    };
+    const up = edges('skull'), lo = edges('jaw');
+    for (const e of [up, lo]) expect(Math.max(...e) - Math.min(...e)).toBeLessThan(0.001);
+    const overlap = Math.min(...lo) - Math.max(...up);
+    expect(overlap).toBeGreaterThan(0.001);
+    expect(overlap).toBeLessThan(0.004);
+  });
   it('tongue sits inside the lower arch, below the crown tips, outward faces', () => {
     const lo = crownsOnly(part('jaw').positions, part('jaw').indices, true);
     const s = tongueShape(lo.positions);

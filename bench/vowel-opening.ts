@@ -6,7 +6,7 @@ import { driveSim, type Mode } from './lib/driveSim';
 import { coarticulate, MEASURED_VISEMES, parseDictionary, speechSegments, speechTimeline, textToSounds } from '../src/sim/speech';
 import { pack } from '../tools/pack-cmudict.mjs';
 
-const iters = +(process.env.ITERS ?? 6), mode = (process.env.MODE ?? 'muscles') as Mode, s = driveSim(mode, { maxIters: iters }), { sim, sideOf } = s, dict = parseDictionary(pack()), t = new Float64Array(3);
+const iters = +(process.env.ITERS ?? 6), mode = (process.env.MODE ?? 'muscles') as Mode, s = driveSim(mode, { maxIters: iters, ...JSON.parse(process.env.OPTS ?? '{}') }), { sim, sideOf } = s, dict = parseDictionary(pack()), t = new Float64Array(3);
 const words = (process.env.WORDS ?? 'pup bub mum tut fuf lul cup pop pip papa peep').split(' ');
 const vowels = new Set(MEASURED_VISEMES.filter((v) => v.kind === 'v').map((v) => v.name));
 for (const w of words) {
