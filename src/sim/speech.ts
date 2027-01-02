@@ -177,8 +177,8 @@ const PUCKER = DEFAULT_VISEMES.find((v) => v.name === 'U')!;
 
 function pucker(p: Pose, u: Pose, rest: Pose, k: number): Pose {
   const landmarks = Object.fromEntries(LIP_LANDMARKS.map((id) => {
-    const a = p.landmarks[id], b = u.landmarks[id], r = rest.landmarks[id];
-    return [id, [a[0] + k * (b[0] - r[0]), a[1], a[2] + k * (b[2] - r[2])] as [number, number, number]];
+    const a = p.landmarks[id], b = u.landmarks[id], r = rest.landmarks[id], f = id === 17 && getDrive() === 'muscles' ? 14 : id; // the lower lip's edge with the rest of it (decision log 57)
+    return [id, [a[0] + k * (b[0] - r[0]), a[1], a[2] + k * (u.landmarks[f][2] - rest.landmarks[f][2])] as [number, number, number]];
   }));
   const muscles = Object.fromEntries(Object.keys({ ...p.muscles, ...u.muscles }).map((n) => [n, Math.min(1, Math.max(0, (p.muscles?.[n] ?? 0) + k * ((u.muscles?.[n] ?? 0) - (rest.muscles?.[n] ?? 0))))]));
   return { jaw: p.jaw, landmarks, muscles };

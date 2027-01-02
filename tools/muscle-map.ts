@@ -2,7 +2,7 @@
 //   STEP=relaxed: stress-free shape with the lips together = the spring-driven face at rest without gravity, tets that
 //                 came out nearly flat blended back towards the mesh as built.
 //   STEP=map SHARD=k (0..3): for one jaw angle, passive skin displacement and displacement per unit activation (secant at 0.4,
-//                 0.25 s ramp + 0.5 s hold), right side and midline muscles; left = mirror image.
+//                 0.25 s ramp + 0.5 s hold, low viscosity so that it settles in that time), right side and midline muscles; left = mirror image.
 //                 ROUND=1: the same again around rounded lips (both peripheral orbicularis parts at 0.5; decision log 56).
 //   STEP=write: put the parts together into src/sim/muscleMap.data.ts.
 // Run: STEP=relaxed npx tsx tools/muscle-map.ts; for k in 0 1 2 3: STEP=map SHARD=$k [ROUND=1] npx tsx tools/muscle-map.ts; STEP=write npx tsx tools/muscle-map.ts
@@ -48,7 +48,7 @@ if (step === 'relaxed') {
   console.log(d.length / 4, 'nodes moved; lip gap', ((x[13 * 3 + 1] - x[14 * 3 + 1]) * 1e3).toFixed(2), 'mm, was', ((r[13 * 3 + 1] - r[14 * 3 + 1]) * 1e3).toFixed(2));
 } else if (step === 'map') {
   const k = +(process.env.SHARD ?? 0), jaw = (JAW[k] * Math.PI) / 180;
-  const s = make({ ...MUSCLE_ONLY, relaxed: JSON.parse(readFileSync(`${OUT}-relaxed.json`, 'utf8')) }, true), r = s.mesh.rest, tmp = new Float64Array(3);
+  const s = make({ ...MUSCLE_ONLY, viscosity: 0.03, relaxed: JSON.parse(readFileSync(`${OUT}-relaxed.json`, 'utf8')) }, true), r = s.mesh.rest, tmp = new Float64Array(3);
   const ids = [...new Set([...LAB_LANDMARKS, ...CONTROL_LANDMARKS.map((c) => c.id)])];
   const mirror = ids.map((id) => { let b = 0, bd = Infinity; ids.forEach((q, j) => { const d = Math.hypot(r[q * 3] + r[id * 3], r[q * 3 + 1] - r[id * 3 + 1], r[q * 3 + 2] - r[id * 3 + 2]); if (d < bd) { bd = d; b = j; } }); if (bd > 1e-3) throw new Error(`no mirror for ${id}`); return b; });
   const run = (muscles: Record<string, number>) => {

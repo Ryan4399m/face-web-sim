@@ -118,6 +118,11 @@ export interface FaceSimOptions {
    */
   foreheadGlide?: number;
   /**
+   * Vestibule (decision log 57): how far the lips and cheeks are free of the bone, sideways, above and below the mouth line (m).
+   * Overrides FaceMeshOptions.lipFreeRadii.
+   */
+  vestibule?: { side: number; up: number; down: number };
+  /**
    * Stress-free shape of the tissue where it differs from the mesh as built (node, then x, y, z offset in um, repeated):
    * the mesh has its lips 5.5 mm apart, a relaxed face has them together (decision log 51). Contact, bones, landmark
    * carriers and drawing still refer to the mesh as built. Ignored if it does not fit the mesh.
@@ -228,6 +233,8 @@ export class FaceSim {
   constructor(source: string | LoadedRig, opts: Partial<FaceSimOptions> = {}) {
     this.opts = { ...DEFAULT_SIM_OPTIONS, ...opts };
     if (typeof source === 'string') {
+      const v = this.opts.vestibule;
+      if (v) this.opts.mesh = { ...this.opts.mesh, lipFreeRadii: [v.side, v.up], lipFreeLower: v.down };
       this.mesh = buildFaceMesh(source, this.opts.mesh);
       if (this.opts.shape) {
         // fit to a person (headShape.ts): muscle regions are assigned on the generic face, then carried by the warp
@@ -674,7 +681,7 @@ export class FaceSim {
   step(): SolveResult {
     const st = this.stepState();
     const xPrev = this.x.slice();
-    const o = { maxIters: this.opts.maxIters, gradTol: this.opts.gradTol };
+    const o = { maxIters: Math.max(this.opts.maxIters, this.leastIters), gradTol: this.opts.gradTol };
     const solve = (s: StepState, oo: typeof o) =>
       this.opts.solver === 'newton'
         ? solveNewton(this.model, s, this.x, { ...oo, project: false, precond: 'laplacian' }, this.cache)
@@ -718,6 +725,8 @@ export class FaceSim {
 
   /** jaw angle of the last pose set (for the warm start) */
   private poseJaw = 0;
+  /** solve at least this many iterations per step, for poses that settle slowly (muscleDrive.ts) */
+  leastIters = 0;
 
   /**
    * Rotate the current positions of the tissue below the mouth line (and in front of the

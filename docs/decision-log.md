@@ -3279,6 +3279,58 @@ john asked for research into why the lips still do not move properly in "blue" a
 - "boom" opens 1.1 mm where the goal is about 3; the oo is short between two closures.
 - Playback is still slower than real time on slow machines.
 
+## 57. Lips come forward in "oo" (Jan 1)
+
+john found section 56 better but saw that in "blue spoon" the lips do not move towards the camera as real lips do; the muscles themselves looked good.
+
+**What real lips do.** Lip protrusion measured in speakers: upper lip 3.7-6.7 mm in Canadian French and up to 6.9 mm in one American speaker, under 2 mm in three other Americans (PMC3055290); 7 mm between /y/ and /i/, both lips together (Bonneau et al. 2009). Our goals, from the recorded speakers, ask for about 5 mm (upper) and 3.5 mm (lower) in "blue". The face of section 56 gave 0.6 and -0.6 mm.
+
+**What held the lips back.**
+1. *Attachment (main cause).* Deep tissue was fixed to the bone outside an ellipse of 30 x 17 mm around the mouth, at the corners 2-3 mm beyond the lip. Real lips and cheeks are free there: between them and the gums is a pocket, the vestibule. Its depth below the gum edge is 11.9-13.1 mm at the upper and 8.6-10.4 mm at the lower incisors (means of adults 31-50 and over 50, PMC10281317), which puts its floor 17-19 mm above and 22-24 mm below our mouth line. Outer ring held at 0.5, upper / lower lip forward:
+
+| Variant | Forward (mm) |
+|---|---|
+| as it was | 0.9 / 1.8 |
+| twice the muscle strength | 1.3 / 2.3 |
+| softer tissue; softer skin | 1 / 1.9; 0.6 / 1.5 |
+| 30 solver iterations | as it was |
+| free 45 mm sideways, 17 mm up and down | 2.3 / 3.1 |
+| **free 45 mm sideways, 19 up, 24 down** | **4.2 / 6.9** |
+| free 38 mm sideways, 19 up, 22 down | 3.7 / 6.6 |
+| free 55 mm sideways, 28 up and down | 6.1 / 7.5, the lips cross at full strength |
+
+   The sideways extent is an ASSUMPTION (tuned); the two heights are the deeper end of the measured range.
+2. *Goals.* Four lip landmarks had a forward goal of 0 because the source tables leave it out, and the lower lip edge only 1 mm. They now follow their neighbours.
+3. *Control.* The forward weight was small, and pulling harder brought three problems, each with its own fix:
+   - The correction of the muscle table fed itself: tense tissue answers less than the table says, which asked for more tension, until most muscles were fully on and stayed on after the word (face 8 mm from rest). The correction is now limited to 1 mm (3 mm for the lip opening).
+   - Muscles that pull the corners outward (platysma, buccinator, risorius) fought the ring, and the ring's inner part pressed the lips shut. Both now cost more in rounded, open poses, and the outer ring stops at 0.6 (0.4 for a wide mouth), near the 0.5 the table was measured at. Inference from our model, not from EMG.
+   - A strong forward weight on every sound kept the mouth nearly shut through whole sentences after an "oo" (opening error 1.9 mm). It now grows with how far forward the sound asks the lips to go.
+4. *Solver.* With 6 iterations per frame the pouted lips could slide over each other and catch: the same word ended either 1.4 or 0.3 mm open, depending on tiny differences. Now 12 iterations while the ring is active and 8 otherwise; lip contact 1e4 N/m (was 2e3), viscosity 0.06 s (was 0.03), cost of changing an activation 120 (was 40).
+
+**Measured** (raw: bench/results/lips-oo-forward.txt). Before = section 56.
+
+| | Before | After |
+|---|---|---|
+| "blue spoon", first oo: upper / lower lip forward | 0.5 / -0.3 mm | 3.1 / 2.1 mm |
+| "blue spoon", second oo | 1.1 / 0.7 mm | 3.4 / 2.1 mm |
+| Opening in those two | 3.3, 2.8 mm | 2.3, 2.5 mm |
+| Opening in the vowel of "pup" | 3.8 mm | 3.4 mm |
+| Farthest point from rest 1 s after the word, six phrases | not measured | 0.0 mm |
+| Jitter blue / pup / mum / spoon / mama | 1.9 / 1.5 / **0.6** / **1.3** / 2.0 um | 1.8 / 1.3 / 0.8 / 2.3 / 1.9 um |
+| Four sentences, goals read one frame ahead as in the app: opening / width error | **0.46** / 0.60 mm | 0.66 / 0.65 mm |
+| Same sentences, not read ahead: upper / lower lip forward error | 1.42 / 0.43 mm | 1.36 / 0.39 mm |
+| Held poses: speech / hand-set / lab | **1.16** / 2.51 / 1.75 mm | 1.23 / 2.40 / 1.68 mm |
+| Lower-lip crease in "blue" (99th percentile) | 25 degrees | 21 degrees |
+| Time per frame, "blue spoon": median / 95 % | **37 / 61 ms** | 76 / 186 ms |
+| Time per frame, a sentence: median / 95 % | **34 / 72 ms** | 60 / 146 ms |
+
+**Tried and not kept.** Raising the jaw by 1.5-3 degrees in "oo" (unstable); a goal that keeps both lips level front to back (more crossing); viscosity 0.1-0.15 (calm, but every opening late); correction rate halved; reading the goals 2-4 frames ahead (opening error 0.76-1.30 mm); forward weight 2-2.5 (0.5 mm more, but shaking or an open P); stopping the solver early at a loose tolerance (no time saved). The muscle table must be measured at the low viscosity 0.03, otherwise the tissue has not settled when it is read.
+
+**Open.**
+- Frames take about twice as long in "oo", so playback slows down there. This is the price of point 4.
+- The lower lip comes 2 mm forward where the goal is 3.5, and the lips open 0.3-1 mm less than in section 56.
+- "boom" opens 1.3 mm where the goal is about 3.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -3367,3 +3419,6 @@ john asked for research into why the lips still do not move properly in "blue" a
 - Thelen, Anderson, Delp. Generating Dynamic Simulations of Movement Using Computed Muscle Control. J. Biomechanics 36(3), 2003.
 - Löfqvist. Lip kinematics in long and short stop and fricative consonants. J. Acoust. Soc. Am. 117(2), 2005 (PMC1479427).
 - Nazari, Perrier, Chabanas, Payan. Shaping by stiffening: a modeling study for lips. Motor Control 15(1), 2011.
+- Depth of the vestibule beside the teeth in adults. PMC10281317, https://pmc.ncbi.nlm.nih.gov/articles/PMC10281317/
+- Lip protrusion in French and American English speakers. PMC3055290, https://pmc.ncbi.nlm.nih.gov/articles/PMC3055290/
+- Bonneau et al. Lip protrusion of French vowels. Interspeech 2009.
