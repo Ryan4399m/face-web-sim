@@ -135,7 +135,7 @@ export function speechSegments(items: TimelineItem[], table: Viseme[], sideOf: (
     if (!cache.has(it.name)) {
       const p = v && v.name !== 'rest' ? visemePose(v, sideOf) : restPose;
       let q = lips && v && v.name !== 'rest' ? standOut(middle, p, lips, CLOSURES.has(it.name) || it.name === 'PR') : p;
-      if (ROUNDING[it.name]) q = pucker(q, visemePose(PUCKER, sideOf), restPose, ROUNDING[it.name]);
+      if (ROUNDING[it.name]) q = pucker(q, visemePose(PUCKER, sideOf), restPose, ROUNDING[it.name], /^U[WH]$/.test(it.name));
       if (getDrive() === 'muscles' && /^[PBM]$/.test(it.name)) q = press(q);
       cache.set(it.name, size === 1 || CLOSURES.has(it.name) ? q : scaleFrom(restPose, q, size));
     }
@@ -174,11 +174,18 @@ export const SPEECH_LIPS = 0;
  */
 const ROUNDING: Record<string, number> = { UW: 0.75, UH: 0.45, OWa: 0.3, OWb: 0.6, OYa: 0.35, AO: 0.3, AWb: 0.35, W: 0.5 };
 const PUCKER = DEFAULT_VISEMES.find((v) => v.name === 'U')!;
+/**
+ * Share of the sideways part of ROUNDING that is used, and how much less (m, at ROUNDING 1, both lips together) the lips open in
+ * "oo" (UW, UH). With all of it the corners came in 7-8 mm, where the recorded readers stay under 5 mm in 95 of 100 "oo"s, and the
+ * mouth was an even slit with the teeth in view (decision log 60). Not with the switch "Pucker the lips": there the sides do close.
+ */
+export const OO = { pull: 0.5, close: 1e-3 };
 
-function pucker(p: Pose, u: Pose, rest: Pose, k: number): Pose {
+function pucker(p: Pose, u: Pose, rest: Pose, k: number, oo: boolean): Pose {
+  const pout = getPucker(), pull = pout ? 1 : OO.pull, shut = oo && !pout ? (k * OO.close) / 2 : 0, up = [0, 13], low = [14, 17];
   const landmarks = Object.fromEntries(LIP_LANDMARKS.map((id) => {
-    const a = p.landmarks[id], b = u.landmarks[id], r = rest.landmarks[id], f = id === 17 && getPucker() ? 14 : id; // the lower lip's edge with the rest of it
-    return [id, [a[0] + k * (b[0] - r[0]), a[1], a[2] + k * (u.landmarks[f][2] - rest.landmarks[f][2])] as [number, number, number]];
+    const a = p.landmarks[id], b = u.landmarks[id], r = rest.landmarks[id], f = id === 17 && pout ? 14 : id; // the lower lip's edge with the rest of it
+    return [id, [a[0] + k * pull * (b[0] - r[0]), a[1] - (up.includes(id) ? shut : low.includes(id) ? -shut : 0), a[2] + k * (u.landmarks[f][2] - rest.landmarks[f][2])] as [number, number, number]];
   }));
   const muscles = Object.fromEntries(Object.keys({ ...p.muscles, ...u.muscles }).map((n) => [n, Math.min(1, Math.max(0, (p.muscles?.[n] ?? 0) + k * ((u.muscles?.[n] ?? 0) - (rest.muscles?.[n] ?? 0))))]));
   return { jaw: p.jaw, landmarks, muscles };
