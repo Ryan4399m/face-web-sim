@@ -357,7 +357,7 @@ export function energy(m: TetModel, st: StepState, x: ArrayLike<number>): number
   return E;
 }
 
-export function externalEnergy(m: TetModel, st: StepState, x: ArrayLike<number>, withContact = true): number {
+export function externalEnergy(m: TetModel, st: StepState, x: ArrayLike<number>, withContact = true, withBend = true): number {
   let E = 0;
   const [gx, gy, gz] = st.gravity;
   const ih2 = Number.isFinite(st.h) ? 1 / (st.h * st.h) : 0;
@@ -383,7 +383,7 @@ export function externalEnergy(m: TetModel, st: StepState, x: ArrayLike<number>,
       const dx = x[i] - x[j], dy = x[i + 1] - x[j + 1], dz = x[i + 2] - x[j + 2];
       E += 0.5 * pr.k[q] * (dx * dx + dy * dy + dz * dz);
     }
-  if (st.bend) E += bendingEnergy(st.bend, x);
+  if (st.bend && withBend) E += bendingEnergy(st.bend, x);
   if (st.contact && withContact) E += contactEnergy(st.contact, x);
   return E;
 }
@@ -392,29 +392,40 @@ export function externalEnergy(m: TetModel, st: StepState, x: ArrayLike<number>,
 export function gradient(m: TetModel, st: StepState, x: ArrayLike<number>, g: Float64Array): number {
   g.fill(0);
   let E = 0;
-  const G = m.grad;
+  const G = m.grad, T = m.tets, F = Ftmp, P = Ptmp, visc = st.visc;
   const nq = tetCount(m);
   for (let q = 0; q < nq; q++) {
     const e = tetAt(m, q);
-    defGrad(m, x, e, Ftmp);
+    // defGrad and the force loop written out (decision log 59): the same sums in the same order
+    const a = T[e * 4] * 3, b = T[e * 4 + 1] * 3, c = T[e * 4 + 2] * 3, d = T[e * 4 + 3] * 3, o = e * 12;
+    const ax = G[o], ay = G[o + 1], az = G[o + 2], bx = G[o + 3], by = G[o + 4], bz = G[o + 5];
+    const cx = G[o + 6], cy = G[o + 7], cz = G[o + 8], dx = G[o + 9], dy = G[o + 10], dz = G[o + 11];
+    for (let i = 0; i < 3; i++) {
+      const xa = x[a + i], xb = x[b + i], xc = x[c + i], xd = x[d + i];
+      F[i * 3] = xa * ax + xb * bx + xc * cx + xd * dx;
+      F[i * 3 + 1] = xa * ay + xb * by + xc * cy + xd * dy;
+      F[i * 3 + 2] = xa * az + xb * bz + xc * cz + xd * dz;
+    }
     const V = m.vol[e];
-    E += V * (snhPsi(Ftmp, m.mu[e], m.lambda[e], Ptmp) + fiberPsi(m, e, Ftmp, Ptmp));
-    if (st.visc) E += V * viscPsi(m, st.visc, e, Ftmp, Ptmp);
-    for (let a = 0; a < 4; a++) {
-      const p = m.tets[e * 4 + a] * 3;
-      const dx = G[e * 12 + a * 3], dy = G[e * 12 + a * 3 + 1], dz = G[e * 12 + a * 3 + 2];
-      for (let i = 0; i < 3; i++) g[p + i] += V * (Ptmp[i * 3] * dx + Ptmp[i * 3 + 1] * dy + Ptmp[i * 3 + 2] * dz);
+    E += V * (snhPsi(F, m.mu[e], m.lambda[e], P) + fiberPsi(m, e, F, P));
+    if (visc) E += V * viscPsi(m, visc, e, F, P);
+    for (let i = 0; i < 3; i++) {
+      const p0 = P[i * 3], p1 = P[i * 3 + 1], p2 = P[i * 3 + 2];
+      g[a + i] += V * (p0 * ax + p1 * ay + p2 * az);
+      g[b + i] += V * (p0 * bx + p1 * by + p2 * bz);
+      g[c + i] += V * (p0 * cx + p1 * cy + p2 * cz);
+      g[d + i] += V * (p0 * dx + p1 * dy + p2 * dz);
     }
   }
-  E += externalEnergy(m, st, x, false);
-  E += addExternalGradient(m, st, x, g);
+  E += externalEnergy(m, st, x, false, false);
+  E += addExternalGradient(m, st, x, g, true);
   const fx = st.fixed;
   if (fx) for (let i = 0; i < m.n; i++) if (fx[i]) g[i * 3] = g[i * 3 + 1] = g[i * 3 + 2] = 0;
   return E;
 }
 
-/** Adds the external gradient; returns the contact energy (the only part not in externalEnergy(..., false)). */
-export function addExternalGradient(m: TetModel, st: StepState, x: ArrayLike<number>, g: Float64Array): number {
+/** Adds the external gradient; returns the contact energy, which externalEnergy(..., false) leaves out (withBend: and the bending energy). */
+export function addExternalGradient(m: TetModel, st: StepState, x: ArrayLike<number>, g: Float64Array, withBend = false): number {
   const [gx, gy, gz] = st.gravity;
   const ih2 = Number.isFinite(st.h) ? 1 / (st.h * st.h) : 0;
   for (let i = 0; i < m.n; i++) {
@@ -443,8 +454,8 @@ export function addExternalGradient(m: TetModel, st: StepState, x: ArrayLike<num
         g[j + c] -= f;
       }
     }
-  if (st.bend) bendingEnergy(st.bend, x, g); // its energy is counted in externalEnergy
-  return st.contact ? contactEnergy(st.contact, x, g) : 0;
+  const Eb = st.bend ? bendingEnergy(st.bend, x, g) : 0;
+  return (st.contact ? contactEnergy(st.contact, x, g) : 0) + (withBend ? Eb : 0);
 }
 
 /** Per-node diagonal of the external (inertia + attachment) Hessian: scalar * I3. */

@@ -43,6 +43,8 @@ interface Wall {
   /** spline samples every DX from X0: front face z and cusp line y (bone frame) */
   zf: Float64Array;
   yc: Float64Array;
+  /** nowhere does the spline through zf lie in front of this z */
+  zTop: number;
   /** +1: upper teeth (crown side = above the cusp line); -1: lower teeth (below it) */
   side: 1 | -1;
 }
@@ -82,18 +84,20 @@ const W_IN = 0.018, W_OUT = 0.022;
 /** m: a tagged node's push fades out over this distance past the other face of the block */
 const FADE = 0.001;
 
-/** Catmull-Rom value and derivative of samples f at x */
-function spline(f: Float64Array, x: number): [number, number] {
+/** value and derivative of the last spline() */
+let sv = 0, sd = 0;
+/** Catmull-Rom value and derivative of samples f at x, into sv and sd; returns sv */
+function spline(f: Float64Array, x: number): number {
   let u = (x - X0) / DX;
   u = Math.min(NX - 1.000001, Math.max(0, u));
   const i = Math.floor(u), t = u - i;
-  const p = (j: number) => f[Math.min(NX - 1, Math.max(0, j))];
-  const p0 = p(i - 1), p1 = p(i), p2 = p(i + 1), p3 = p(i + 2);
+  const p0 = f[i > 0 ? i - 1 : 0], p1 = f[i], p2 = f[i + 1], p3 = f[i + 2 < NX ? i + 2 : NX - 1];
   const m1 = (p2 - p0) / 2, m2 = (p3 - p1) / 2;
   const t2 = t * t, t3 = t2 * t;
-  const v = (2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2 + (t3 - t2) * m2;
+  sv = (2 * t3 - 3 * t2 + 1) * p1 + (t3 - 2 * t2 + t) * m1 + (-2 * t3 + 3 * t2) * p2 + (t3 - t2) * m2;
   const dv = (6 * t2 - 6 * t) * p1 + (3 * t2 - 4 * t + 1) * m1 + (-6 * t2 + 6 * t) * p2 + (3 * t2 - 2 * t) * m2;
-  return [v, dv / DX];
+  sd = dv / DX;
+  return sv;
 }
 
 /** smoothstep 0 -> 1 over u in [0, 1] and its derivative */
@@ -116,7 +120,9 @@ function buildWall(skull: SkullGeometry, bone: SkullBone, side: 1 | -1): Wall | 
   }
   for (let j = 1; j < NX; j++) if (!Number.isFinite(zf[j])) { zf[j] = zf[j - 1]; yc[j] = yc[j - 1]; }
   for (let j = NX - 2; j >= 0; j--) if (!Number.isFinite(zf[j])) { zf[j] = zf[j + 1]; yc[j] = yc[j + 1]; }
-  return { bone, zf, yc, side };
+  // a Hermite piece exceeds its end values by at most 4/27 (|m1| + |m2|), and |m| <= (max - min) / 2
+  const hi = Math.max(...zf), zTop = hi + 0.15 * (hi - Math.min(...zf));
+  return { bone, zf, yc, zTop, side };
 }
 
 export function buildTeethWall(mesh: FaceMesh, skull: SkullGeometry, k: number, margin: number): TeethWall | undefined {
@@ -128,7 +134,7 @@ export function buildTeethWall(mesh: FaceMesh, skull: SkullGeometry, k: number, 
   for (let v = 0; v < mesh.nNodes; v++) {
     const x = R[v * 3], y = R[v * 3 + 1], z = R[v * 3 + 2];
     if (mesh.bone[v] || Math.abs(x) >= W_OUT || y < my - 0.025 || y > my + 0.02) continue;
-    if (walls.every((w) => z > spline(w.zf, x)[0] + margin + 0.0003)) nodes.push(v);
+    if (walls.every((w) => z > spline(w.zf, x) + margin + 0.0003)) nodes.push(v);
   }
   return { nodes: Uint32Array.from(nodes), k, margin, walls, jawPivot: mesh.jawPivot, tag: new Int8Array(walls.length * nodes.length) };
 }
@@ -150,10 +156,12 @@ export function buildTeethWall(mesh: FaceMesh, skull: SkullGeometry, k: number, 
 function evalNode(w: Wall, margin: number, jaw: number, tag: number, x: number, y: number, z: number, out: Float64Array): boolean {
   const ax = Math.abs(x);
   if (ax >= W_OUT) return false;
-  const [zf, dzf] = spline(w.zf, x);
+  const near = tag === 2 ? -FADE : -4 * SOFT;
+  if (w.zTop + margin - z <= near) return false; // in front of the whole face: no need to look where exactly
+  const zf = spline(w.zf, x), dzf = sd;
   const A = zf + margin - z;
-  if (A <= (tag === 2 ? -FADE : -4 * SOFT)) return false;
-  const [yc, dyc] = spline(w.yc, x);
+  if (A <= near) return false;
+  const yc = spline(w.yc, x), dyc = sd;
   const Bv = w.side * (y - yc) + margin;
   const [f, df0] = smooth((W_OUT - ax) / (W_OUT - W_IN));
   const df = (df0 * -Math.sign(x)) / (W_OUT - W_IN);
@@ -211,17 +219,25 @@ function evalNode(w: Wall, margin: number, jaw: number, tag: number, x: number, 
 
 const tmp = new Float64Array(4);
 const B = [0, 0, 0];
+/** cos and sin of the last jaw angle */
+let angle = 0, cosA = 1, sinA = 0;
+function setAngle(jaw: number): void {
+  if (jaw !== angle) { angle = jaw; cosA = Math.cos(jaw); sinA = Math.sin(jaw); }
+}
+/** rotation of the wall's bone: into the world by (RC, RS) */
+let RC = 1, RS = 0;
 
-/** node position in the wall's bone frame (the jaw: rotated back by the jaw angle about the pivot) into B; returns [cos, sin] */
-function toBone(tw: TeethWall, w: Wall, jaw: number, x: ArrayLike<number>, i: number): [number, number] {
+/** node position in the wall's bone frame (the jaw: rotated back by the jaw angle about the pivot) into B; sets RC, RS */
+function toBone(tw: TeethWall, w: Wall, jaw: number, x: ArrayLike<number>, i: number): void {
   B[0] = x[i]; B[1] = x[i + 1]; B[2] = x[i + 2];
-  if (w.bone !== 'jaw' || jaw === 0) return [1, 0];
-  const [, py, pz] = tw.jawPivot, c = Math.cos(jaw), s = Math.sin(jaw);
+  if (w.bone !== 'jaw' || jaw === 0) { RC = 1; RS = 0; return; }
+  setAngle(jaw);
+  const py = tw.jawPivot[1], pz = tw.jawPivot[2], c = cosA, s = sinA;
   const y = B[1] - py, z = B[2] - pz;
   // inverse of y' = c y - s z, z' = s y + c z
   B[1] = py + c * y + s * z;
   B[2] = pz - s * y + c * z;
-  return [c, s];
+  RC = c; RS = s;
 }
 
 export function teethWallEnergy(tw: TeethWall, jaw: number, x: ArrayLike<number>, g?: Float64Array): number {
@@ -230,7 +246,8 @@ export function teethWallEnergy(tw: TeethWall, jaw: number, x: ArrayLike<number>
   tw.walls.forEach((w, wi) => {
     for (let j = 0; j < nN; j++) {
       const i = tw.nodes[j] * 3;
-      const [c, s] = toBone(tw, w, jaw, x, i);
+      toBone(tw, w, jaw, x, i);
+      const c = RC, s = RS;
       if (!evalNode(w, tw.margin, jaw, tw.tag[wi * nN + j], B[0], B[1], B[2], tmp)) continue;
       E += 0.5 * tw.k * tmp[0];
       if (!g) continue;
@@ -254,7 +271,8 @@ export function teethWallHessVec(tw: TeethWall, jaw: number, x: ArrayLike<number
   tw.walls.forEach((w, wi) => {
     for (let j = 0; j < nN; j++) {
       const i = tw.nodes[j] * 3;
-      const [c, s] = toBone(tw, w, jaw, x, i);
+      toBone(tw, w, jaw, x, i);
+      const c = RC, s = RS;
       if (!evalNode(w, tw.margin, jaw, tw.tag[wi * nN + j], B[0], B[1], B[2], tmp)) continue;
       const J0 = tmp[1], J1 = c * tmp[2] - s * tmp[3], J2 = s * tmp[2] + c * tmp[3];
       const jv = J0 * v[i] + J1 * v[i + 1] + J2 * v[i + 2], f = (tw.k * jv) / (4 * tmp[0]);
@@ -269,7 +287,8 @@ export function teethWallColumns(tw: TeethWall, jaw: number, x: ArrayLike<number
   tw.walls.forEach((w, wi) => {
     for (let j = 0; j < nN; j++) {
       const i = tw.nodes[j] * 3;
-      const [c, s] = toBone(tw, w, jaw, x, i);
+      toBone(tw, w, jaw, x, i);
+      const c = RC, s = RS;
       if (!evalNode(w, tw.margin + band, jaw, tw.tag[wi * nN + j], B[0], B[1], B[2], tmp)) continue;
       const J0 = tmp[1], J1 = c * tmp[2] - s * tmp[3], J2 = s * tmp[2] + c * tmp[3], L = Math.hypot(J0, J1, J2);
       if (L > 0) push(tw.nodes[j], [J0 / L, J1 / L, J2 / L]);
@@ -288,8 +307,8 @@ export function teethWallUpdateTags(tw: TeethWall, jaw: number, x: ArrayLike<num
     for (let j = 0; j < nN; j++) {
       toBone(tw, w, jaw, x, tw.nodes[j] * 3);
       if (Math.abs(B[0]) >= W_OUT) continue;
-      const A = spline(w.zf, B[0])[0] + tw.margin - B[2];
-      const Bv = w.side * (B[1] - spline(w.yc, B[0])[0]) + tw.margin;
+      const A = spline(w.zf, B[0]) + tw.margin - B[2];
+      const Bv = w.side * (B[1] - spline(w.yc, B[0])) + tw.margin;
       if (A <= 0) tw.tag[wi * nN + j] = 1;
       else if (Bv <= 0) tw.tag[wi * nN + j] = 2;
     }

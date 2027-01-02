@@ -4,7 +4,7 @@ import { boxMesh } from '../src/sim/boxMesh';
 import { boundaryLoops, buildFaceMesh, signedVolume, BONE_JAW, BONE_SKULL } from '../src/sim/faceMesh';
 import { allDefGrads, buildTetModel, energy, externalDiag, gradient, type StepState } from '../src/sim/model';
 import { allElementHessians, hessVec } from '../src/sim/hessian';
-import { EnvelopeLDL, nodeGraph, weightedLaplacian } from '../src/sim/linalg';
+import { EnvelopeLDL, nodeGraph, SparseLDL, weightedLaplacian } from '../src/sim/linalg';
 import { solveNewton } from '../src/sim/solvers';
 import { CONTROL_LANDMARKS } from '../src/sim/landmarks';
 
@@ -108,6 +108,18 @@ describe('incremental potential on the face mesh', () => {
     let err = 0;
     for (let i = 0; i < m.n; i++) err = Math.max(err, Math.abs(xs[i] - xTrue[i]));
     expect(err).toBeLessThan(1e-8);
+  });
+
+  it('sparse LDL^T gives the envelope factor\'s solution with fewer entries, in place too (decision log 59)', () => {
+    const gph = nodeGraph(m), val = weightedLaplacian(m, gph, new Float64Array(m.nt).fill(1e4), externalDiag(m, st));
+    const env = new EnvelopeLDL(gph, val), sp = new SparseLDL(gph, val);
+    const b = perturbed(new Float64Array(m.n * 3), 1, 23), xe = new Float64Array(m.n * 3), xs = b.slice();
+    env.solve3(b, xe);
+    sp.solve3(xs, xs);
+    let err = 0, size = 0;
+    for (let i = 0; i < xe.length; i++) { err = Math.max(err, Math.abs(xs[i] - xe[i])); size = Math.max(size, Math.abs(xe[i])); }
+    expect(err / size).toBeLessThan(1e-10);
+    expect(sp.envelopeSize).toBeLessThan(env.envelopeSize);
   });
 });
 

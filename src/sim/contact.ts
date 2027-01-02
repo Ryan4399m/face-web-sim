@@ -162,18 +162,20 @@ function nearest(c: Contact, s: Surface, x: ArrayLike<number>, i: number, r: num
   const gr = rig ?? s.dyn;
   if (rig) toBody(c, rig.body, P);
   // a lip grid is built at the surface snapshot; vertices have since moved by <= slack
-  const span = gr ? Math.ceil((r + (s.dyn?.slack ?? 0)) / gr.cell) : Infinity;
-  if (gr && span <= 4) {
+  const reach = r + (s.dyn?.slack ?? 0) + 1e-9;
+  if (gr && reach <= 4 * gr.cell) {
     candBuf.length = 0;
     // each triangle once (it is registered in every cell its box touches)
     const nt = s.tris.length / 3;
     if (!s.stamp || s.stamp.length < nt) s.stamp = new Uint32Array(nt);
     const stamp = s.stamp, stampNo = ++stampCounter;
-    const ci = Math.floor(P[0] / gr.cell), cj = Math.floor(P[1] / gr.cell), ck = Math.floor(P[2] / gr.cell);
-    // triangles are registered in every cell their box touches, so the cells within
-    // ceil(r / cell) hold every triangle within r
-    for (let a = -span; a <= span; a++) for (let b = -span; b <= span; b++) for (let d = -span; d <= span; d++) {
-      const cell = gr.grid.get(gkey(ci + a, cj + b, ck + d));
+    // triangles are registered in every cell their box touches, so the cells that meet the
+    // cube of half width reach around P hold every triangle within r
+    const i0 = Math.floor((P[0] - reach) / gr.cell), i1 = Math.floor((P[0] + reach) / gr.cell);
+    const j0 = Math.floor((P[1] - reach) / gr.cell), j1 = Math.floor((P[1] + reach) / gr.cell);
+    const k0 = Math.floor((P[2] - reach) / gr.cell), k1 = Math.floor((P[2] + reach) / gr.cell);
+    for (let a = i0; a <= i1; a++) for (let b = j0; b <= j1; b++) for (let d = k0; d <= k1; d++) {
+      const cell = gr.grid.get(gkey(a, b, d));
       if (cell) for (const f of cell) if (stamp[f] !== stampNo) { stamp[f] = stampNo; candBuf.push(f); }
     }
     const over = gr.grid.get(-1);
@@ -261,7 +263,9 @@ export function contactEnergy(c: Contact, x: ArrayLike<number>, g?: Float64Array
   c.pairings.forEach((pr, p) => {
     for (let a = 0; a < pr.nodes.length; a++) {
       const t = pr.t[a];
-      if (!mayTouch(c, p, a) || !narrow(c, p, a, x, t)) continue;
+      if (!mayTouch(c, p, a)) continue;
+      const near = c.broad![p];
+      if (near.fresh[a] && !(near.hit[a] && near.hit[a]!.d < t)) continue;
       const i = pr.nodes[a] * 3, rigid = !!pr.surf.rigid;
       // sum over every triangle within t (not only the nearest): each term is C1, so the
       // sum is too; a min over triangles has gradient jumps where the nearest triangle
@@ -518,7 +522,9 @@ function prepare(c: Contact, x: ArrayLike<number>, band = 0): void {
       if (b.dist[a] - motion > t + band) { b.cand[a] = 0; continue; }
       if (b.dist[a] === -Infinity || motion > 0) {
         // retake this node's snapshot
-        const hit = nearest(c, pr.surf, x, v, t + BROAD_PAD);
+        // the surface can be no farther than it was plus the motion since: search only that far
+        const r = Math.min(t + BROAD_PAD, b.hit[a] && b.dist[a] >= 0 ? (b.dist[a] + motion) * (1 + 1e-9) + 1e-9 : Infinity);
+        const hit = nearest(c, pr.surf, x, v, r);
         b.dist[a] = hit ? hit.d : t + BROAD_PAD;
         b.hit[a] = hit; b.fresh[a] = 1;
         b.x0[a * 3] = x[v * 3]; b.x0[a * 3 + 1] = x[v * 3 + 1]; b.x0[a * 3 + 2] = x[v * 3 + 2];

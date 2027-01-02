@@ -198,3 +198,111 @@ export class EnvelopeLDL {
     return this.env.length;
   }
 }
+
+/**
+ * Greedy minimum-degree elimination of the node graph: the order, and for each eliminated
+ * node its neighbours at that moment, which are the rows of its column of L.
+ */
+function minDegree(g: NodeGraph): { order: Uint32Array; cols: Uint32Array[] } {
+  const n = g.n, adj: Set<number>[] = [], deg = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    const s = new Set<number>();
+    for (let p = g.ptr[i]; p < g.ptr[i + 1]; p++) if (g.idx[p] !== i) s.add(g.idx[p]);
+    adj.push(s); deg[i] = s.size;
+  }
+  const order = new Uint32Array(n), cols: Uint32Array[] = [];
+  for (let q = 0; q < n; q++) {
+    let b = -1, db = Infinity;
+    for (let i = 0; i < n; i++) if (deg[i] < db) { b = i; db = deg[i]; }
+    const nb = Uint32Array.from(adj[b]);
+    for (const u of nb) {
+      const s = adj[u];
+      s.delete(b);
+      for (const v of nb) if (v !== u) s.add(v);
+      deg[u] = s.size;
+    }
+    deg[b] = 0x7fffffff;
+    adj[b] = new Set();
+    order[q] = b;
+    cols.push(nb);
+  }
+  return { order, cols };
+}
+
+/**
+ * Sparse LDL^T factor with a minimum-degree order (Davis, "Direct Methods for Sparse Linear
+ * Systems", 2006, ch. 4 and 7). On the face L has 50 thousand entries where the envelope of
+ * EnvelopeLDL has several times more, and each solve passes over them twice (decision log 59).
+ */
+export class SparseLDL {
+  readonly n: number;
+  private order: Uint32Array; // new -> old
+  private ptr: Uint32Array; // columns of L without the unit diagonal
+  private row: Uint32Array;
+  private val: Float64Array;
+  private d: Float64Array;
+  private y: Float64Array;
+
+  constructor(g: NodeGraph, val: Float64Array) {
+    const n = (this.n = g.n), { order, cols } = minDegree(g);
+    this.order = order;
+    const inv = new Uint32Array(n);
+    for (let i = 0; i < n; i++) inv[order[i]] = i;
+    const ptr = (this.ptr = new Uint32Array(n + 1)), count = new Uint32Array(n + 1);
+    for (let j = 0; j < n; j++) ptr[j + 1] = ptr[j] + cols[j].length;
+    const row = (this.row = new Uint32Array(ptr[n])), L = (this.val = new Float64Array(ptr[n]));
+    for (let j = 0; j < n; j++) {
+      const c = cols[j].map((v) => inv[v]).sort();
+      row.set(c, ptr[j]);
+      for (const i of c) count[i + 1]++;
+    }
+    // columns of each row, ascending
+    for (let i = 0; i < n; i++) count[i + 1] += count[i];
+    const fill = count.slice(), rowCols = new Uint32Array(ptr[n]);
+    for (let j = 0; j < n; j++) for (let p = ptr[j]; p < ptr[j + 1]; p++) rowCols[fill[row[p]]++] = j;
+    // up-looking factorisation, one row at a time
+    const d = (this.d = new Float64Array(n)), y = new Float64Array(n), end = ptr.slice(0, n);
+    for (let k = 0; k < n; k++) {
+      const old = order[k];
+      let dk = 0;
+      for (let p = g.ptr[old]; p < g.ptr[old + 1]; p++) {
+        const j = inv[g.idx[p]];
+        if (j === k) dk = val[p];
+        else if (j < k) y[j] = val[p];
+      }
+      for (let q = count[k]; q < count[k + 1]; q++) {
+        const j = rowCols[q], yj = y[j];
+        y[j] = 0;
+        for (let p = ptr[j]; p < end[j]; p++) y[row[p]] -= L[p] * yj;
+        const l = yj / d[j];
+        dk -= l * yj;
+        L[end[j]++] = l;
+      }
+      if (!(dk > 0)) throw new Error(`matrix not positive definite at row ${k}`);
+      d[k] = dk;
+    }
+    this.y = new Float64Array(3 * n);
+  }
+
+  /** Solve (A (x) I3) x = b for interleaved xyz vectors (x may be b). */
+  solve3(b: Float64Array, x: Float64Array): void {
+    const { n, order, ptr, row, val, d, y } = this;
+    for (let i = 0; i < n; i++) { const p = order[i] * 3; y[i * 3] = b[p]; y[i * 3 + 1] = b[p + 1]; y[i * 3 + 2] = b[p + 2]; }
+    for (let j = 0; j < n; j++) {
+      const y0 = y[j * 3], y1 = y[j * 3 + 1], y2 = y[j * 3 + 2];
+      for (let p = ptr[j], e = ptr[j + 1]; p < e; p++) { const i = row[p] * 3, l = val[p]; y[i] -= l * y0; y[i + 1] -= l * y1; y[i + 2] -= l * y2; }
+    }
+    for (let j = n - 1; j >= 0; j--) {
+      const s = 1 / d[j];
+      let y0 = y[j * 3] * s, y1 = y[j * 3 + 1] * s, y2 = y[j * 3 + 2] * s;
+      for (let p = ptr[j], e = ptr[j + 1]; p < e; p++) { const i = row[p] * 3, l = val[p]; y0 -= l * y[i]; y1 -= l * y[i + 1]; y2 -= l * y[i + 2]; }
+      y[j * 3] = y0; y[j * 3 + 1] = y1; y[j * 3 + 2] = y2;
+    }
+    for (let i = 0; i < n; i++) { const p = order[i] * 3; x[p] = y[i * 3]; x[p + 1] = y[i * 3 + 1]; x[p + 2] = y[i * 3 + 2]; }
+  }
+
+  /** stored entries of L */
+  get envelopeSize(): number {
+    return this.val.length;
+  }
+}
