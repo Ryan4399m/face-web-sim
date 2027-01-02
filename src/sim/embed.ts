@@ -268,16 +268,16 @@ export function wrapPoints(rest: ArrayLike<number>, tris: ArrayLike<number>, pts
   const out: Wrap = { tri: new Uint32Array(np * 3), b: new Float32Array(np * 3), h: new Float32Array(np), r: new Float32Array(np * 3) };
   for (let p = 0; p < np; p++) {
     const P = [pts[p * 3], pts[p * 3 + 1], pts[p * 3 + 2]];
-    let best = Infinity, bt = 0, bb: [number, number, number] = [1, 0, 0];
+    let best = Infinity, reach = Infinity, bt = 0, bb: [number, number, number] = [1, 0, 0];
     for (let t = 0; t < nt; t++) {
       // lower bound of the distance to the triangle: skip far ones
-      const dc = Math.hypot(P[0] - cen[t * 3], P[1] - cen[t * 3 + 1], P[2] - cen[t * 3 + 2]) - rad[t];
-      if (dc * dc >= best || (allowed && !allowed(p, t))) continue;
+      const dx = P[0] - cen[t * 3], dy = P[1] - cen[t * 3 + 1], dz = P[2] - cen[t * 3 + 2], far = reach + rad[t];
+      if (dx * dx + dy * dy + dz * dz >= far * far || (allowed && !allowed(p, t))) continue;
       const a = V(tris[t * 3]), b = V(tris[t * 3 + 1]), c = V(tris[t * 3 + 2]);
       const w = closestBary(P, a, b, c);
       const q = [0, 1, 2].map((k) => w[0] * a[k] + w[1] * b[k] + w[2] * c[k]);
       const d2 = (P[0] - q[0]) ** 2 + (P[1] - q[1]) ** 2 + (P[2] - q[2]) ** 2;
-      if (d2 < best) { best = d2; bt = t; bb = w; }
+      if (d2 < best) { best = d2; reach = Math.sqrt(d2); bt = t; bb = w; }
     }
     const ids = [tris[bt * 3], tris[bt * 3 + 1], tris[bt * 3 + 2]];
     const q = [0, 1, 2].map((k) => bb[0] * rest[ids[0] * 3 + k] + bb[1] * rest[ids[1] * 3 + k] + bb[2] * rest[ids[2] * 3 + k]);

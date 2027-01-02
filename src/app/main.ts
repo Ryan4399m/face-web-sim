@@ -18,6 +18,7 @@ import type { FromWorker, ToWorker } from './sim.worker';
 import { initPhotoPanel } from './photoPanel';
 import { fitShapeWarp, landmarkNeighbours, mirrorMap, shapeOffsets, warpSkull, type ShapeWarp } from '../sim/headShape';
 import { canalPoint, earMesh, placeEar } from '../sim/ear';
+import { deformBrows, plantBrows, type BrowMesh } from '../sim/brow';
 import { applyGains, setDrive } from '../sim/muscleTargets';
 import { initVoicePanel } from './voicePanel';
 import { MEASURED_VISEMES, parseDictionary, speechSegments, speechTimeline, textToSounds, type Dictionary } from '../sim/speech';
@@ -199,6 +200,42 @@ function buildEars(restAll: Float32Array) {
     ears.push(mesh);
     scene.add(mesh);
   }
+}
+// ---------------------------------------------------------------- eyebrows (display only, planted on the smooth skin; src/sim/brow.ts)
+const browMat = new THREE.MeshStandardMaterial({ color: 0x3a281d, vertexColors: true, roughness: 0.8, side: THREE.DoubleSide });
+let brows: { mesh: THREE.Mesh; brow: BrowMesh; on: THREE.BufferGeometry } | undefined;
+function clearBrows() {
+  if (!brows) return;
+  scene.remove(brows.mesh);
+  brows.mesh.geometry.dispose();
+  brows = undefined;
+}
+/** Not on a loaded rig (no landmarks) nor on the Face Cap head (its texture has eyebrows). */
+const browsOn = () => $<HTMLInputElement>('showBrows').checked && !isRig && !!(skin?.visible || skinRender?.mesh.visible);
+/** Keep the eyebrows on the smooth skin (also over the raw mesh, whose coarse facets would bunch the hairs). */
+function updateBrows(moved: boolean) {
+  const show = browsOn();
+  if (brows) { moved ||= show && !brows.mesh.visible; brows.mesh.visible = show; } // not updated while hidden
+  if (!show || !skinRender) return;
+  const on = skinRender.mesh.geometry;
+  if (brows?.on !== on) {
+    clearBrows();
+    const brow = plantBrows(skinRender.r.rest, skinRender.r.tris, rest!);
+    const geo = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal']) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(brow.colors.length), 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('color', new THREE.BufferAttribute(brow.colors, 3));
+    geo.setIndex(new THREE.BufferAttribute(brow.indices, 1));
+    const mesh = new THREE.Mesh(geo, browMat);
+    mesh.renderOrder = 3; // after the skin, also when that is see-through
+    mesh.frustumCulled = false;
+    scene.add(mesh);
+    brows = { mesh, brow, on };
+    moved = true;
+  }
+  if (!moved) return;
+  const { position, normal } = brows.mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
+  deformBrows(brows.brow, on.attributes.position.array, on.attributes.normal.array, position.array as Float32Array, normal.array as Float32Array);
+  position.needsUpdate = normal.needsUpdate = true;
 }
 // ---------------------------------------------------------------- head fitted to a person (src/sim/headShape.ts)
 let headShape: ShapeWarp | undefined;
@@ -740,6 +777,9 @@ const setOpacity = (v: number) => {
   innerMat.visible = v >= 1; // see-through skin: show the inner layers, not the dark inside
   skinMat.depthWrite = v >= 1;
   skinMat.needsUpdate = true;
+  browMat.opacity = v;
+  browMat.transparent = v < 1;
+  browMat.needsUpdate = true;
   if (facecap) {
     const fm = facecap.head.material as THREE.MeshStandardMaterial;
     fm.opacity = v; fm.transparent = v < 1; fm.depthWrite = v >= 1; fm.needsUpdate = true;
@@ -759,6 +799,7 @@ $<HTMLInputElement>('showBone').onchange = (e) => setLayer('showBone', (e.target
 $<HTMLInputElement>('showSkull').onchange = () => applyVisibility();
 $<HTMLInputElement>('showTeeth').onchange = () => applyVisibility();
 $<HTMLInputElement>('showEars').onchange = () => applyVisibility();
+$<HTMLInputElement>('showBrows').onchange = () => { latest ??= lastX?.slice(); }; // refresh geometry once
 $<HTMLInputElement>('lipWire').onchange = () => applyVisibility();
 $('xray').onclick = () => { setOpacity(0.25); setLayer('showMuscleMesh', true); $<HTMLInputElement>('showSkull').checked = true; applyVisibility(); };
 $('skinView').onclick = () => { setOpacity(1); setLayer('showMuscleMesh', false); setLayer('showBone', false); $<HTMLInputElement>('showSkull').checked = false; applyVisibility(); };
@@ -869,7 +910,7 @@ function frame() {
     });
     const td = performance.now();
     for (const e of [skinRender, ...muscleRenders]) {
-      if (!e || !(e.mesh.visible || (e === skinRender && skinBacking?.visible))) continue;
+      if (!e || !(e.mesh.visible || (e === skinRender && (skinBacking?.visible || browsOn())))) continue;
       deformRender(e.r, latest, e.pos.array as Float32Array);
       e.pos.needsUpdate = true;
       e.mesh.geometry.computeVertexNormals();
@@ -880,6 +921,7 @@ function frame() {
       pa.needsUpdate = true;
       weldedNormals(facecap.head.geometry, facecap.weld);
     }
+    updateBrows(true);
     deformMs = performance.now() - td;
     for (const [id, h] of handles) {
       const v = lmNode(id);
@@ -893,7 +935,7 @@ function frame() {
     }
     lastX = latest;
     latest = undefined;
-  }
+  } else updateBrows(false);
   controls.update();
   renderer.render(scene, camera);
 }
