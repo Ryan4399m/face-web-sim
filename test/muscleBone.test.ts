@@ -26,4 +26,16 @@ describe('muscles lie on the skull, in the face (decision log 55)', () => {
   it('the mouth ring ends beside the mouth corner', () => {
     fb.names.forEach((n, m) => { if (n.startsWith('orbicularis oris')) for (const e of tetsOf(m)) expect(Math.abs(centroid(e)[0])).toBeLessThan(0.0385); });
   });
+  it('the mouth ring is one sheet from the lip edge to its outer border (decision log 61)', () => {
+    const y0 = -4.27, oris = (m: number) => m >= 0 && fb.names[m].startsWith('orbicularis oris');
+    for (let e = 0; e < fb.muscle.length; e++) {
+      const T = mesh.skinTris, f = mesh.tetTri[e] * 3, l = mesh.tetLayer[e];
+      if ((l !== 1 && l !== 2) || [0, 1, 2].some((k) => T[f + k] >= mesh.nFace!)) continue;
+      const [x, y] = [0, 1].map((c) => [0, 1, 2].reduce((a, k) => a + (r[T[f + k] * 3 + c] * 100) / 3, 0));
+      if (Math.hypot(x / 3.3, (y - y0) / 2.6) < 1) expect(oris(fb.muscle[e]) || oris(fb.muscle2![e])).toBe(true);
+    }
+    // drawn: the outer part begins 1-4 mm inside the edge of the inner part, so no crack shows
+    const edge = (n: string, v: number) => { const rb = fb.ribbons![fb.names.indexOf(`orbicularis oris ${n}`)], p = ribbonPositions(mesh, rb), q = Array.from({ length: p.length / 3 }, (_, i) => i).find((i) => rb.uv[i * 2 + 1] === v && rb.uv[i * 2] === 0.5)!; return Math.abs(p[q * 3 + 1] * 100 - y0); };
+    for (const h of ['upper', 'lower']) { const d = edge(`${h} marginal`, 1) - edge(`${h} peripheral`, 0); expect(d).toBeGreaterThan(0.1); expect(d).toBeLessThan(0.4); }
+  });
 });
