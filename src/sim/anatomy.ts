@@ -12,7 +12,7 @@ import type { Fibers } from './model';
 type P2 = [number, number];
 export type MuscleShape =
   | { kind: 'line'; from: P2; to: P2; radius: number } // fibres along from -> to
-  | { kind: 'ring'; center: P2; radii: P2; inner: number; outer: number; /** no muscle closer than this to the midline (cm): where the ring is tied to bone (decision log 39) */ medial?: number; /** only the part above / below the ring's centre line */ half?: 'up' | 'low'; /** half-width (cm) of the outer edge: the ring narrows sideways towards it instead of keeping its proportions (decision log 55) */ outerX?: number } // circumferential (sphincter)
+  | { kind: 'ring'; center: P2; radii: P2; inner: number; outer: number; /** no muscle closer than this to the midline (cm): where the ring is tied to bone (decision log 39) */ medial?: number; /** only the part above / below the ring's centre line */ half?: 'up' | 'low'; /** half-width (cm) of the outer edge: the ring narrows sideways towards it instead of keeping its proportions (decision log 55) */ outerX?: number; /** semi-axes (cm) of the inner edge where it is not the outer one scaled down: a part that begins where the part inside it ends (decision log 61) */ innerAxes?: P2; /** drawing only: how far (cm) the inner edge is tucked into the part inside it, so that no crack shows between them */ tuck?: number } // circumferential (sphincter)
   | { kind: 'sheet'; xRange: P2; yRange: P2; dir: P2 } // parallel fibres
   /**
    * Anatomical muscle (decision log 38): a curved path from origin to insertion (frontal cm,
@@ -137,13 +137,15 @@ export const GENERIC_MUSCLES: MuscleDef[] = [
  */
 /** the ring ends at the modiolus, ~1 cm beside the mouth corner (decision logs 39, 55) */
 const ORIS_X = 3.4;
-const orisPart = (name: string, half: 'up' | 'low', inner: number, outer: number, radii: P2, outerX?: number): MuscleDef =>
-  ({ name: `orbicularis oris ${name}`, side: 'mid', sigma: SIGMA_MAX, layers: DEEP, lab: true, shape: { kind: 'ring', center: [0, -4.27], radii, inner, outer, half, outerX } });
+/** semi-axes (cm) of the line where the inner parts end and the outer parts begin: the muscle is one sheet, without a gap (decision log 61) */
+const ORIS_BORDER: P2 = [1.9, 1.5];
+const orisPart = (name: string, half: 'up' | 'low', inner: number, outer: number, radii: P2, outerX?: number, more: { innerAxes?: P2; tuck?: number } = {}): MuscleDef =>
+  ({ name: `orbicularis oris ${name}`, side: 'mid', sigma: SIGMA_MAX, layers: DEEP, lab: true, shape: { kind: 'ring', center: [0, -4.27], radii, inner, outer, half, outerX, ...more } });
 export const ORIS_PARTS = ['orbicularis oris upper marginal', 'orbicularis oris lower marginal', 'orbicularis oris upper peripheral', 'orbicularis oris lower peripheral'];
 export const MUSCLE_ONLY_MUSCLES: MuscleDef[] = [
-  orisPart('upper marginal', 'up', 0.2, 0.95, [2.15, 1.0]), orisPart('lower marginal', 'low', 0.2, 0.95, [2.15, 1.0]),
+  orisPart('upper marginal', 'up', 0.2, 1, ORIS_BORDER, undefined, { innerAxes: [1.8, 0.2] }), orisPart('lower marginal', 'low', 0.2, 1, ORIS_BORDER, undefined, { innerAxes: [1.8, 0.2] }),
   // rounder than the mouth opening: this is what pushes the lips forward (decision log 56)
-  orisPart('upper peripheral', 'up', 1, 1.8, [1.9, 1.5], ORIS_X), orisPart('lower peripheral', 'low', 1, 1.8, [1.9, 1.5], ORIS_X),
+  orisPart('upper peripheral', 'up', 1, 1.8, ORIS_BORDER, ORIS_X, { tuck: 0.25 }), orisPart('lower peripheral', 'low', 1, 1.8, ORIS_BORDER, ORIS_X, { tuck: 0.25 }),
   ...GENERIC_MUSCLES.filter((m) => m.name !== 'orbicularis oris'),
 ];
 
@@ -190,8 +192,8 @@ function softWeight(s: number): number {
 
 /** Semi-axes (cm) of a ring's ellipse at s: 0 = inner edge, 1 = outer edge. */
 function ringAxes(r: Extract<MuscleShape, { kind: 'ring' }>, s: number): P2 {
-  const k = r.inner + s * (r.outer - r.inner), x0 = r.inner * r.radii[0];
-  return [r.outerX === undefined ? k * r.radii[0] : x0 + s * (r.outerX - x0), k * r.radii[1]];
+  const [x0, y0] = r.innerAxes ?? [r.inner * r.radii[0], r.inner * r.radii[1]], x1 = r.outerX ?? r.outer * r.radii[0];
+  return [x0 + s * (x1 - x0), y0 + s * (r.outer * r.radii[1] - y0)];
 }
 
 interface Hit { w: number; dir: P2; t: number }
@@ -449,7 +451,7 @@ function muscleRibbons(mesh: FaceMesh, inst: Instance[]): Ribbon[] {
           taper *= Math.pow(Math.sin(Math.PI * Math.min(1, 0.08 + u * 0.92)), 0.35);
           if (I.originBone && u < ORIGIN_FRAC) depth += (L - 0.15 - depth) * (1 - u / ORIGIN_FRAC) ** 2;
         } else if (s.kind === 'ring') {
-          const ang = s.half ? (u + (s.half === 'low' ? 1 : 0)) * Math.PI : u * 2 * Math.PI, [ra, rb] = ringAxes(s, (v + 1) / 2);
+          const ang = s.half ? (u + (s.half === 'low' ? 1 : 0)) * Math.PI : u * 2 * Math.PI, [a0, b0] = ringAxes(s, (v + 1) / 2), tuck = ((s.tuck ?? 0) * (1 - v)) / 2, ra = a0 - tuck, rb = b0 - tuck;
           p = [s.center[0] + Math.cos(ang) * ra, s.center[1] + Math.sin(ang) * rb];
           if (s.half) taper *= Math.pow(Math.sin(Math.PI * Math.min(1, 0.04 + u * 0.92)), 0.35);
           if (s.medial && Math.abs(p[0]) < s.medial) p = [Math.sign(p[0] || -1) * s.medial, p[1]]; // pinned to its bony attachment

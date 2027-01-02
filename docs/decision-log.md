@@ -3418,6 +3418,38 @@ Mean jitter blue 1.9 -> 1.8, mushroom 0.2 -> 0.2, spoon 1.3 -> 1.4 um; largest s
 **Limits.** The opening is smaller, not round, and the teeth still show in "blue" and "spoon". Closing by 2 mm hides them more, but then "blue" opens 1.8 mm, under
 the 2 mm that section 56 asks for. The recorded speakers open about as far as before, so the smaller opening is a choice for the eye.
 
+## 61. The mouth ring is one sheet (Jan 2)
+
+**Request.** With the skin hidden, john saw teeth and bone between the lip part of the mouth muscle and the ring around it, and asked whether that gap has a reason.
+
+**It had none.** Orbicularis oris has a marginal part in the red lip and a larger peripheral part around and behind it; anatomy texts describe no
+opening between them (Kenhub puts the border at the edge of the lips; "Lips and Chin" has the peripheral part further back and the marginal one mostly in the vermilion). In our model
+the two were given as separate ellipses with 2.5 mm between them from the start (section 51), and 5.5 mm after the outer one was made rounder (section 56). At the midline the drawn parts were 5.8 mm apart above and
+5.3 mm below, and 48 tets in between were passive tissue, so it was in the simulation too, not only in the drawing (`bench/lip-ring.ts`).
+
+**Change.** Both parts now share one border line (`ORIS_BORDER`, 1.9 x 1.5 cm from the mouth centre), and the 48 tets belong to the inner part. Its fibres run from
+along the lip edge to along the border. In the drawing the outer part is tucked 2.5 mm into the inner one; with edges that only met, a hairline crack showed. The muscle table was measured again.
+
+**Measured** (raw: bench/results/lip-ring.txt; four sentences, 540 frames, unless noted):
+
+| | Before | After | Tried: gap given to the outer parts |
+|---|---|---|---|
+| Opening / width error | 0.56 / 0.45 mm | 0.57 / 0.45 mm | 0.61 / 0.42 mm |
+| Upper / lower lip forward error | 1.46 / 0.45 mm | 1.42 / 0.44 mm | 1.63 / 0.55 mm |
+| Upper lip forward in "blue" | 0.3 mm | 0.3 mm | -0.5 mm |
+| Mean jitter blue / pup / mum / spoon / mama | 1.8 / 1.5 / 0.6 / 1.4 / 2.0 um | 1.5 / 1.8 / 0.7 / 1.9 / 2.2 um | 2.6 / 2.6 / - / - / - um |
+| Held poses: speech / hand-set / lab | 1.16 / 2.51 / 1.75 mm | 1.16 / 2.52 / 1.74 mm | - |
+| Time per frame (`bench/frame-cost.ts`, second run) | 15.1 ms | 15.1 ms | - |
+
+Giving the gap to the outer parts would put the border nearer the edge of the red lip, as in anatomy, but it pulls the lips back in "oo". An inner part with
+a rounder inner edge moved the face equally well, but its fibres circled the middle of the lip instead of running along it, and jitter rose in "spoon" and "mama" (3.7 and 4.1 um).
+
+**Pucker switch.** Its table was NOT measured again. New measurements around rounded lips went wrong: in one the forehead muscle "moved" the lip by 12 mm, because the lips had
+slid past each other, and the face shook in "blue" (196 um). With 12 or 25 solver steps the table was better but "oo" opened 0.9-1.0 instead of 2.7 mm in "blue". With the table of section 57
+on the new muscle the switch behaves as before ("blue": opening 2.5 mm, lips 3.4 / 2.1 mm forward, jitter 1.5 um). "boom" is a little worse: opening 0.9 instead of 1.3 mm, jitter 3.6 instead of 1.8 um.
+
+**Limits.** The border lies about 5 mm outside the red lip, further out than in anatomy. The parts do not overlap in depth, as real ones do. The anatomy comes from two secondary sources, not from sections or scans.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
@@ -3509,3 +3541,5 @@ the 2 mm that section 56 asks for. The recorded speakers open about as far as be
 - Depth of the vestibule beside the teeth in adults. PMC10281317, https://pmc.ncbi.nlm.nih.gov/articles/PMC10281317/
 - Lip protrusion in French and American English speakers. PMC3055290, https://pmc.ncbi.nlm.nih.gov/articles/PMC3055290/
 - Bonneau et al. Lip protrusion of French vowels. Interspeech 2009.
+- Kenhub. Orbicularis oris muscle. https://kenhub.com/en/library/anatomy/orbicularis-oris-muscle
+- Lips and Chin (book chapter). Plastic Surgery Key. https://plasticsurgerykey.com/?p=47089

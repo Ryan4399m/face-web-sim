@@ -6,6 +6,8 @@
 //                 ROUND=1: the same again around rounded lips (both peripheral orbicularis parts at 0.5; decision log 56).
 //   STEP=write: put the parts together into src/sim/muscleMap.data.ts.
 //   PUCKER=1 with every step: the face whose lips can pout, into puckerMap.data.ts (decision log 57).
+//   IT=12: more solver steps per frame. Around rounded lips a measurement can go wrong when the lips slide past each other; a sign of it is a
+//   forehead muscle that moves the lips by millimetres. Check that before using a new puckerMap (decision log 61).
 // Run: STEP=relaxed npx tsx tools/muscle-map.ts; for k in 0 1 2 3: STEP=map SHARD=$k [ROUND=1] npx tsx tools/muscle-map.ts; STEP=write npx tsx tools/muscle-map.ts
 import { readFileSync, writeFileSync } from 'node:fs';
 import { FaceSim, lerpPose, minJerk, NEUTRAL, type Pose } from '../src/sim/faceSim';
@@ -49,7 +51,7 @@ if (step === 'relaxed') {
   console.log(d.length / 4, 'nodes moved; lip gap', ((x[13 * 3 + 1] - x[14 * 3 + 1]) * 1e3).toFixed(2), 'mm, was', ((r[13 * 3 + 1] - r[14 * 3 + 1]) * 1e3).toFixed(2));
 } else if (step === 'map') {
   const k = +(process.env.SHARD ?? 0), jaw = (JAW[k] * Math.PI) / 180;
-  const s = make({ ...(PUCKER ? MUSCLE_ONLY_PUCKER : MUSCLE_ONLY), viscosity: 0.03, relaxed: JSON.parse(readFileSync(`${OUT}-relaxed.json`, 'utf8')) }, true), r = s.mesh.rest, tmp = new Float64Array(3);
+  const s = make({ ...(process.env.IT ? { maxIters: +process.env.IT } : {}), ...(PUCKER ? MUSCLE_ONLY_PUCKER : MUSCLE_ONLY), viscosity: 0.03, relaxed: JSON.parse(readFileSync(`${OUT}-relaxed.json`, 'utf8')) }, true), r = s.mesh.rest, tmp = new Float64Array(3);
   const ids = [...new Set([...LAB_LANDMARKS, ...CONTROL_LANDMARKS.map((c) => c.id)])];
   const mirror = ids.map((id) => { let b = 0, bd = Infinity; ids.forEach((q, j) => { const d = Math.hypot(r[q * 3] + r[id * 3], r[q * 3 + 1] - r[id * 3 + 1], r[q * 3 + 2] - r[id * 3 + 2]); if (d < bd) { bd = d; b = j; } }); if (bd > 1e-3) throw new Error(`no mirror for ${id}`); return b; });
   const run = (muscles: Record<string, number>) => {
