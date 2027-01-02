@@ -3386,6 +3386,38 @@ and 0.99-1.55 mm with the new: that scene amplifies rounding, and the limit sat 
 **Not done.** Times are from Node, not from john's computer. What is left is spread out: about half is the force
 computation over the tets, a sixth contact, an eighth the linear solve.
 
+## 60. A smaller "oo" (Jan 2)
+
+**Request.** john still found "blue" unnatural after sections 56 and 57.
+
+**What looked wrong.** Compared with 50 recorded sentences that hold "lose", "food", "goose", "soothed", "shoes" or "do" (Multiface; nobody
+recorded "blue"), with the recordings' own sound times: the lip corners came in 7.3 mm at the median where the speakers stay at 1.4
+(strongest 5%: 5.3). That is the deliberate exaggeration of section 48. On screen the "oo" is a slit along the whole mouth with the teeth in view.
+
+**What was tried to make it round** (opening above rest at the midline and about 5, 11, 16 and 20 mm beside it, mm, "blue"):
+
+| | midline -> side | corners |
+|---|---|---|
+| before | 2.8 2.8 2.1 1.1 0.8 | -7.3 |
+| half the corner pull | 2.9 2.9 2.1 1.0 0.6 | -4.1 |
+| + goals that hold the sides 6 mm closer | 2.9 2.9 2.1 1.0 0.6 | -4.1 |
+| + 3 degrees more jaw instead of lower-lip pull | 3.0 2.9 2.3 1.5 0.9, lower lip 3 mm back | -4.3 |
+| + lip-edge part of the mouth ring at 0.34 | 3.0 2.6 2.4 2.5 2.3, lips 1-2 mm back | -4.8 |
+| pucker switch on (section 57) | 2.4 2.6 1.6 0.4 0.3 | -10.4 |
+| **kept:** half the pull, opening 1 mm less at full rounding | 2.3 2.3 1.6 0.8 0.5 | -4.1 |
+
+Every muscle that opens or closes the lips moves the sides by about 0.4 of what it moves the middle (each raised by 0.2 in turn), so no
+mix of them gives a round opening. Only the lips that are free further down and come forward do: the pucker switch.
+
+**Change** (`OO` in src/sim/speech.ts). Half of the sideways part of `ROUNDING` for every rounded sound; UW and UH open 1 mm less at ROUNDING 1
+(0.75 mm in UW). With the pucker switch on nothing changes.
+
+**Measured** (before -> after): mean error over the 50 sentences 2.16 -> 2.06 mm, all of it in the width (2.57 -> 2.03); P/B/M closed 100% in both. Time per frame 21.8 -> 21.8 ms.
+Mean jitter blue 1.9 -> 1.8, mushroom 0.2 -> 0.2, spoon 1.3 -> 1.4 um; largest single jump in "spoon" 0.14 -> 0.23 mm.
+
+**Limits.** The opening is smaller, not round, and the teeth still show in "blue" and "spoon". Closing by 2 mm hides them more, but then "blue" opens 1.8 mm, under
+the 2 mm that section 56 asks for. The recorded speakers open about as far as before, so the smaller opening is a choice for the eye.
+
 ## References
 
 - An, Kim, James. Optimizing Cubature for Efficient Integration of Subspace Deformations. ACM TOG 27(5), 2008.
