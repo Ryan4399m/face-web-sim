@@ -3281,6 +3281,8 @@ john asked for research into why the lips still do not move properly in "blue" a
 
 ## 57. Lips come forward in "oo" (Jan 1)
 
+**Taken back on Jan 1 (PT).** john found the app much slower with it and "blue" still unnatural. The code is back to section 56 (plus the eyebrows of section 58); the measurements below stay as a record of what was tried.
+
 john found section 56 better but saw that in "blue spoon" the lips do not move towards the camera as real lips do; the muscles themselves looked good.
 
 **What real lips do.** Lip protrusion measured in speakers: upper lip 3.7-6.7 mm in Canadian French and up to 6.9 mm in one American speaker, under 2 mm in three other Americans (PMC3055290); 7 mm between /y/ and /i/, both lips together (Bonneau et al. 2009). Our goals, from the recorded speakers, ask for about 5 mm (upper) and 3.5 mm (lower) in "blue". The face of section 56 gave 0.6 and -0.6 mm.

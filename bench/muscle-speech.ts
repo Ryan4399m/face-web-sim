@@ -1,16 +1,14 @@
 // Running speech with muscles and jaw only against landmark springs (decision log 51). The wanted skin motion of typed
 // sentences (coarticulated measured sounds) is compared with the simulated skin at 60 Hz: per channel the mean error (mm),
 // correlation and slope simulated / wanted, the opening left between the lips at every P, B and M (lips that touch leave about 0.5), and the solve time.
-// MODE=springs|muscles, DRIVE / OPTS = JSON with other settings; one JSON line. Run: MODE=muscles npx tsx bench/muscle-speech.ts
+// MODE=springs|muscles, one JSON line. Run: MODE=muscles npx tsx bench/muscle-speech.ts
 import { driveSim, type Mode } from './lib/driveSim';
-import { DRIVE } from '../src/sim/muscleDrive';
 import { setDrive } from '../src/sim/muscleTargets';
 import { coarticulate, MEASURED_VISEMES, parseDictionary, speechSegments, speechTimeline, textToSounds } from '../src/sim/speech';
 import { pack } from '../tools/pack-cmudict.mjs';
 
-Object.assign(DRIVE, JSON.parse(process.env.DRIVE ?? '{}'));
 const TEXT = ['I ate an apple and jumped', 'the mushroom is under the blue trampoline', 'my papa wants to move the boat', 'he will allow a rare lie'];
-const mode = (process.env.MODE ?? 'muscles') as Mode, s = driveSim(mode, JSON.parse(process.env.OPTS ?? '{}')), { sim, sideOf } = s, dict = parseDictionary(pack());
+const mode = (process.env.MODE ?? 'muscles') as Mode, s = driveSim(mode), { sim, sideOf } = s, dict = parseDictionary(pack());
 const NAMES = ['opening', 'width', 'upper lip forward', 'lower lip forward'], t = new Float64Array(3);
 const W: number[][] = NAMES.map(() => []), S: number[][] = NAMES.map(() => []), closures: number[] = [], goals: number[] = [], ms: number[] = [];
 for (const text of TEXT) {
