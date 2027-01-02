@@ -1,0 +1,14 @@
+Time per frame while speaking (npx tsx bench/frame-cost.ts), decision log 59
+
+before (84bcf26, pucker off)
+app: mean 37.0 median 34.9 p95 51.1 ms, 388 frames
+
+after
+app: mean 21.9 median 20.4 p95 30.7 ms, 388 frames, 1150 distance queries a frame (400 against bone and teeth)
+no teeth: mean 21.5 median 19.9 p95 31.6 ms, 388 frames, 1121 distance queries a frame (388 against bone and teeth)
+teeth, lips pass through each other: mean 18.5 median 18.4 p95 20.2 ms, 388 frames, 396 distance queries a frame (396 against bone and teeth)
+smooth wall only, no crowns: mean 21.5 median 20.1 p95 30.0 ms, 388 frames, 870 distance queries a frame (134 against bone and teeth)
+no collisions: mean 16.3 median 16.3 p95 17.0 ms, 388 frames, 0 distance queries a frame (0 against bone and teeth)
+
+after, PUCKER=1
+app: mean 46.9 median 36.9 p95 99.7 ms, 388 frames

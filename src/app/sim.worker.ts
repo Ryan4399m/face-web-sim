@@ -12,11 +12,12 @@ import { GENERIC_MUSCLES } from '../sim/anatomy';
 import { poseAt, smoothTimeline, type TimelineKey } from '../sim/visemes';
 import { coarticulate, type SpeechSegment } from '../sim/speech';
 import { poseInTrack } from '../sim/voicePose';
-import { DRIVE, MUSCLE_ONLY, MuscleDrive } from '../sim/muscleDrive';
-import { setDrive, type Drive } from '../sim/muscleTargets';
+import { DRIVE, MUSCLE_ONLY, MUSCLE_ONLY_PUCKER, MuscleDrive, PUCKER_DRIVE } from '../sim/muscleDrive';
+import { PUCKER_MAP } from '../sim/puckerMap.data';
+import { setDrive, setPucker, type Drive } from '../sim/muscleTargets';
 
 export type ToWorker =
-  | { type: 'init'; obj?: string; rig?: RigFile; opts: Partial<FaceSimOptions>; /** what moves the face (decision log 51); rigs always use springs */ drive: Drive }
+  | { type: 'init'; obj?: string; rig?: RigFile; opts: Partial<FaceSimOptions>; /** what moves the face (decision log 51); rigs always use springs */ drive: Drive; /** lips that pout in "oo", with the muscles drive (decision log 57) */ pucker?: boolean }
   | { type: 'exportRig' }
   | { type: 'goto'; pose: Pose; duration: number }
   | { type: 'material'; material: Material; skin: Material }
@@ -163,8 +164,9 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         // every muscle is part of the anatomy (as in the lab rig); the UI decides which ones get controls
         const muscles = m.drive === 'muscles' && !loaded;
         setDrive(muscles ? 'muscles' : 'springs');
-        sim = new FaceSim(loaded ?? m.obj!, { muscles: GENERIC_MUSCLES, ...(muscles ? MUSCLE_ONLY : {}), ...m.opts });
-        drive = muscles ? new MuscleDrive(sim) : undefined;
+        setPucker(!!m.pucker);
+        sim = new FaceSim(loaded ?? m.obj!, { muscles: GENERIC_MUSCLES, ...(muscles ? (m.pucker ? MUSCLE_ONLY_PUCKER : MUSCLE_ONLY) : {}), ...m.opts });
+        drive = muscles ? (m.pucker ? new MuscleDrive(sim, PUCKER_MAP, PUCKER_DRIVE) : new MuscleDrive(sim)) : undefined;
         sim.collisionsEnabled = collisionsOn;
         sim.setTeeth(teethOn);
         if (rimK !== undefined) sim.setRimK(rimK);

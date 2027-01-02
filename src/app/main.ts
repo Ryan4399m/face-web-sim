@@ -19,7 +19,7 @@ import { initPhotoPanel } from './photoPanel';
 import { fitShapeWarp, landmarkNeighbours, mirrorMap, shapeOffsets, warpSkull, type ShapeWarp } from '../sim/headShape';
 import { canalPoint, earMesh, placeEar } from '../sim/ear';
 import { deformBrows, plantBrows, type BrowMesh } from '../sim/brow';
-import { applyGains, setDrive } from '../sim/muscleTargets';
+import { applyGains, setDrive, setPucker } from '../sim/muscleTargets';
 import { initVoicePanel } from './voicePanel';
 import { MEASURED_VISEMES, parseDictionary, speechSegments, speechTimeline, textToSounds, type Dictionary } from '../sim/speech';
 import { crownsOnly, evenTeeth, tongueMesh, tongueShape, type TriMesh } from '../sim/teeth';
@@ -529,11 +529,14 @@ function genericOpts(): Partial<FaceSimOptions> {
 }
 /** Muscles and the jaw alone move the face (decision log 51); off = landmark springs help, as before. */
 const musclesOnly = () => $<HTMLInputElement>('musclesOnly').checked;
+/** Lips that pout in "oo" (decision log 57): another attachment of the lips, so the face is built again. */
+const puckerOn = () => musclesOnly() && $<HTMLInputElement>('pucker').checked;
 /** Build the generic face with the chosen drive. */
 function initGeneric() {
   if (!genericObj) return;
   setDrive(musclesOnly() ? 'muscles' : 'springs');
-  send({ type: 'init', obj: genericObj, opts: genericOpts(), drive: musclesOnly() ? 'muscles' : 'springs' });
+  setPucker(puckerOn());
+  send({ type: 'init', obj: genericObj, opts: genericOpts(), drive: musclesOnly() ? 'muscles' : 'springs', pucker: puckerOn() });
 }
 let isRig = false;
 let renderInfo = '';
@@ -762,9 +765,12 @@ $<HTMLInputElement>('musclesOnly').onchange = () => {
   $<HTMLInputElement>('rimWire').checked = !on;
   send({ type: 'params', rimK: on ? 0 : RIM_K });
   for (const id of ['k', 'spread']) $<HTMLInputElement>(id).disabled = on;
+  $<HTMLInputElement>('pucker').disabled = !on;
   initGeneric();
 };
+$<HTMLInputElement>('pucker').onchange = initGeneric;
 for (const id of ['k', 'spread']) $<HTMLInputElement>(id).disabled = musclesOnly();
+$<HTMLInputElement>('pucker').disabled = !musclesOnly();
 const spread = $<HTMLInputElement>('spread');
 spread.oninput = () => ($('spreadVal').textContent = `${(+spread.value).toFixed(1)} mm`);
 spread.onchange = () => send({ type: 'params', landmarkSpread: +spread.value / 1000 });

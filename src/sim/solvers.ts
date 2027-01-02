@@ -13,7 +13,7 @@ import { hingeBend } from './bending';
 import { contactHits, contactStepBound, type ContactPre } from './contact';
 import { addExternalGradient, addFiberDPdF, defGrad, energy, externalDiag, externalEnergy, fiberPsi, gradient, snhDPdF, snhPsi, type Pairs, type StepState, type TetModel } from './model';
 import { allElementHessians, diagBlocks, hessVec } from './hessian';
-import { EnvelopeLDL, nodeGraph, weightedLaplacian, type NodeGraph } from './linalg';
+import { SparseLDL, nodeGraph, weightedLaplacian, type NodeGraph } from './linalg';
 import { rotationSVD, solveSPD3 } from './math3';
 
 export interface SolveOptions {
@@ -61,7 +61,7 @@ export interface Factor {
  * The fixed entries of the result are zero (those nodes do not move).
  */
 class ReducedFactor implements Factor {
-  private ldl: EnvelopeLDL;
+  private ldl: SparseLDL;
   private free: Uint32Array;
   private bt: Float64Array;
   private xt: Float64Array;
@@ -76,7 +76,7 @@ class ReducedFactor implements Factor {
       }
       ptr[r + 1] = idx.length;
     });
-    this.ldl = new EnvelopeLDL({ n: free.length, ptr, idx: Uint32Array.from(idx) }, Float64Array.from(v));
+    this.ldl = new SparseLDL({ n: free.length, ptr, idx: Uint32Array.from(idx) }, Float64Array.from(v));
     this.free = Uint32Array.from(free);
     this.bt = new Float64Array(free.length * 3);
     this.xt = new Float64Array(free.length * 3);
@@ -107,7 +107,7 @@ export class SolverCache {
     let f = this.factors.get(key);
     if (!f) {
       const val = weightedLaplacian(this.m, this.graph, w, ext, this.pairs);
-      f = fixed && fixed.some((v) => v) ? new ReducedFactor(this.graph, val, fixed) : new EnvelopeLDL(this.graph, val);
+      f = fixed && fixed.some((v) => v) ? new ReducedFactor(this.graph, val, fixed) : new SparseLDL(this.graph, val);
       this.factorizations++;
       this.factors.set(key, f);
       // contact active sets can create many keys: keep the 12 most recent factors

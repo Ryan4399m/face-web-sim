@@ -3281,6 +3281,8 @@ john asked for research into why the lips still do not move properly in "blue" a
 
 ## 57. Lips come forward in "oo" (Jan 1)
 
+**Now a switch, off by default (Jan 1 PT).** john found the app much slower with this and "blue" still unnatural, and asked for a way to turn it on and off: "Pucker the lips in oo" under Physics. Off gives exactly the motion of section 56, on exactly the motion described here (same node positions, checked on "blue spoon"). Time per frame over three sentences: 36 ms off, 77 ms on.
+
 john found section 56 better but saw that in "blue spoon" the lips do not move towards the camera as real lips do; the muscles themselves looked good.
 
 **What real lips do.** Lip protrusion measured in speakers: upper lip 3.7-6.7 mm in Canadian French and up to 6.9 mm in one American speaker, under 2 mm in three other Americans (PMC3055290); 7 mm between /y/ and /i/, both lips together (Bonneau et al. 2009). Our goals, from the recorded speakers, ask for about 5 mm (upper) and 3.5 mm (lower) in "blue". The face of section 56 gave 0.6 and -0.6 mm.
@@ -3344,6 +3346,45 @@ john asked for eyebrows on the default face.
 **Measured** (test/brow.test.ts, frontalis at 0.9, quasi-static, springs-drive face): the roots rise 3.72 mm on average, the skin at landmarks 105 and 334 3.73 mm; hair length changes by less than 0.01 mm. Distance of the hair centrelines from the skin, 1 % / median / 99 %: 0.00 / 0.36 / 1.22 mm; the deepest single point is 0.49 mm under the skin. Planting takes about 0.3 s once per head. It was 1.1 s; searching each side separately and a cheaper distance test in `wrapPoints` (same result) cut it.
 
 **Not done.** Hairs do not collide with each other or with the skin. No eyelashes or head hair. Hidden on the Face Cap head, whose texture already has eyebrows, and on a loaded rig, which has no brow landmarks. The colour does not follow the photo.
+
+## 59. Faster frames with the same motion (Jan 2)
+
+**Request.** The app had become slow. john suspected the teeth (with collisions off it was fast), wanted the teeth to
+stay visible, and wanted the pucker of section 57 as an option.
+
+**Where the time went** (`bench/frame-cost.ts`, three sentences, 388 frames, Node on one core of the development
+container, mean ms per frame):
+
+| | with pucker (live until now) | pucker off | pucker off, this section |
+|---|---|---|---|
+| app | 76.7 | 35.8 (37.0 when repeated) | **21.9** |
+| teeth removed | 67.4 | 32.7 | 21.5 |
+| teeth, but the two lips pass through each other | 50.0 | 29.2 | 18.5 |
+| no collisions at all | - | 24.9 | 16.3 |
+
+95th percentile of the app: 156.5, 50.4 and 30.7 ms. The pucker was the main cause (up to 12 solver steps in "oo"
+instead of 6, and freer lips that touch more). The collisions checkbox turns off the teeth and the lips' contact with each
+other together; the lips were the larger part (about 7 ms, teeth 3 ms). With the pucker on, the app now takes 46.9 ms.
+
+**Changes.** All of them compute the same quantities with less work:
+- Linear solve: a sparse LDL^T factor with a minimum-degree order (`SparseLDL`) replaces the envelope factor. L has 50
+  thousand entries for the 1380 free nodes of the face.
+- Contact: a search for the nearest triangle looks only at the grid cells its radius reaches (it took all cells within a whole
+  number of cells), and a node that was near a surface is searched for only as far as it can have moved since.
+- Teeth wall: nodes in front of the whole row of teeth are skipped before the splines; no small arrays; one sine and cosine
+  per jaw angle.
+- Forces: the bending term was computed twice per step (once for its energy, once for its force); the loop over the
+  tets is written out.
+
+**Is the motion the same?** Sums are taken in another order, so rounding differs. Largest distance between old and new for
+any node in any of 110 frames: "blue spoon" 0.085 mm (rms 0.0009 mm), "mama jumped" 3e-7 mm, "the quick brown fox" 1e-11 mm.
+
+**One test limit changed.** "V in a word" (springs, stiff contact) asked for the lower lip within 1.5 mm of the upper incisors; it
+gave 1.20 mm before and 1.52 mm now. Moving the start by 1e-12 m, 12 times each, gives 1.03-1.49 mm with the old code
+and 0.99-1.55 mm with the new: that scene amplifies rounding, and the limit sat at the edge of its spread. It is now 1.7 mm.
+
+**Not done.** Times are from Node, not from john's computer. What is left is spread out: about half is the force
+computation over the tets, a sixth contact, an eighth the linear solve.
 
 ## References
 

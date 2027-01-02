@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { driveSim } from '../bench/lib/driveSim';
 import { NEUTRAL, type Pose } from '../src/sim/faceSim';
 import { measureAction, MUSCLE_ACTIONS } from '../src/sim/muscleActions';
-import { setDrive } from '../src/sim/muscleTargets';
+import { setDrive, setPucker } from '../src/sim/muscleTargets';
 import { DEFAULT_VISEMES, visemeSkinPose } from '../src/sim/visemes';
 import { coarticulate, MEASURED_VISEMES, parseDictionary, speechSegments, speechTimeline, textToSounds } from '../src/sim/speech';
 import { DRIVE } from '../src/sim/muscleDrive';
@@ -58,6 +58,25 @@ describe('face moved by muscles and jaw only (decision log 51)', () => {
       expect(Math.max(...twitch)).toBeLessThan(0.2);
     }
   }, 60_000);
+  // one test per muscle: a single long one blocks the worker past vitest's 60 s message limit on slow machines
+  it.each(MUSCLE_ACTIONS)('$muscle pulls the skin the right way (every part of the mouth ring too)', async (a) => {
+    const names = s.sim.muscleNames.filter((q) => q === `${a.muscle} R` || (a.muscle === 'orbicularis oris' && q.startsWith(a.muscle)));
+    expect(names.length).toBeGreaterThan(0);
+    const failed: string[] = [];
+    for (const n of names) {
+      const r = measureAction(s.sim, a, n, 1);
+      if (!r.pass) failed.push(`${n}: cos ${r.cos.toFixed(2)}, ${r.frontalMm.toFixed(2)} mm`);
+      await new Promise((f) => setTimeout(f, 0));
+    }
+    expect(failed).toEqual([]);
+  }, 60_000);
+});
+
+describe('lips that pout, the switch "Pucker the lips" (decision log 57)', () => {
+  let s: ReturnType<typeof driveSim>;
+  beforeAll(() => { s = driveSim('muscles', {}, true); }, 60_000);
+  afterAll(() => { setDrive('springs'); setPucker(false); });
+  const gap = () => (s.sim.x[13 * 3 + 1] - s.sim.x[14 * 3 + 1]) * 1e3;
   it('lips come forward in "oo", do not slide past each other and go back to rest (decision log 57)', () => {
     const dict = parseDictionary(pack()), z = (id: number) => s.sim.x[id * 3 + 2] * 1e3;
     for (const word of ['blue', 'spoon', 'boom']) {
@@ -75,17 +94,5 @@ describe('face moved by muscles and jaw only (decision log 51)', () => {
       for (let i = 0; i < s.sim.mesh.nSurf * 3; i++) off = Math.max(off, Math.abs(s.sim.x[i] - rest[i]) * 1e3);
       expect(off, `${word}: back to rest`).toBeLessThan(2);
     }
-  }, 60_000);
-  // one test per muscle: a single long one blocks the worker past vitest's 60 s message limit on slow machines
-  it.each(MUSCLE_ACTIONS)('$muscle pulls the skin the right way (every part of the mouth ring too)', async (a) => {
-    const names = s.sim.muscleNames.filter((q) => q === `${a.muscle} R` || (a.muscle === 'orbicularis oris' && q.startsWith(a.muscle)));
-    expect(names.length).toBeGreaterThan(0);
-    const failed: string[] = [];
-    for (const n of names) {
-      const r = measureAction(s.sim, a, n, 1);
-      if (!r.pass) failed.push(`${n}: cos ${r.cos.toFixed(2)}, ${r.frontalMm.toFixed(2)} mm`);
-      await new Promise((f) => setTimeout(f, 0));
-    }
-    expect(failed).toEqual([]);
   }, 60_000);
 });

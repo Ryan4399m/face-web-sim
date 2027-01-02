@@ -51,7 +51,7 @@ function rimEnergy(r: NonNullable<Bending['rim']>, x: ArrayLike<number>, g?: Flo
 function hinge(b: Bending, x: ArrayLike<number>, q: number, grad?: Float64Array): number {
   const i1 = b.h[q * 4] * 3, i2 = b.h[q * 4 + 1] * 3, i3 = b.h[q * 4 + 2] * 3, i4 = b.h[q * 4 + 3] * 3;
   const ex = x[i4] - x[i3], ey = x[i4 + 1] - x[i3 + 1], ez = x[i4 + 2] - x[i3 + 2];
-  const el = Math.hypot(ex, ey, ez) || 1e-12;
+  const el = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1e-12;
   // n1 = (x1 - x3) x (x1 - x4), n2 = (x2 - x4) x (x2 - x3)
   const ax = x[i1] - x[i3], ay = x[i1 + 1] - x[i3 + 1], az = x[i1 + 2] - x[i3 + 2];
   const bx = x[i1] - x[i4], by = x[i1 + 1] - x[i4 + 1], bz = x[i1 + 2] - x[i4 + 2];

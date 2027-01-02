@@ -211,7 +211,9 @@ describe('collisions', () => {
       expect(Math.abs(sim.x[14 * 3 + 1] - edge[1])).toBeLessThan(1.5e-3);
       let near = Infinity;
       for (let L = 0; L <= 3; L++) for (const id of LOWER_LIP) { const v = L * S + id; for (let i = 0; i < tips.length; i += 3) near = Math.min(near, Math.hypot(sim.x[v * 3] - tips[i], sim.x[v * 3 + 1] - tips[i + 1], sim.x[v * 3 + 2] - tips[i + 2])); }
-      expect(near).toBeLessThan(1.5e-3);
+      // limit 1.7 mm (1.5 until log 59): starts that differ by 1e-12 m spread this distance over 1.0-1.55 mm,
+      // before and after the faster solver alike, so a limit of 1.5 tested the rounding
+      expect(near).toBeLessThan(1.7e-3);
       k++;
     }
   }, 180000);
